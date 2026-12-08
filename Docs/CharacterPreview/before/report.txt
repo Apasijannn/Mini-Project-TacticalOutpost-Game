@@ -1,0 +1,106 @@
+﻿# Character 360° Weapon Inspection Report
+Generated: 2026-11-24 22:48:51
+Angle convention: 0°=Front, 90°=Char Right, 180°=Back, 270°=Char Left
+
+=== REST POSE BONE GEOMETRY (before FpsBody.Init) ===
+  Root_M           worldPos=(0.0000, 0.9829, -0.0513)  right=(0.000, -0.998, -0.057)  up=(0.000, -0.057, 0.998)  fwd=(-1.000, 0.000, 0.000)  localEuler=(0.0, 270.0, 266.7)
+  Spine1_M         worldPos=(0.0000, 1.1554, -0.0414)  right=(0.000, -1.000, -0.014)  up=(0.000, -0.014, 1.000)  fwd=(-1.000, 0.000, 0.000)  localEuler=(0.0, 0.0, 2.5)
+  Spine2_M         worldPos=(0.0000, 1.3313, -0.0390)  right=(0.000, -0.980, -0.200)  up=(0.000, -0.200, 0.980)  fwd=(-1.000, 0.000, 0.000)  localEuler=(0.0, 0.0, 349.3)
+  Chest_M          worldPos=(0.0000, 1.4548, -0.0139)  right=(0.000, -0.951, 0.308)  up=(0.000, 0.308, 0.951)  fwd=(-1.000, 0.000, 0.000)  localEuler=(0.0, 0.0, 29.4)
+  Neck_M           worldPos=(0.0000, 1.5613, -0.0484)  right=(0.000, -0.884, -0.468)  up=(0.000, -0.468, 0.884)  fwd=(-1.000, 0.000, 0.000)  localEuler=(0.0, 0.0, 314.1)
+  Head_M           worldPos=(0.0000, 1.6179, -0.0183)  right=(0.000, -0.999, -0.054)  up=(0.000, -0.054, 0.999)  fwd=(-1.000, 0.000, 0.000)  localEuler=(0.0, 0.0, 24.8)
+  Scapula_R        worldPos=(0.0577, 1.5340, -0.0829)  right=(-0.984, 0.075, 0.161)  up=(0.157, -0.066, 0.985)  fwd=(0.084, 0.995, 0.054)  localEuler=(339.1, 264.8, 10.9)
+  Shoulder_R       worldPos=(0.1632, 1.5260, -0.1002)  right=(-0.226, 0.924, -0.308)  up=(-0.320, 0.228, 0.920)  fwd=(0.920, 0.306, 0.244)  localEuler=(338.7, 295.1, 334.5)
+  ShoulderPart1_R  worldPos=(0.2037, 1.3602, -0.0449)  right=(-0.226, 0.924, -0.308)  up=(-0.320, 0.228, 0.920)  fwd=(0.920, 0.306, 0.244)  localEuler=(0.0, 0.0, 0.0)
+  Elbow_R          worldPos=(0.2442, 1.1944, 0.0103)  right=(0.367, 0.262, -0.892)  up=(-0.259, 0.950, 0.173)  fwd=(0.893, 0.168, 0.417)  localEuler=(352.2, 349.8, 297.6)
+  ElbowPart1_R     worldPos=(0.1971, 1.1607, 0.1247)  right=(0.367, 0.262, -0.892)  up=(-0.259, 0.950, 0.173)  fwd=(0.893, 0.168, 0.417)  localEuler=(0.0, 0.0, 0.0)
+  Wrist_R          worldPos=(0.1501, 1.1271, 0.2390)  right=(0.615, 0.174, -0.769)  up=(-0.039, 0.981, 0.191)  fwd=(0.788, -0.088, 0.610)  localEuler=(10.5, 343.6, 352.6)
+  ThumbFinger1_R   worldPos=(0.1256, 1.1552, 0.2493)  right=(0.697, -0.483, -0.530)  up=(-0.397, 0.356, -0.846)  fwd=(0.597, 0.800, 0.057)  localEuler=(309.4, 46.8, 288.6)
+  ThumbFinger2_R   worldPos=(0.1011, 1.1721, 0.2678)  right=(0.697, -0.483, -0.530)  up=(-0.397, 0.356, -0.846)  fwd=(0.597, 0.800, 0.057)  localEuler=(0.0, 0.0, 0.0)
+  ThumbFinger3_R   worldPos=(0.0790, 1.1874, 0.2846)  right=(0.697, -0.483, -0.530)  up=(-0.397, 0.356, -0.846)  fwd=(0.597, 0.800, 0.057)  localEuler=(0.0, 0.0, 0.0)
+  IndexFinger1_R   worldPos=(0.0902, 1.1339, 0.3137)  right=(0.616, -0.076, -0.784)  up=(0.150, 0.989, 0.021)  fwd=(0.773, -0.130, 0.621)  localEuler=(2.3, 358.6, 345.6)
+  IndexFinger2_R   worldPos=(0.0705, 1.1363, 0.3387)  right=(0.816, -0.170, -0.553)  up=(0.197, 0.980, -0.010)  fwd=(0.543, -0.101, 0.833)  localEuler=(0.0, 341.9, 356.7)
+  IndexFinger3_R   worldPos=(0.0463, 1.1414, 0.3551)  right=(0.982, -0.182, -0.048)  up=(0.181, 0.983, -0.033)  fwd=(0.054, 0.024, 0.998)  localEuler=(358.6, 329.2, 0.9)
+  MiddleFinger1_R  worldPos=(0.0897, 1.1100, 0.3145)  right=(0.743, 0.076, -0.665)  up=(0.137, 0.955, 0.262)  fwd=(0.656, -0.286, 0.699)  localEuler=(9.9, 349.2, 355.2)
+  MiddleFinger2_R  worldPos=(0.0625, 1.1072, 0.3388)  right=(0.896, -0.007, -0.443)  up=(0.138, 0.955, 0.263)  fwd=(0.421, -0.296, 0.857)  localEuler=(0.0, 343.7, 360.0)
+  MiddleFinger3_R  worldPos=(0.0375, 1.1074, 0.3512)  right=(0.990, -0.135, -0.030)  up=(0.138, 0.955, 0.263)  fwd=(-0.006, -0.265, 0.964)  localEuler=(0.0, 334.5, 360.0)
+  RingFinger1_R    worldPos=(0.0894, 1.0930, 0.3006)  right=(0.689, 0.177, -0.703)  up=(-0.038, 0.977, 0.209)  fwd=(0.724, -0.117, 0.680)  localEuler=(0.8, 354.4, 0.7)
+  PinkyFinger1_R   worldPos=(0.0937, 1.0720, 0.2861)  right=(0.754, 0.311, -0.579)  up=(-0.146, 0.938, 0.314)  fwd=(0.641, -0.152, 0.752)  localEuler=(1.7, 347.8, 9.5)
+  Scapula_L        worldPos=(-0.0577, 1.5340, -0.0829)  right=(-0.984, -0.075, -0.161)  up=(0.157, 0.066, -0.985)  fwd=(0.084, -0.995, -0.054)  localEuler=(20.9, 95.2, 190.9)
+  Shoulder_L       worldPos=(-0.1632, 1.5260, -0.1002)  right=(-0.226, -0.924, 0.308)  up=(-0.320, -0.228, -0.920)  fwd=(0.920, -0.306, -0.244)  localEuler=(338.7, 295.1, 334.5)
+  ShoulderPart1_L  worldPos=(-0.2037, 1.3602, -0.0449)  right=(-0.226, -0.924, 0.308)  up=(-0.320, -0.228, -0.920)  fwd=(0.920, -0.306, -0.244)  localEuler=(0.0, 0.0, 0.0)
+  Elbow_L          worldPos=(-0.2442, 1.1944, 0.0103)  right=(0.050, -0.050, 0.998)  up=(-0.415, -0.909, -0.025)  fwd=(0.908, -0.413, -0.066)  localEuler=(7.8, 9.1, 291.5)
+  ElbowPart1_L     worldPos=(-0.2378, 1.1880, 0.1382)  right=(0.050, -0.050, 0.998)  up=(-0.415, -0.909, -0.025)  fwd=(0.908, -0.413, -0.066)  localEuler=(0.0, 0.0, 0.0)
+  Wrist_L          worldPos=(-0.2314, 1.1816, 0.2660)  right=(0.334, -0.039, 0.942)  up=(-0.211, -0.977, 0.034)  fwd=(0.919, -0.210, -0.335)  localEuler=(10.5, 343.6, 352.6)
+  ThumbFinger1_L   worldPos=(-0.2048, 1.2074, 0.2767)  right=(0.625, 0.502, 0.598)  up=(-0.676, -0.036, 0.736)  fwd=(0.391, -0.864, 0.317)  localEuler=(309.4, 46.8, 288.6)
+  ThumbFinger2_L   worldPos=(-0.1828, 1.2250, 0.2977)  right=(0.625, 0.502, 0.598)  up=(-0.676, -0.036, 0.736)  fwd=(0.391, -0.864, 0.317)  localEuler=(0.0, 0.0, 0.0)
+  ThumbFinger3_L   worldPos=(-0.1630, 1.2409, 0.3166)  right=(0.625, 0.502, 0.598)  up=(-0.676, -0.036, 0.736)  fwd=(0.391, -0.864, 0.317)  localEuler=(0.0, 0.0, 0.0)
+  IndexFinger1_L   worldPos=(-0.1933, 1.2002, 0.3521)  right=(0.389, 0.202, 0.899)  up=(-0.081, -0.964, 0.252)  fwd=(0.918, -0.170, -0.359)  localEuler=(2.3, 358.6, 345.6)
+  IndexFinger2_L   worldPos=(-0.1809, 1.2067, 0.3808)  right=(0.659, 0.194, 0.727)  up=(-0.042, -0.955, 0.294)  fwd=(0.751, -0.224, -0.621)  localEuler=(0.0, 341.9, 356.7)
+  IndexFinger3_L   worldPos=(-0.1614, 1.2124, 0.4023)  right=(0.949, 0.037, 0.312)  up=(-0.065, -0.948, 0.311)  fwd=(0.307, -0.315, -0.898)  localEuler=(358.6, 329.2, 0.9)
+  MiddleFinger1_L  worldPos=(-0.1986, 1.1778, 0.3584)  right=(0.504, 0.005, 0.864)  up=(-0.021, -1.000, 0.019)  fwd=(0.864, -0.028, -0.504)  localEuler=(9.9, 349.2, 355.2)
+  MiddleFinger2_L  worldPos=(-0.1802, 1.1779, 0.3900)  right=(0.725, -0.003, 0.688)  up=(-0.021, -1.000, 0.018)  fwd=(0.688, -0.027, -0.725)  localEuler=(0.0, 343.7, 360.0)
+  MiddleFinger3_L  worldPos=(-0.1599, 1.1779, 0.4093)  right=(0.951, -0.014, 0.308)  up=(-0.020, -1.000, 0.018)  fwd=(0.308, -0.023, -0.951)  localEuler=(0.0, 334.5, 360.0)
+  RingFinger1_L    worldPos=(-0.1985, 1.1577, 0.3495)  right=(0.421, -0.072, 0.904)  up=(-0.204, -0.979, 0.017)  fwd=(0.884, -0.192, -0.426)  localEuler=(0.8, 354.4, 0.7)
+  PinkyFinger1_L   worldPos=(-0.2036, 1.1343, 0.3396)  right=(0.483, -0.243, 0.841)  up=(-0.269, -0.955, -0.122)  fwd=(0.833, -0.168, -0.527)  localEuler=(1.7, 347.8, 9.5)
+  [Hand_R Basis in World] fingerFwd=(-0.615, -0.174, 0.769) radial(Pnk->Idx)=(-0.053, 0.912, 0.407) cross(fwd x rad)=(-0.786, 0.213, -0.580)
+  [Hand_R Basis in WristLocal] fingerFwd=(-1.000, 0.000, 0.000) radial=(-0.186, 0.974, 0.127) cross=(0.000, 0.129, -0.992)
+  [Thumb_R World] pos=(0.1256, 1.1552, 0.2493) dir=(-0.697, 0.483, 0.530) wristToThumbLocal=(-0.0180, 0.0305, -0.0155)
+  [Middle2_R Curl Test] +30Y deltaW=(0.331, -0.149, 0.369) (dot cross=-0.98, dot rad=-0.01) | +30Z deltaW=(0.051, -0.479, -0.191) (dot cross=-0.06, dot rad=-1.00)
+  [Hand_L Basis in World] fingerFwd=(0.334, -0.039, 0.942) radial(Pnk->Idx)=(0.151, 0.971, 0.184) cross(fwd x rad)=(-0.938, 0.082, 0.336)
+  [Hand_L Basis in WristLocal] fingerFwd=(1.000, 0.000, 0.000) radial=(0.186, -0.974, -0.127) cross=(0.000, 0.129, -0.992)
+  [Thumb_L World] pos=(-0.2048, 1.2074, 0.2767) dir=(0.625, 0.502, 0.598) wristToThumbLocal=(0.0180, -0.0305, 0.0155)
+  [Middle2_L Curl Test] +30Y deltaW=(-0.441, 0.014, 0.270) (dot cross=0.98, dot rad=-0.01) | +30Z deltaW=(-0.108, -0.499, -0.083) (dot cross=0.06, dot rad=-1.00)
+
+=== WEAPON LOCAL BOUNDS & GRIP POINTS ===
+  [AK-47] kind=Rifle hipPos=(0.110, -0.140, 0.220) hipEuler=(0.0, -4.0, 0.0) adsPos=(0.000, -0.115, 0.240) adsEuler=(0.0, 0.0, 0.0)
+    MeshBounds(local): min=(-0.004, -0.142, -0.271) max=(0.030, 0.102, 0.585) size=(0.034, 0.243, 0.856)
+    GripR(local): (0.000, -0.085, -0.075)
+    GripL(local): (0.000, -0.075, 0.280)
+    Muzzle(local): (0.000, 0.045, 0.620)
+    customHands=False aimR=(0.00, -0.30, 1.00) aimL=(0.00, -0.30, 1.00) rollR=0.0 rollL=0.0 curlR=60.0 curlL=70.0
+  [M1911] kind=Pistol hipPos=(0.070, -0.110, 0.320) hipEuler=(0.0, -2.0, 0.0) adsPos=(0.000, -0.030, 0.300) adsEuler=(0.0, 0.0, 0.0)
+    MeshBounds(local): min=(-0.011, -0.139, -0.037) max=(0.011, 0.010, 0.192) size=(0.022, 0.150, 0.230)
+    GripR(local): (0.025, -0.114, -0.093)
+    GripL(local): (-0.045, -0.100, -0.060)
+    Muzzle(local): (0.000, -0.006, 0.195)
+    customHands=True aimR=(0.00, 0.30, 1.00) aimL=(1.00, -0.30, 0.25) rollR=-75.0 rollL=180.0 curlR=80.0 curlL=90.0
+
+
+[AK-47 - HIP] kind=Rifle, customHands=False
+  Weapon localPos=(0.110, -0.140, 0.220), localEuler=(0.0, 356.0, 0.0)
+  L reach 0.769 sh (-0.16, 1.53, -0.22) dist 0.772 grip (0.09, 1.41, 0.50) | R reach 0.769 sh (0.16, 1.53, -0.22) dist 0.391 grip (0.12, 1.40, 0.15) | cam (0.00, 1.62, 0.00)
+  L: wristMiss=0.0076m  palmMiss=0.0472m  elbowPos=(0.002, 1.424, 0.184)
+  R: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(-0.032, 1.170, -0.029)
+
+  Full 360 sheet: sheet_AK47_Hip_full360.png
+  Hands close-up: sheet_AK47_Hip_hands.png
+
+[AK-47 - ADS] kind=Rifle, customHands=False
+  Weapon localPos=(0.000, -0.115, 0.240), localEuler=(0.0, 0.0, 0.0)
+  L reach 0.769 sh (-0.16, 1.53, -0.22) dist 0.764 grip (0.00, 1.43, 0.52) | R reach 0.769 sh (0.16, 1.53, -0.22) dist 0.432 grip (0.00, 1.42, 0.17) | cam (0.00, 1.62, 0.00)
+  L: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(-0.046, 1.435, 0.203)
+  R: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(-0.094, 1.201, -0.049)
+
+  Full 360 sheet: sheet_AK47_ADS_full360.png
+  Hands close-up: sheet_AK47_ADS_hands.png
+
+[M1911 - HIP] kind=Pistol, customHands=True
+  Weapon localPos=(0.070, -0.110, 0.320), localEuler=(0.0, 358.0, 0.0)
+  L reach 0.769 sh (-0.16, 1.53, -0.22) dist 0.528 grip (0.03, 1.41, 0.26) | R reach 0.769 sh (0.16, 1.53, -0.22) dist 0.471 grip (0.10, 1.40, 0.23) | cam (0.00, 1.62, 0.00)
+  L: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(0.087, 1.228, 0.002)
+  R: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(-0.030, 1.195, 0.014)
+
+  Full 360 sheet: sheet_M1911_Hip_full360.png
+  Hands close-up: sheet_M1911_Hip_hands.png
+
+[M1911 - ADS] kind=Pistol, customHands=True
+  Weapon localPos=(0.000, -0.030, 0.300), localEuler=(0.0, 0.0, 0.0)
+  L reach 0.769 sh (-0.16, 1.53, -0.22) dist 0.476 grip (-0.05, 1.49, 0.24) | R reach 0.769 sh (0.16, 1.53, -0.22) dist 0.452 grip (0.03, 1.48, 0.21) | cam (0.00, 1.62, 0.00)
+  L: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(0.070, 1.257, 0.053)
+  R: wristMiss=0.0000m  palmMiss=0.0540m  elbowPos=(-0.086, 1.241, 0.020)
+
+  Full 360 sheet: sheet_M1911_ADS_full360.png
+  Hands close-up: sheet_M1911_ADS_hands.png
+
+FPS view sheet: sheet_FPS_All.png (order: AK47 Hip, AK47 ADS, M1911 Hip, M1911 ADS)

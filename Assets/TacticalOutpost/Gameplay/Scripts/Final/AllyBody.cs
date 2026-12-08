@@ -79,10 +79,12 @@ namespace Outpost.Final
             var mpb = new MaterialPropertyBlock();
             foreach (var r in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
+                r.updateWhenOffscreen = true;
                 r.GetPropertyBlock(mpb); mpb.SetColor("_BaseColor", Color.Lerp(Color.white, armband, 0.25f)); r.SetPropertyBlock(mpb);
             }
 
             ready = rig.Init(transform, body, 1.0f);
+            if (ready) PoseNow(0f);
             return ready;
         }
 
@@ -131,18 +133,22 @@ namespace Outpost.Final
             phase += speed * dt * 1.55f; if (phase > 628f) phase -= 628f;
             float idleWeight = Mathf.Clamp01(1f - amp * 1.4f);
 
-            float blend = dt > 0f ? Mathf.Clamp01(dt * 6f) : 1f;
+            float blend = dt > 0f ? 1f - Mathf.Exp(-6f * dt) : 1f;
             body.localRotation = Quaternion.Slerp(body.localRotation, down ? Quaternion.Euler(-80f, 0f, 0f) : Quaternion.identity, blend);
-            Vector3 standPos = new Vector3(0f, -0.052f * idleWeight, 0f);
-            body.localPosition = Vector3.Lerp(body.localPosition, down ? new Vector3(0f, 0.25f, 0f) : standPos, blend);
 
             rig.ResetUpperBody();
-            if (down) return;
+            if (down)
+            {
+                body.localPosition = Vector3.Lerp(body.localPosition, new Vector3(0f, 0.25f, 0f), blend);
+                return;
+            }
 
             float aimPitch = aim != null ? Mathf.Asin(Mathf.Clamp(-aim.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f;
             rig.ApplyTorsoStance(22f, aimPitch * 0.18f + 16f, 0f, 0f);
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
-            body.localPosition += new Vector3(0f, -headDelta.y * 0.5f, -headDelta.z);
+            Vector3 targetPos = new Vector3(0f, -0.052f * idleWeight - headDelta.y * 0.5f, -headDelta.z);
+            body.localPosition = Vector3.Lerp(body.localPosition, targetPos, blend);
+
             rig.SolveRightArm(gripRight, HandGripPose.RifleRight(), aim != null ? aim.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)) : transform.position + transform.forward * 0.4f + Vector3.up * 1.3f);
             rig.SolveLeftArm(gripLeft, HandGripPose.RifleLeft(), aim != null ? aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)) : transform.position + transform.forward * 0.55f + Vector3.up * 1.3f);
 
@@ -153,6 +159,7 @@ namespace Outpost.Final
         {
             if (muzzleLight != null && muzzleLight.enabled && Time.time > flashEnd) muzzleLight.enabled = false;
             if (tracer != null && tracer.enabled && Time.time > tracerEnd) tracer.enabled = false;
+            if (Time.deltaTime <= 0f) return;
             PoseNow(Time.deltaTime);
         }
 

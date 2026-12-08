@@ -1,12 +1,13 @@
 using UnityEngine;
 using MiniMapModular;
+using Outpost.Dungeon;
 using Outpost.Enemy;
+using Outpost.Pickups;
 
 namespace Outpost.UI
 {
     /// <summary>
-    /// Menampilkan objek ini di radar/minimap (aset Minimap Modular Radar). Membuat komponen Aux_MP milik aset itu saat runtime,
-    /// dan menyembunyikannya otomatis saat musuh mati.
+    /// Menampilkan enemy dan pickup di radar/minimap (aset Minimap Modular Radar), lalu menyembunyikan blip enemy saat mati.
     /// </summary>
     public class MinimapBlip : MonoBehaviour
     {
@@ -20,10 +21,16 @@ namespace Outpost.UI
 
         Aux_MP aux;
         EnemyHealth enemy;
+        PickupItem pickup;
+        bool dungeonMode;
+        static Sprite ammoPickupIcon, healthPickupIcon, zombieIcon;
+        static bool dungeonIconsLoaded;
 
         void Awake()
         {
+            dungeonMode = DungeonSession.Instance != null;
             enemy = GetComponent<EnemyHealth>();
+            pickup = GetComponent<PickupItem>();
             if (enemy != null)
             {
                 bool boss = enemy.config != null && enemy.config.kind == EnemyKind.Boss;
@@ -31,7 +38,19 @@ namespace Outpost.UI
                 sizeAdd = Mathf.Max(sizeAdd, boss ? 0.9f : 0.45f);
                 edgeArrow = true;
             }
+            else if (pickup != null && dungeonMode)
+            {
+                color = Color.white;
+                sizeAdd = 0f;
+            }
             if (GameObject.Find("Cam_Map") == null || iconPrefab == null) { enabled = false; return; }
+            if (dungeonMode) LoadDungeonIcons();
+            if (enemy != null && dungeonMode && zombieIcon != null) icon = zombieIcon;
+            else if (pickup != null && dungeonMode)
+            {
+                var pickupIcon = pickup.kind == PickupKind.Ammo ? ammoPickupIcon : healthPickupIcon;
+                if (pickupIcon != null) icon = pickupIcon;
+            }
             aux = gameObject.AddComponent<Aux_MP>();
             UpdateMarkerSize();
             aux.Icon = iconPrefab; aux.Icon_Arrow = arrowPrefab; aux.Arrow_Icon = arrowIconPrefab;
@@ -51,11 +70,38 @@ namespace Outpost.UI
 
         void UpdateMarkerSize()
         {
-            if (enemy == null || aux == null) return;
-            bool boss = enemy.config != null && enemy.config.kind == EnemyKind.Boss;
+            if (aux == null) return;
             bool large = MinimapController.Instance != null && MinimapController.Instance.IsLarge;
-            aux.IconSizeMultiplier = large ? (boss ? 0.245f : 0.20f) : (boss ? 0.29f : 0.24f);
+            if (pickup != null && dungeonMode)
+            {
+                aux.IconSizeMultiplier = large ? 0.8f : 0.9f;
+                return;
+            }
+            if (enemy == null) return;
+            bool boss = enemy.config != null && enemy.config.kind == EnemyKind.Boss;
+            float normalSize = large ? (dungeonMode ? 0.24f : 0.20f) : (dungeonMode ? 0.29f : 0.24f);
+            aux.IconSizeMultiplier = boss ? (large ? 0.245f : 0.29f) : normalSize;
             aux.ArrowSizeMultiplier = large ? 0.32f : 0.42f;
+        }
+
+        static void LoadDungeonIcons()
+        {
+            if (dungeonIconsLoaded) return;
+            dungeonIconsLoaded = true;
+            zombieIcon = SvgSprite("minimap-zombie");
+            ammoPickupIcon = SvgSprite("minimap-ammo");
+            healthPickupIcon = SvgSprite("minimap-health");
+        }
+
+        static Sprite SvgSprite(string name)
+        {
+            var texture = Resources.Load<Texture2D>("Dungeon/Icons/minimap-" + name);
+            if (texture == null)
+            {
+                Debug.LogError("Could not load Dungeon minimap SVG texture: " + name);
+                return null;
+            }
+            return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
         }
 
         void OnDied(EnemyHealth h) { Hide(); }

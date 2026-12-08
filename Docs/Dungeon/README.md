@@ -14,6 +14,8 @@ Path guide di lantai menunjuk relay belum aktif terdekat (jarak BFS), lalu gener
 
 **Spawn per room:** posisi zombie ditentukan generator saat dungeon dibuat, tetapi zombie baru muncul ketika player masuk ke dalam room tersebut (melewati mulut pintu). Sebelumnya room kosong, jadi zombie tidak bisa keluar mengejar player dan player tidak bisa menembak zombie dari luar. Zombie yang posisinya < 4 cell dari player dipindah ke sisi room yang lebih jauh. Combat room langsung tersegel (clear room); Goal room: zombie muncul saat masuk, boss muncul saat player masuk Goal room setelah semua relay aktif. Random Walk (tanpa room): zombie muncul saat player dalam radius 7 cell. Atur di `spawnMinPlayerCells` / `looseSpawnCells`.
 
+Untuk BSP, target zombie di combat room naik menurut jarak BFS dari Start: **5, 8, 12, lalu 15**; kalau jumlah room berbeda, tingkatnya dibagi merata. Random Walk memakai tier jarak yang sama sebagai pita spawn. `enemyCount` dipakai sebagai fallback di eksperimen.
+
 ## Pipeline
 
 ```text
@@ -49,7 +51,7 @@ Seed → Grid TileType[60,40] → BSP split (rasio 1.25) → Room di Leaf (roomM
 
 ## Zombie per room menurut jarak
 
-Room diurutkan dari jarak BFS ke Start lalu dibagi rata ke empat tingkat: **3 → 5 → 7 → 9 zombie** (room Start/safe room = 0; Random Walk memakai 4 pita jarak BFS). Penjaga relay ikut dihitung dalam kuota room. Jenisnya divariasikan: tiap room mendahulukan jenis yang belum dipakai, makin jauh makin condong ke runner/skinless/bloater (`heavyBiasFar`), dan bloater tidak muncul di tingkat pertama. Boss dipesan lebih dulu di Goal room. Total per dungeon 60×40 sekitar 35–63 zombie + boss (Eksperimen 11). Atur di `zombieTiers` / `zombiesByDistance`.
+Room diurutkan dari jarak BFS ke Start lalu dibagi rata ke empat tingkat: **5 → 8 → 12 → 15 zombie** (room Start/safe room = 0; Random Walk memakai 4 pita jarak BFS). Penjaga relay ikut dihitung dalam kuota room. Jenisnya divariasikan: tiap room mendahulukan jenis yang belum dipakai, makin jauh makin condong ke runner/skinless/bloater (`heavyBiasFar`), dan bloater tidak muncul di tingkat pertama. Boss dipesan lebih dulu di Goal room. Atur di `zombieTiers` / `zombiesByDistance`.
 
 ## Isi room (props)
 
@@ -66,7 +68,7 @@ Lampu pengisi tanpa mesh (komponen Light, tanpa bayangan): satu per kotak 4×4 c
 | Jenis | Aturan |
 |---|---|
 | Hard | Room ≥ 2, Start & Goal di floor, Start–Goal terhubung (BFS), semua room terjangkau, enemy/item di floor valid, enemy ≥ 8 cell (BFS) dari Start, **semua relay terjangkau tanpa melewati Goal** |
-| Soft | Start–Goal ≥ 25 cell, enemy ≤ 1/10 floor, item tersebar (spacing 4), room tidak terlalu kecil, ada cabang/loop, jumlah relay sesuai, ≥ 1 relay di luar critical path |
+| Soft | Start–Goal ≥ 25 cell, item tersebar (spacing 4), room tidak terlalu kecil, ada cabang/loop, jumlah relay sesuai, ≥ 1 relay di luar critical path; density check dipakai di mode fallback |
 | Placement | Props: tidak di critical path ± 1 cell, tidak di mulut pintu, cover: 3×3 sekitar kosong, dekorasi tepi: sisi dalam tetap lantai, tidak di safe zone/goal. Enemy: bukan safe room, tidak dekat start, tidak menumpuk. Boss: hanya Goal room. Item: dead-end → room tanpa Start/Goal |
 
 ## Hotkey (mode Dungeon)

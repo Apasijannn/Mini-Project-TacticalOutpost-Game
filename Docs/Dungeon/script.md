@@ -155,7 +155,7 @@
 
 "Start room adalah zona aman, ditandai kotak hijau yang mengikuti sisi-sisi room. Di zona ini tidak ada zombie maupun props."
 
-"Penempatan objek memakai constraint. Zombie tidak boleh di wall, di safe room, atau dekat Start. Jumlahnya bertingkat menurut jarak dari Start: 3, 5, 7, lalu 9 zombie per room, dan jenisnya makin berat di room yang jauh. Boss hanya boleh di Goal room. Item ammo dan medkit diutamakan di dead-end dan room samping."
+"Penempatan objek memakai constraint. Zombie tidak boleh di wall, di safe room, atau dekat Start. Jumlahnya bertingkat menurut jarak dari Start: 5, 8, 12, lalu 15 zombie per room, dan jenisnya makin berat di room yang jauh. Boss hanya boleh di Goal room. Item ammo dan medkit diutamakan di dead-end dan room samping."
 
 "Props seperti container, barrel, pallet, dan barrier tidak boleh di critical path atau di mulut pintu, dan tidak boleh bersebelahan supaya room tidak terputus."
 

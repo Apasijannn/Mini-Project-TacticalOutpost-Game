@@ -33,6 +33,15 @@ MonoBehaviour:
   goalStrategy: 2
   minStartGoalDistance: 25
   safeRadiusCells: 3
+  zombiesByDistance: 1
+  zombieTiers:
+  - 5
+  - 8
+  - 12
+  - 15
+  heavyBiasFar: 1.5
+  spawnMinPlayerCells: 4
+  looseSpawnCells: 7
   enemyCount: 8
   useEnemyDensity: 0
   floorTilesPerEnemy: 50

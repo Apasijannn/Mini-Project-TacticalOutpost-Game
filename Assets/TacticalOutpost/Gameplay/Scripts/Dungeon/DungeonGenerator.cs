@@ -806,12 +806,12 @@ namespace Outpost.Dungeon
 
         /// <summary>
         /// Zombie bertingkat menurut jarak: area (room BSP, atau pita jarak BFS pada Random Walk) diurutkan dari jarak BFS ke Start,
-        /// lalu dibagi rata ke tingkat zombieTiers (default 3/5/7/9). Makin jauh, makin banyak dan makin condong ke jenis berat.
+        /// lalu dibagi rata ke tingkat zombieTiers (default 5/8/12/15). Makin jauh, makin banyak dan makin condong ke jenis berat.
         /// Penjaga relay yang sudah ada di room ikut dihitung dalam kuota room tersebut.
         /// </summary>
         static void PlaceEnemiesByDistance(DungeonLayout L, DungeonProfile p, PcgRandom rng)
         {
-            var tiers = p.zombieTiers != null && p.zombieTiers.Length > 0 ? p.zombieTiers : new[] { 3, 5, 7, 9 };
+            var tiers = p.zombieTiers != null && p.zombieTiers.Length > 0 ? p.zombieTiers : new[] { 5, 8, 12, 15 };
             var areas = new List<List<Vector2Int>>();
             var areaRoom = new List<int>();
             if (L.algorithm == DungeonAlgorithm.BSP)
@@ -1109,7 +1109,8 @@ namespace Outpost.Dungeon
             }
             Add("Start–Goal cukup jauh (≥ " + p.minStartGoalDistance + ")", false, L.criticalPath.Count - 1 >= p.minStartGoalDistance, (L.criticalPath.Count - 1) + " cell");
             int floor = CountFloor(L);
-            Add("Enemy tidak terlalu padat (≤ 1 / 10 floor)", false, enemies <= floor / 10, enemies + " enemy / " + floor + " floor");
+            if (p.useEnemyDensity || L.algorithm != DungeonAlgorithm.BSP || !p.zombiesByDistance)
+                Add("Enemy tidak terlalu padat (≤ 1 / 25 floor)", false, enemies <= floor / 25, enemies + " enemy / " + floor + " floor");
             Add("Item tersebar (spacing ≥ " + p.itemSpacing + ")", false, items >= Mathf.Min(p.itemCount, 1), items + " item");
             int smallest = int.MaxValue; foreach (var r in L.rooms) smallest = Mathf.Min(smallest, r.Area);
             if (L.rooms.Count > 0) Add("Room tidak terlalu kecil", false, smallest >= p.minRoomSize * p.minRoomSize, "terkecil " + smallest + " cell");

@@ -8,20 +8,20 @@ namespace Outpost.Env
 {
     public enum BlackoutTier
     {
-        Normal,         // HP >= 75% (+shift): lampu stabil normal
-        FlickerLow,     // HP < 75%: lampu mulai berkedip jarang
-        FlickerHeavy,   // HP < 50%: kedipan makin intens + brownout singkat
-        Chaos           // HP < 25%: chaos (kedipan tinggi + durasi padam total makin lama)
+        Normal,         // HP >= 75%: semua lampu stabil normal
+        FlickerLow,     // 50% <= HP < 75%: siklus peringatan (kedap-kedip -> mati sebentar -> hidup lagi)
+        FlickerHeavy,   // 10% <= HP < 50%: semua lampu kedap-kedip terus secara acak dan tidak bersamaan
+        Chaos           // HP < 10%: semua lampu mati total kecuali 2 tower terdekat generator
     }
 
     /// <summary>
-    /// Dynamic Blackout System — kondisi pencahayaan lingkungan bereaksi terhadap HP Generator
-    /// dan tingkat kesulitannya diskalakan oleh DDA (FinalSession.DdaOut):
-    ///   - HP >= 75% : Normal (lampu stabil)
-    ///   - HP <  75% : Kedipan jarang (voltage dip singkat sesekali)
-    ///   - HP <  50% : Semakin sering berkedip + brownout singkat antar sirkuit lampu
-    ///   - HP <  25% : Chaos / Total Blackout (kombinasi kedap-kedip intensitas tinggi & durasi padam total lebih lama)
-    /// Bekerja harmonis dengan WaveEvent.Blackout (FinalSession), EnvFlicker, MinimapController, dan GeneratorDestruction.
+    /// Dynamic Blackout System — pencahayaan lingkungan bereaksi terhadap HP Generator
+    /// dan diskalakan oleh DDA (FinalSession.DdaOut):
+    ///   - HP >= 75%      : Normal (semua lampu stabil)
+    ///   - 50% <= HP < 75%: Peringatan gangguan generator — kedap-kedip -> mati sebentar -> hidup lagi secara berkala
+    ///   - 10% <= HP < 50%: Semua lampu kedap-kedip terus-menerus secara acak dan tidak bersamaan (independen per lampu)
+    ///   - HP < 10%       : Blackout total — semua lampu padam kecuali 2 tower yang paling dekat dengan generator
+    /// Bekerja harmonis dengan WaveEvent.Blackout (FinalSession), EnvFlicker, OutpostDustBeam, dan GeneratorDestruction.
     /// </summary>
     [DefaultExecutionOrder(200)]
     public sealed class DynamicBlackoutSystem : MonoBehaviour
@@ -40,38 +40,56 @@ namespace Outpost.Env
         public float OffDurationScale { get; private set; } = 1f;
         public float ThresholdFlickerLow { get; private set; } = 0.75f;
         public float ThresholdFlickerHeavy { get; private set; } = 0.50f;
-        public float ThresholdChaos { get; private set; } = 0.25f;
+        public float ThresholdChaos { get; private set; } = 0.10f;
         public bool WaveEventBlackoutActive { get { return waveEventActive; } }
 
         public string StatusLabel
         {
             get
             {
-                if (IsTotalDarkness) return "TOTAL BLACKOUT";
+                if (IsTotalDarkness) return "BLACKOUT (2 TOWERS)";
                 switch (CurrentTier)
                 {
-                    case BlackoutTier.FlickerLow: return "FLICKER";
-                    case BlackoutTier.FlickerHeavy: return "UNSTABLE";
-                    case BlackoutTier.Chaos: return "CHAOS";
-                    default: return waveEventActive ? "EVENT BLACKOUT" : "STABLE";
+                    case BlackoutTier.FlickerLow:
+                        return warnPhase == WarningPhase.BriefOff ? "POWER DIP" : "WARNING FLICKER";
+                    case BlackoutTier.FlickerHeavy:
+                        return "ASYNC FLICKER";
+                    case BlackoutTier.Chaos:
+                        return "BLACKOUT (2 TOWERS)";
+                    default:
+                        return waveEventActive ? "EVENT BLACKOUT" : "STABLE";
                 }
             }
         }
 
-        struct TrackedLight
+        enum WarningPhase { Idle, Flicker, BriefOff, Recover }
+
+        sealed class TrackedLight
         {
             public Light light;
             public float baseIntensity;
             public bool isDirectional;
-            public int circuit;      // 0..3 grup sirkuit lampu agar kedipan antar lampu tidak serentak kaku
-            public float phase;
+            public Transform towerRoot;
+            public bool isNearGeneratorTower;
+            public float seed;
+            public float currentFactor = 1f;
+            public float targetFactor = 1f;
+            public float nextSwitchTime;
+            public bool isDarkPulse;
         }
 
-        struct TrackedFixture
+        sealed class TrackedFixture
         {
             public Renderer renderer;
             public Color baseEmission;
-            public int circuit;
+            public Transform towerRoot;
+            public bool isNearGeneratorTower;
+            public TrackedLight linkedLight;
+            public float seed;
+            public float currentFactor = 1f;
+            public float targetFactor = 1f;
+            public float nextSwitchTime;
+            public bool isDarkPulse;
             public MaterialPropertyBlock mpb;
         }
 
@@ -81,6 +99,7 @@ namespace Outpost.Env
         readonly List<TrackedFixture> trackedFixtures = new List<TrackedFixture>();
         readonly HashSet<Light> knownLights = new HashSet<Light>();
         readonly HashSet<Renderer> knownFixtures = new HashSet<Renderer>();
+        readonly HashSet<Transform> nearGeneratorTowers = new HashSet<Transform>();
 
         float baseAmbient = 1f;
         bool ambientCaptured;
@@ -88,12 +107,18 @@ namespace Outpost.Env
         float waveEventFactor = 1f;
         bool waveEventActive;
         GeneratorDestruction cachedDestruction;
+        Vector3 lastGeneratorPos = new Vector3(float.NaN, float.NaN, float.NaN);
+        int lastTowerLightCount = -1;
+        string lastTowerLogKey = "";
 
-        // State internal siklus kedipan & padam
-        float phaseTimer;
-        bool inSurge;            // true = sedang fase padam / dip; false = sedang fase nyala / chaos strobe
-        float nextBurstTimer;
-        float burstEndTime;
+        // State Tier 1 (< 75%): kedap-kedip -> mati sebentar -> hidup lagi
+        WarningPhase warnPhase = WarningPhase.Idle;
+        float warnTimer;
+        float warnRecoverDur = 0.55f;
+
+        // State Tier 2 (< 50%..10%): bunyi listrik berkala
+        float nextAsyncBuzzTime;
+
         float smoothFactor = 1f;
         float lastToastTime = -99f;
         BlackoutTier lastAnnouncedTier = BlackoutTier.Normal;
@@ -137,10 +162,17 @@ namespace Outpost.Env
 
         void LateUpdate()
         {
+            var gen = ActiveGenerator();
+
             if (!ambientCaptured || Time.time >= nextScanTime)
             {
                 CaptureEnvironment();
+                RefreshNearGeneratorTowers(gen);
                 nextScanTime = Time.time + 2.5f;
+            }
+            else if (gen != null && (float.IsNaN(lastGeneratorPos.x) || (gen.transform.position - lastGeneratorPos).sqrMagnitude > 1f))
+            {
+                RefreshNearGeneratorTowers(gen);
             }
 
             UpdateDdaParameters();
@@ -148,11 +180,10 @@ namespace Outpost.Env
             // Saat cinematic ledakan generator berjalan, tahan lampu redup stabil agar flash ledakan terlihat dramatis
             if (cachedDestruction != null && cachedDestruction.Playing)
             {
-                ApplyLighting(0.08f, 0.12f, 0.18f, null);
+                ApplyUniformOverride(0.08f, 0.12f, 0.18f);
                 return;
             }
 
-            var gen = ActiveGenerator();
             float hp = gen != null ? Mathf.Clamp01(gen.Fraction) : 1f;
 
             var session = FinalSession.Instance;
@@ -160,12 +191,12 @@ namespace Outpost.Env
             BlackoutTier newTier = enabledByProfile ? EvaluateTier(hp) : BlackoutTier.Normal;
 
             if (newTier != CurrentTier)
-                OnTierChanged(CurrentTier, newTier);
+                OnTierChanged(CurrentTier, newTier, gen);
             CurrentTier = newTier;
 
             float dt = Time.deltaTime;
-            float[] circuitFactors = EvaluateGridPower(hp, dt);
-            ApplyLighting(CurrentGridFactor, ComputeDirectionalFactor(), ComputeAmbientFactor(), circuitFactors);
+            EvaluateGridPower(hp, dt);
+            ApplyLighting(ComputeDirectionalFactor(), ComputeAmbientFactor());
         }
 
         GeneratorHealth ActiveGenerator()
@@ -192,7 +223,7 @@ namespace Outpost.Env
                 float shift = ddaOn ? o.blackoutThresholdShift : 0f;
                 ThresholdFlickerLow = Mathf.Clamp(p.blackoutTierFlickerLow + shift, 0.58f, 0.90f);
                 ThresholdFlickerHeavy = Mathf.Clamp(p.blackoutTierFlickerHeavy + shift, 0.34f, ThresholdFlickerLow - 0.12f);
-                ThresholdChaos = Mathf.Clamp(p.blackoutTierChaos + shift, 0.12f, ThresholdFlickerHeavy - 0.12f);
+                ThresholdChaos = Mathf.Clamp(p.blackoutTierChaos + shift * 0.5f, 0.05f, ThresholdFlickerHeavy - 0.12f);
             }
             else
             {
@@ -201,7 +232,7 @@ namespace Outpost.Env
                 OffDurationScale = 1f;
                 ThresholdFlickerLow = 0.75f;
                 ThresholdFlickerHeavy = 0.50f;
-                ThresholdChaos = 0.25f;
+                ThresholdChaos = 0.10f;
             }
         }
 
@@ -213,33 +244,61 @@ namespace Outpost.Env
             return BlackoutTier.Normal;
         }
 
-        void OnTierChanged(BlackoutTier oldTier, BlackoutTier newTier)
+        void OnTierChanged(BlackoutTier oldTier, BlackoutTier newTier, GeneratorHealth gen)
         {
-            inSurge = false;
-            phaseTimer = 0f;
-            nextBurstTimer = 0.2f;
-            burstEndTime = 0f;
+            float t = Time.time;
+
+            if (newTier == BlackoutTier.FlickerLow)
+            {
+                // Begitu turun ke bawah 75%, segera jalankan siklus kedap-kedip -> mati sebentar -> hidup lagi
+                warnPhase = WarningPhase.Idle;
+                warnTimer = oldTier == BlackoutTier.Normal ? 0.15f : 2.0f;
+            }
+            else if (newTier == BlackoutTier.FlickerHeavy)
+            {
+                // Acak jadwal kedipan awal tiap lampu agar langsung tidak bersamaan sejak detik pertama
+                for (int i = 0; i < trackedLights.Count; i++)
+                {
+                    var tl = trackedLights[i];
+                    if (tl.isDirectional) continue;
+                    tl.isDarkPulse = Random.value < 0.45f;
+                    tl.targetFactor = tl.isDarkPulse ? Random.Range(0f, 0.18f) : Random.Range(0.65f, 1f);
+                    tl.nextSwitchTime = t + Random.Range(0.02f, 0.36f);
+                }
+                for (int i = 0; i < trackedFixtures.Count; i++)
+                {
+                    var tf = trackedFixtures[i];
+                    tf.isDarkPulse = Random.value < 0.45f;
+                    tf.targetFactor = tf.isDarkPulse ? 0f : 1f;
+                    tf.nextSwitchTime = t + Random.Range(0.02f, 0.36f);
+                }
+                nextAsyncBuzzTime = t + Random.Range(1.2f, 2.8f);
+            }
+            else if (newTier == BlackoutTier.Chaos)
+            {
+                RefreshNearGeneratorTowers(gen);
+            }
 
             bool worse = (int)newTier > (int)oldTier;
             if (worse)
             {
-                if (newTier == BlackoutTier.Chaos) PlayClip(powerDownClip, 0.45f);
-                else PlayClip(buzzClip, 0.30f);
+                if (newTier == BlackoutTier.Chaos) PlayClip(powerDownClip, 0.48f);
+                else PlayClip(buzzClip, 0.28f);
 
-                if (Time.unscaledTime - lastToastTime > 7f || (int)newTier > (int)lastAnnouncedTier)
+                if (Time.unscaledTime - lastToastTime > 6f || (int)newTier > (int)lastAnnouncedTier)
                 {
                     lastToastTime = Time.unscaledTime;
                     lastAnnouncedTier = newTier;
                     switch (newTier)
                     {
                         case BlackoutTier.FlickerLow:
-                            HudEvents.ShowToast("POWER FLUCTUATION DETECTED", new Color(1f, 0.82f, 0.30f));
+                            HudEvents.ShowToast("GENERATOR PROBLEM — POWER FLUCTUATION DETECTED", new Color(1f, 0.82f, 0.30f));
                             break;
                         case BlackoutTier.FlickerHeavy:
                             HudEvents.ShowToast("OUTPOST GRID UNSTABLE — PROTECT GENERATOR", new Color(1f, 0.55f, 0.20f));
                             break;
                         case BlackoutTier.Chaos:
-                            HudEvents.ShowToast("CRITICAL POWER FAILURE — BLACKOUT IMMINENT", new Color(1f, 0.24f, 0.20f));
+                            HudEvents.ShowToast("CRITICAL BLACKOUT — ONLY GENERATOR TOWERS ONLINE", new Color(1f, 0.24f, 0.20f));
                             break;
                     }
                 }
@@ -258,164 +317,239 @@ namespace Outpost.Env
                 FinalSession.Instance.Log("Power grid: " + oldTier + " → " + newTier + " (DDA flicker ×" + FlickerScale.ToString("0.00") + ", off ×" + OffDurationScale.ToString("0.00") + ")");
         }
 
-        readonly float[] circuitBuf = new float[4];
-
-        float[] EvaluateGridPower(float hp, float dt)
+        void EvaluateGridPower(float hp, float dt)
         {
+            if (dt <= 0f) return;
             IsTotalDarkness = false;
             float t = Time.time;
 
+            // ---- TIER 0: NORMAL (HP >= 75%) ----
             if (CurrentTier == BlackoutTier.Normal)
             {
-                smoothFactor = Mathf.MoveTowards(smoothFactor, 1f, dt * 2.5f);
+                smoothFactor = Mathf.MoveTowards(smoothFactor, 1f, dt * 2.8f);
                 CurrentGridFactor = smoothFactor;
-                for (int i = 0; i < 4; i++) circuitBuf[i] = smoothFactor;
-                return circuitBuf;
+                for (int i = 0; i < trackedLights.Count; i++)
+                {
+                    var tl = trackedLights[i];
+                    if (tl.isDirectional) continue;
+                    tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, 1f, dt * 3.2f);
+                }
+                for (int i = 0; i < trackedFixtures.Count; i++)
+                {
+                    var tf = trackedFixtures[i];
+                    tf.currentFactor = tf.linkedLight != null ? tf.linkedLight.currentFactor : Mathf.MoveTowards(tf.currentFactor, 1f, dt * 3.2f);
+                }
+                return;
             }
 
+            // ---- TIER 1: WARNING CYCLE (50% <= HP < 75%) ----
+            // Kedap-kedip -> mati sebentar -> hidup lagi untuk menandai ada masalah di generator
             if (CurrentTier == BlackoutTier.FlickerLow)
             {
-                // HP < 75%: mayoritas stabil, sesekali voltage dip singkat
                 float severity = Mathf.InverseLerp(ThresholdFlickerLow, ThresholdFlickerHeavy, hp);
-                nextBurstTimer -= dt;
-                if (nextBurstTimer <= 0f)
+                warnTimer -= dt;
+                if (warnTimer <= 0f)
                 {
-                    float dur = Random.Range(0.22f, 0.52f) * Mathf.Lerp(0.85f, 1.15f, severity) * OffDurationScale;
-                    burstEndTime = t + dur;
-                    nextBurstTimer = Random.Range(4.2f, 8.2f) * Mathf.Lerp(1.1f, 0.72f, severity) / Mathf.Max(0.4f, FlickerScale);
-                    PlayClip(buzzClip, 0.16f);
+                    switch (warnPhase)
+                    {
+                        case WarningPhase.Idle:
+                            warnPhase = WarningPhase.Flicker;
+                            warnTimer = Random.Range(0.90f, 1.45f);
+                            PlayClip(buzzClip, 0.24f);
+                            break;
+                        case WarningPhase.Flicker:
+                            warnPhase = WarningPhase.BriefOff;
+                            warnTimer = Mathf.Clamp(Random.Range(0.75f, 1.30f) * OffDurationScale, 0.55f, 2.2f);
+                            PlayClip(powerDownClip, 0.30f);
+                            break;
+                        case WarningPhase.BriefOff:
+                            warnPhase = WarningPhase.Recover;
+                            warnRecoverDur = 0.55f;
+                            warnTimer = warnRecoverDur;
+                            PlayClip(powerUpClip, 0.26f);
+                            break;
+                        default:
+                            warnPhase = WarningPhase.Idle;
+                            warnTimer = Random.Range(5.0f, 8.5f) * Mathf.Lerp(1.1f, 0.72f, severity) / Mathf.Clamp(FlickerScale, 0.6f, 1.5f);
+                            break;
+                    }
                 }
 
-                float target = 0.96f;
-                if (t < burstEndTime)
+                float sum = 0f;
+                int count = 0;
+
+                if (warnPhase == WarningPhase.Idle)
                 {
-                    float pulse = Mathf.PerlinNoise(t * 18f, 3.7f);
-                    target = pulse < 0.45f ? Mathf.Lerp(0.32f, 0.55f, pulse / 0.45f) : Mathf.Lerp(0.68f, 0.96f, (pulse - 0.45f) / 0.55f);
+                    smoothFactor = Mathf.MoveTowards(smoothFactor, 1f, dt * 5f);
+                    for (int i = 0; i < trackedLights.Count; i++)
+                    {
+                        var tl = trackedLights[i];
+                        if (tl.isDirectional) continue;
+                        tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, 1f, dt * 6f);
+                        sum += tl.currentFactor;
+                        count++;
+                    }
                 }
-                smoothFactor = Mathf.MoveTowards(smoothFactor, target, dt * 14f);
+                else if (warnPhase == WarningPhase.Flicker)
+                {
+                    float freq = 18f * Mathf.Clamp(FlickerScale, 0.75f, 1.45f);
+                    for (int i = 0; i < trackedLights.Count; i++)
+                    {
+                        var tl = trackedLights[i];
+                        if (tl.isDirectional) continue;
+                        float p = Mathf.PerlinNoise(t * freq + tl.seed * 0.23f, 3.7f);
+                        float desired = p < 0.38f ? Mathf.Lerp(0.05f, 0.28f, p / 0.38f)
+                                      : p < 0.62f ? Mathf.Lerp(0.35f, 0.68f, (p - 0.38f) / 0.24f)
+                                      : Mathf.Lerp(0.75f, 1.0f, (p - 0.62f) / 0.38f);
+                        tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, desired, dt * 26f);
+                        sum += tl.currentFactor;
+                        count++;
+                    }
+                }
+                else if (warnPhase == WarningPhase.BriefOff)
+                {
+                    // Mati sebentar: seluruh lampu padam
+                    for (int i = 0; i < trackedLights.Count; i++)
+                    {
+                        var tl = trackedLights[i];
+                        if (tl.isDirectional) continue;
+                        tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, 0f, dt * 18f);
+                        sum += tl.currentFactor;
+                        count++;
+                    }
+                }
+                else // WarningPhase.Recover: hidup lagi dengan kedipan nyala singkat
+                {
+                    float u = 1f - Mathf.Clamp01(warnTimer / Mathf.Max(0.05f, warnRecoverDur));
+                    for (int i = 0; i < trackedLights.Count; i++)
+                    {
+                        var tl = trackedLights[i];
+                        if (tl.isDirectional) continue;
+                        float desired;
+                        if (u < 0.55f)
+                        {
+                            float blink = Mathf.PerlinNoise(t * 28f + tl.seed * 0.31f, 9.1f);
+                            desired = blink > 0.42f ? Mathf.Lerp(0.45f, 0.95f, u / 0.55f) : 0.10f;
+                        }
+                        else
+                        {
+                            desired = Mathf.Lerp(0.80f, 1f, (u - 0.55f) / 0.45f);
+                        }
+                        tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, desired, dt * 24f);
+                        sum += tl.currentFactor;
+                        count++;
+                    }
+                }
+
+                float avg = count > 0 ? sum / count : (warnPhase == WarningPhase.BriefOff ? 0f : 1f);
+                smoothFactor = Mathf.MoveTowards(smoothFactor, avg, dt * 18f);
                 CurrentGridFactor = smoothFactor;
-                for (int i = 0; i < 4; i++)
+
+                for (int i = 0; i < trackedFixtures.Count; i++)
                 {
-                    float offset = (t < burstEndTime) ? (Mathf.PerlinNoise(t * 14f + i * 7.1f, 1.3f) - 0.5f) * 0.25f : 0f;
-                    circuitBuf[i] = Mathf.Clamp01(smoothFactor + offset);
+                    var tf = trackedFixtures[i];
+                    tf.currentFactor = tf.linkedLight != null ? tf.linkedLight.currentFactor : smoothFactor;
                 }
-                return circuitBuf;
+                return;
             }
 
+            // ---- TIER 2: ASYNC RANDOM FLICKER (10% <= HP < 50%) ----
+            // Semua lampu berkedip terus-menerus secara acak dan tidak bersamaan sampai 10%
             if (CurrentTier == BlackoutTier.FlickerHeavy)
             {
-                // HP < 50%: kedipan semakin intens + brownout singkat (lampu sempat hampir mati)
                 float severity = Mathf.InverseLerp(ThresholdFlickerHeavy, ThresholdChaos, hp);
-                phaseTimer -= dt;
-                if (phaseTimer <= 0f)
+                float fScale = Mathf.Clamp(FlickerScale, 0.7f, 1.5f);
+                float offScale = Mathf.Clamp(OffDurationScale, 0.65f, 1.5f);
+                float moveSpeed = Mathf.Lerp(22f, 38f, severity);
+
+                if (t >= nextAsyncBuzzTime)
                 {
-                    inSurge = !inSurge;
-                    if (inSurge)
+                    nextAsyncBuzzTime = t + Random.Range(2.4f, 5.2f) / fScale;
+                    PlayClip(buzzClip, Mathf.Lerp(0.12f, 0.22f, severity));
+                }
+
+                float sum = 0f;
+                int count = 0;
+                for (int i = 0; i < trackedLights.Count; i++)
+                {
+                    var tl = trackedLights[i];
+                    if (tl.isDirectional) continue;
+
+                    if (t >= tl.nextSwitchTime)
                     {
-                        // Fase brownout singkat
-                        phaseTimer = Random.Range(0.45f, 1.35f) * Mathf.Lerp(0.85f, 1.3f, severity) * OffDurationScale;
-                        PlayClip(buzzClip, 0.24f);
+                        float darkChance = tl.isDarkPulse
+                            ? Mathf.Lerp(0.18f, 0.32f, severity)   // kalau sedang gelap, besar kemungkinan nyala lagi
+                            : Mathf.Lerp(0.68f, 0.84f, severity);  // kalau sedang nyala, besar kemungkinan drop gelap
+                        tl.isDarkPulse = Random.value < darkChance;
+
+                        if (tl.isDarkPulse)
+                        {
+                            // Sebagian besar padam total, sisanya redup berat
+                            tl.targetFactor = Random.value < Mathf.Lerp(0.55f, 0.85f, severity)
+                                ? 0f
+                                : Random.Range(0.04f, 0.22f);
+                            tl.nextSwitchTime = t + Random.Range(0.05f, Mathf.Lerp(0.36f, 0.62f, severity)) * offScale;
+                        }
+                        else
+                        {
+                            tl.targetFactor = Random.Range(Mathf.Lerp(0.62f, 0.48f, severity), 1.05f);
+                            tl.nextSwitchTime = t + Random.Range(0.05f, Mathf.Lerp(0.34f, 0.20f, severity)) / fScale;
+                        }
+                    }
+
+                    float jitter = (Mathf.PerlinNoise(t * (14f + severity * 10f) * fScale + tl.seed, tl.seed * 0.41f) - 0.5f) * 0.20f;
+                    float desired = tl.isDarkPulse ? tl.targetFactor : Mathf.Clamp(tl.targetFactor + jitter, 0.15f, 1.08f);
+                    tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, desired, dt * moveSpeed);
+
+                    sum += tl.currentFactor;
+                    count++;
+                }
+
+                for (int i = 0; i < trackedFixtures.Count; i++)
+                {
+                    var tf = trackedFixtures[i];
+                    if (tf.linkedLight != null)
+                    {
+                        tf.currentFactor = tf.linkedLight.currentFactor;
                     }
                     else
                     {
-                        // Fase kedip aktif antar brownout
-                        phaseTimer = Random.Range(1.5f, 3.4f) * Mathf.Lerp(1.15f, 0.70f, severity) / Mathf.Max(0.4f, FlickerScale);
+                        if (t >= tf.nextSwitchTime)
+                        {
+                            tf.isDarkPulse = !tf.isDarkPulse;
+                            tf.targetFactor = tf.isDarkPulse ? 0f : Random.Range(0.55f, 1f);
+                            tf.nextSwitchTime = t + Random.Range(0.06f, 0.35f);
+                        }
+                        tf.currentFactor = Mathf.MoveTowards(tf.currentFactor, tf.targetFactor, dt * moveSpeed);
                     }
                 }
 
-                float baseVal = 0f;
-                for (int i = 0; i < 4; i++)
-                {
-                    float n = Mathf.PerlinNoise(t * (11f + severity * 7f) * FlickerScale + i * 11.3f, 5.2f + i);
-                    float c;
-                    if (inSurge)
-                    {
-                        // Brownout berat: hampir gelap total dengan sesekali percikan listrik kecil
-                        c = n > 0.84f ? Random.Range(0.28f, 0.55f) : Mathf.Lerp(0.04f, 0.16f, n);
-                    }
-                    else
-                    {
-                        // Kedap-kedip tidak stabil terus-menerus
-                        c = n < 0.28f ? Mathf.Lerp(0.18f, 0.45f, n / 0.28f) : Mathf.Lerp(0.62f, 0.94f, (n - 0.28f) / 0.72f);
-                    }
-                    circuitBuf[i] = c;
-                    baseVal += c;
-                }
-                baseVal *= 0.25f;
-                smoothFactor = Mathf.MoveTowards(smoothFactor, baseVal, dt * 18f);
+                float avg = count > 0 ? sum / count : 0.5f;
+                smoothFactor = Mathf.MoveTowards(smoothFactor, avg, dt * 16f);
                 CurrentGridFactor = smoothFactor;
-                return circuitBuf;
+                return;
             }
 
-            // Tier 3 — CHAOS / TOTAL BLACKOUT (HP < 25%)
-            // Kombinasi intensitas kedap-kedip tinggi + durasi lampu kondisi mati total yang semakin panjang
-            float chaosT = Mathf.InverseLerp(ThresholdChaos, 0.02f, hp);
-            phaseTimer -= dt;
-            if (phaseTimer <= 0f)
+            // ---- TIER 3: CRITICAL BLACKOUT (HP < 10%) ----
+            // Semua lampu padam total kecuali 2 tower yang paling dekat dengan generator
+            IsTotalDarkness = true;
+            for (int i = 0; i < trackedLights.Count; i++)
             {
-                inSurge = !inSurge;
-                if (inSurge)
-                {
-                    // Fase PADAM TOTAL (semakin lama saat HP makin kritis & DDA makin tinggi)
-                    float baseOff = Random.Range(2.1f, 4.8f) * Mathf.Lerp(1.0f, 1.75f, chaosT) * OffDurationScale;
-                    phaseTimer = Mathf.Clamp(baseOff, 1.2f, 11f);
-                    PlayClip(powerDownClip, 0.42f);
-                }
+                var tl = trackedLights[i];
+                if (tl.isDirectional) continue;
+                float target = tl.isNearGeneratorTower ? 1f : 0f;
+                tl.currentFactor = Mathf.MoveTowards(tl.currentFactor, target, dt * (tl.isNearGeneratorTower ? 10f : 14f));
+            }
+            for (int i = 0; i < trackedFixtures.Count; i++)
+            {
+                var tf = trackedFixtures[i];
+                if (tf.isNearGeneratorTower)
+                    tf.currentFactor = tf.linkedLight != null ? tf.linkedLight.currentFactor : Mathf.MoveTowards(tf.currentFactor, 1f, dt * 10f);
                 else
-                {
-                    // Fase CHAOS STROBE (kedap-kedip cepat intensitas tinggi, durasi makin pendek saat HP hampir 0)
-                    float baseStrobe = Random.Range(1.2f, 2.8f) * Mathf.Lerp(1.1f, 0.55f, chaosT) / Mathf.Max(0.5f, FlickerScale);
-                    phaseTimer = Mathf.Clamp(baseStrobe, 0.6f, 3.8f);
-                    PlayClip(buzzClip, 0.34f);
-                }
+                    tf.currentFactor = Mathf.MoveTowards(tf.currentFactor, 0f, dt * 14f);
             }
-
-            if (inSurge)
-            {
-                // Gelap total — seluruh lampu grid mati (sesekali 1 sirkuit memercik singkat saat hampir menyala lagi)
-                IsTotalDarkness = true;
-                bool preIgnite = phaseTimer < 0.35f;
-                float sum = 0f;
-                for (int i = 0; i < 4; i++)
-                {
-                    float spark = 0f;
-                    if (preIgnite)
-                    {
-                        float p = Mathf.PerlinNoise(t * 28f + i * 9.7f, 2.1f);
-                        spark = p > 0.72f ? (p - 0.72f) * 2.2f : 0f;
-                    }
-                    circuitBuf[i] = spark;
-                    sum += spark;
-                }
-                smoothFactor = Mathf.MoveTowards(smoothFactor, sum * 0.25f, dt * 16f);
-                CurrentGridFactor = smoothFactor;
-                return circuitBuf;
-            }
-            else
-            {
-                // Chaos strobe berkecepatan tinggi: lonjakan tajam antara mati total (0) dan nyala terang (0.85) antar sirkuit
-                float freq = Mathf.Lerp(15f, 24f, chaosT) * Mathf.Clamp(FlickerScale, 0.7f, 1.6f);
-                float sum = 0f;
-                for (int i = 0; i < 4; i++)
-                {
-                    float n1 = Mathf.PerlinNoise(t * freq + i * 13.7f, 8.4f);
-                    float n2 = Mathf.PerlinNoise(t * (freq * 0.43f) + i * 5.1f, 19.2f);
-                    float c;
-                    if (n2 < 0.32f + chaosT * 0.22f)
-                        c = 0f;                                          // sirkuit ini mati sementara
-                    else if (n1 < 0.42f)
-                        c = 0.04f;                                       // kedip jatuh gelap
-                    else if (n1 > 0.76f)
-                        c = Mathf.Lerp(0.70f, 1.05f, (n1 - 0.76f) / 0.24f); // lonjakan percikan terang
-                    else
-                        c = Mathf.Lerp(0.18f, 0.55f, (n1 - 0.42f) / 0.34f);
-                    circuitBuf[i] = c;
-                    sum += c;
-                }
-                smoothFactor = Mathf.MoveTowards(smoothFactor, sum * 0.25f, dt * 26f);
-                CurrentGridFactor = smoothFactor;
-                return circuitBuf;
-            }
+            smoothFactor = Mathf.MoveTowards(smoothFactor, 0f, dt * 14f);
+            CurrentGridFactor = smoothFactor;
         }
 
         float ComputeDirectionalFactor()
@@ -424,10 +558,18 @@ namespace Outpost.Env
             float dynDir;
             switch (CurrentTier)
             {
-                case BlackoutTier.Normal: dynDir = 1f; break;
-                case BlackoutTier.FlickerLow: dynDir = Mathf.Lerp(0.72f, 1f, CurrentGridFactor); break;
-                case BlackoutTier.FlickerHeavy: dynDir = Mathf.Lerp(0.32f, 0.90f, CurrentGridFactor); break;
-                default: dynDir = IsTotalDarkness ? 0.08f : Mathf.Lerp(0.10f, 0.72f, CurrentGridFactor); break;
+                case BlackoutTier.Normal:
+                    dynDir = 1f;
+                    break;
+                case BlackoutTier.FlickerLow:
+                    dynDir = Mathf.Lerp(0.18f, 1f, CurrentGridFactor);
+                    break;
+                case BlackoutTier.FlickerHeavy:
+                    dynDir = Mathf.Lerp(0.32f, 0.88f, CurrentGridFactor);
+                    break;
+                default:
+                    dynDir = 0.08f;
+                    break;
             }
             return evDir * dynDir;
         }
@@ -438,19 +580,27 @@ namespace Outpost.Env
             float dynAmb;
             switch (CurrentTier)
             {
-                case BlackoutTier.Normal: dynAmb = 1f; break;
-                case BlackoutTier.FlickerLow: dynAmb = Mathf.Lerp(0.75f, 1f, CurrentGridFactor); break;
-                case BlackoutTier.FlickerHeavy: dynAmb = Mathf.Lerp(0.36f, 0.92f, CurrentGridFactor); break;
-                default: dynAmb = IsTotalDarkness ? 0.14f : Mathf.Lerp(0.18f, 0.78f, CurrentGridFactor); break;
+                case BlackoutTier.Normal:
+                    dynAmb = 1f;
+                    break;
+                case BlackoutTier.FlickerLow:
+                    dynAmb = Mathf.Lerp(0.22f, 1f, CurrentGridFactor);
+                    break;
+                case BlackoutTier.FlickerHeavy:
+                    dynAmb = Mathf.Lerp(0.36f, 0.90f, CurrentGridFactor);
+                    break;
+                default:
+                    dynAmb = 0.14f;
+                    break;
             }
             return evAmb * dynAmb;
         }
 
-        void ApplyLighting(float gridFactor, float dirFactor, float ambFactor, float[] circuits)
+        void ApplyLighting(float dirFactor, float ambFactor)
         {
-            float combinedGrid = gridFactor * waveEventFactor;
+            float combinedGrid = CurrentGridFactor * waveEventFactor;
             CombinedLightFactor = combinedGrid;
-            GlobalGridFactor = combinedGrid;
+            GlobalGridFactor = CurrentTier == BlackoutTier.Chaos ? 0f : combinedGrid;
 
             for (int i = trackedLights.Count - 1; i >= 0; i--)
             {
@@ -462,8 +612,9 @@ namespace Outpost.Env
                 }
                 else
                 {
-                    float cf = circuits != null ? circuits[tl.circuit] : gridFactor;
-                    tl.light.intensity = tl.baseIntensity * cf * waveEventFactor;
+                    // Saat HP < 10%, 2 tower dekat generator tetap menyala penuh sebagai penerangan darurat terakhir
+                    float ev = (CurrentTier == BlackoutTier.Chaos && tl.isNearGeneratorTower) ? 1f : waveEventFactor;
+                    tl.light.intensity = tl.baseIntensity * tl.currentFactor * ev;
                 }
             }
 
@@ -474,10 +625,34 @@ namespace Outpost.Env
             {
                 var tf = trackedFixtures[i];
                 if (tf.renderer == null) { trackedFixtures.RemoveAt(i); continue; }
-                float cf = circuits != null ? circuits[tf.circuit] : gridFactor;
-                float em = Mathf.Clamp01(cf * waveEventFactor);
+                float ev = (CurrentTier == BlackoutTier.Chaos && tf.isNearGeneratorTower) ? 1f : waveEventFactor;
+                float em = Mathf.Clamp01(tf.currentFactor * ev);
                 tf.renderer.GetPropertyBlock(tf.mpb);
                 tf.mpb.SetColor(EmissionId, tf.baseEmission * em);
+                tf.renderer.SetPropertyBlock(tf.mpb);
+            }
+        }
+
+        void ApplyUniformOverride(float gridFactor, float dirFactor, float ambFactor)
+        {
+            float combined = gridFactor * waveEventFactor;
+            CombinedLightFactor = combined;
+            GlobalGridFactor = combined;
+
+            for (int i = trackedLights.Count - 1; i >= 0; i--)
+            {
+                var tl = trackedLights[i];
+                if (tl.light == null) { trackedLights.RemoveAt(i); continue; }
+                tl.light.intensity = tl.baseIntensity * (tl.isDirectional ? dirFactor : combined);
+            }
+            if (ambientCaptured)
+                RenderSettings.ambientIntensity = baseAmbient * ambFactor;
+            for (int i = trackedFixtures.Count - 1; i >= 0; i--)
+            {
+                var tf = trackedFixtures[i];
+                if (tf.renderer == null) { trackedFixtures.RemoveAt(i); continue; }
+                tf.renderer.GetPropertyBlock(tf.mpb);
+                tf.mpb.SetColor(EmissionId, tf.baseEmission * Mathf.Clamp01(combined));
                 tf.renderer.SetPropertyBlock(tf.mpb);
             }
         }
@@ -493,25 +668,30 @@ namespace Outpost.Env
                 ambientCaptured = true;
             }
 
+            bool addedAny = false;
             var lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
             for (int i = 0; i < lights.Length; i++)
             {
                 var l = lights[i];
-                if (l == null || knownLights.Contains(l)) continue;
+                if (l == null || !l.enabled || knownLights.Contains(l)) continue;
                 if (ShouldIgnoreLight(l)) continue;
                 knownLights.Add(l);
-                int circuit = Mathf.Abs(l.GetInstanceID()) % 4;
+                float seed = (Mathf.Abs(l.GetInstanceID()) % 997) * 0.73f + trackedLights.Count * 1.91f;
                 trackedLights.Add(new TrackedLight
                 {
                     light = l,
                     baseIntensity = l.intensity,
                     isDirectional = l.type == LightType.Directional,
-                    circuit = circuit,
-                    phase = (circuit * 2.37f) + (trackedLights.Count * 0.71f),
+                    towerRoot = l.type == LightType.Directional ? null : FindTowerRoot(l.transform),
+                    seed = seed,
+                    currentFactor = 1f,
+                    targetFactor = 1f,
+                    nextSwitchTime = Time.time + Random.Range(0.05f, 0.35f),
                 });
+                addedAny = true;
             }
 
-            // Temukan fixture lampu yang memiliki material emisif (mis. StreetLamp2_Concrete_Night.mat) agar bohlam ikut berkedip/mati
+            // Temukan fixture lampu yang memiliki material emisif (mis. bohlam tiang jalan & kaca floodlight)
             var renderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -523,14 +703,138 @@ namespace Outpost.Env
                 Color em = mat.GetColor(EmissionId);
                 if (em.maxColorComponent < 0.25f) continue;
                 knownFixtures.Add(r);
+                float seed = (Mathf.Abs(r.GetInstanceID()) % 991) * 0.67f + trackedFixtures.Count * 1.37f;
                 trackedFixtures.Add(new TrackedFixture
                 {
                     renderer = r,
                     baseEmission = em,
-                    circuit = Mathf.Abs(r.GetInstanceID()) % 4,
+                    towerRoot = FindTowerRoot(r.transform),
+                    seed = seed,
+                    currentFactor = 1f,
+                    targetFactor = 1f,
+                    nextSwitchTime = Time.time + Random.Range(0.05f, 0.35f),
                     mpb = new MaterialPropertyBlock(),
                 });
+                addedAny = true;
             }
+
+            if (addedAny)
+                LinkFixturesToLights();
+        }
+
+        void LinkFixturesToLights()
+        {
+            for (int i = 0; i < trackedFixtures.Count; i++)
+            {
+                var tf = trackedFixtures[i];
+                if (tf.renderer == null) continue;
+                Vector3 pos = tf.renderer.bounds.center;
+                TrackedLight best = null;
+                float bestScore = float.MaxValue;
+                for (int j = 0; j < trackedLights.Count; j++)
+                {
+                    var tl = trackedLights[j];
+                    if (tl.light == null || tl.isDirectional) continue;
+                    if (tf.towerRoot != tl.towerRoot) continue;
+                    Vector3 d = tl.light.transform.position - pos;
+                    float horizSq = d.x * d.x + d.z * d.z;
+                    if (horizSq > 6.25f || Mathf.Abs(d.y) > 10f) continue; // maks 2.5m horizontal (cocok untuk tiang lampu tinggi & floodlight)
+                    float score = horizSq + d.y * d.y * 0.15f;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = tl;
+                    }
+                }
+                tf.linkedLight = best;
+            }
+        }
+
+        /// <summary>Tentukan 2 tower yang paling dekat dengan generator agar tetap menyala saat HP &lt; 10%.</summary>
+        void RefreshNearGeneratorTowers(GeneratorHealth gen)
+        {
+            if (gen == null) return;
+            Vector3 genPos = gen.transform.position;
+
+            int towerLightCount = 0;
+            var centroids = new Dictionary<Transform, Vector3>();
+            var counts = new Dictionary<Transform, int>();
+            for (int i = 0; i < trackedLights.Count; i++)
+            {
+                var tl = trackedLights[i];
+                if (tl.light == null || tl.isDirectional || tl.towerRoot == null) continue;
+                towerLightCount++;
+                Vector3 sum;
+                int c;
+                centroids.TryGetValue(tl.towerRoot, out sum);
+                counts.TryGetValue(tl.towerRoot, out c);
+                centroids[tl.towerRoot] = sum + tl.light.transform.position;
+                counts[tl.towerRoot] = c + 1;
+            }
+
+            if (!float.IsNaN(lastGeneratorPos.x)
+                && (genPos - lastGeneratorPos).sqrMagnitude < 0.25f
+                && towerLightCount == lastTowerLightCount)
+                return;
+
+            lastGeneratorPos = genPos;
+            lastTowerLightCount = towerLightCount;
+
+            var towers = new List<KeyValuePair<Transform, float>>(centroids.Count);
+            foreach (var kv in centroids)
+            {
+                Vector3 center = kv.Value / Mathf.Max(1, counts[kv.Key]);
+                float dx = center.x - genPos.x;
+                float dz = center.z - genPos.z;
+                towers.Add(new KeyValuePair<Transform, float>(kv.Key, dx * dx + dz * dz));
+            }
+            towers.Sort((a, b) => a.Value.CompareTo(b.Value));
+
+            nearGeneratorTowers.Clear();
+            int keep = Mathf.Min(2, towers.Count);
+            string logKey = "";
+            for (int i = 0; i < keep; i++)
+            {
+                nearGeneratorTowers.Add(towers[i].Key);
+                if (i > 0) logKey += ", ";
+                logKey += towers[i].Key.name + " (" + Mathf.Sqrt(towers[i].Value).ToString("0.0") + "m)";
+            }
+
+            for (int i = 0; i < trackedLights.Count; i++)
+                trackedLights[i].isNearGeneratorTower = trackedLights[i].towerRoot != null && nearGeneratorTowers.Contains(trackedLights[i].towerRoot);
+            for (int i = 0; i < trackedFixtures.Count; i++)
+                trackedFixtures[i].isNearGeneratorTower = trackedFixtures[i].towerRoot != null && nearGeneratorTowers.Contains(trackedFixtures[i].towerRoot);
+
+            if (keep > 0 && logKey != lastTowerLogKey)
+            {
+                lastTowerLogKey = logKey;
+                Debug.Log("[BLACKOUT] 2 emergency towers near generator (from " + towers.Count + " towers): " + logKey);
+            }
+        }
+
+        static Transform FindTowerRoot(Transform t)
+        {
+            if (t == null) return null;
+            // 1) Struktur standar map industrial & PCG: "<GuardTower>/Corner floodlights - four single heads/.../Outward flood beam"
+            for (var cur = t; cur != null; cur = cur.parent)
+            {
+                if (cur.name.IndexOf("Corner floodlights", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return cur.parent != null ? cur.parent : cur;
+            }
+            // 2) Fallback: prefab tower individual (hindari grup/folder kontainer seperti "Exterior infrastructure - SpaceZeta lamps and guard tower")
+            for (var cur = t; cur != null; cur = cur.parent)
+            {
+                string n = cur.name;
+                if (n.IndexOf("infrastructure", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("lamps and", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("asset lampu", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+                if (n.IndexOf("perimeter guard tower", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Corner Tower", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Tower_SingleFloodlight", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return cur;
+            }
+            return null;
         }
 
         static bool ShouldIgnoreLight(Light l)
@@ -540,11 +844,21 @@ namespace Outpost.Env
             if (l.GetComponentInParent<AllyBody>() != null) return true;
             if (l.GetComponentInParent<GeneratorDestruction>() != null) return true;
             if (l.GetComponentInParent<Camera>() != null) return true;
+            // Api barel bukan lampu listrik generator — biarkan cahaya apinya tetap menyala alami
+            for (var t = l.transform; t != null; t = t.parent)
+            {
+                string n = t.name;
+                if (n.IndexOf("Warm fire glow", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("BurningBarrel", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Burning barrel", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
             return false;
         }
 
         static bool IsLampFixture(Renderer r)
         {
+            if (r.GetComponent<OutpostDustBeam>() != null) return false;
             if (r.GetComponentInParent<PlayerHealth>() != null) return false;
             if (r.GetComponentInParent<AllyBrain>() != null) return false;
             if (r.GetComponentInParent<EnemyHealth>() != null) return false;
@@ -570,6 +884,7 @@ namespace Outpost.Env
             trackedFixtures.Clear();
             knownLights.Clear();
             knownFixtures.Clear();
+            nearGeneratorTowers.Clear();
         }
 
         // ---------------------------------------------------------------- audio sintetis listrik

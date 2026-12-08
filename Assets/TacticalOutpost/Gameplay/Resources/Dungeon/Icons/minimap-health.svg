@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Dungeon minimap health marker</title>
+  <path fill="#4DFF66" d="M19 5h26v14h14v26H45v14H19V45H5V19h14V5Z"/>
+</svg>

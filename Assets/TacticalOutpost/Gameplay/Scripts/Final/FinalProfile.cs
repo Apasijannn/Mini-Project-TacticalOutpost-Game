@@ -59,7 +59,7 @@ namespace Outpost.Final
         public bool dynamicBlackoutEnabled = true;
         [Range(0.5f, 0.95f)] public float blackoutTierFlickerLow = 0.75f;
         [Range(0.3f, 0.75f)] public float blackoutTierFlickerHeavy = 0.50f;
-        [Range(0.1f, 0.45f)] public float blackoutTierChaos = 0.25f;
+        [Range(0.05f, 0.45f)] public float blackoutTierChaos = 0.10f;
         [Tooltip("Skala intensitas & kecepatan kedipan oleh DDA (x = easy, y = hard).")]
         public Vector2 blackoutFlickerMultiplier = new Vector2(0.70f, 1.45f);
         [Tooltip("Skala durasi lampu padam total oleh DDA (x = easy, y = hard).")]

@@ -128,7 +128,7 @@ namespace Outpost.EditorTools
             {
                 verifyStage = 3;
                 Debug.Log("[VERIFY] Stage2 HP=" + gen.Fraction.ToString("0.00") + " tier=" + blk.CurrentTier + " status=" + blk.StatusLabel + " light=" + blk.CombinedLightFactor.ToString("0.00"));
-                gen.Damage(gen.maxHealth * 0.28f); // → 12%
+                gen.Damage(gen.maxHealth * 0.34f); // → 6% (< 10% blackout kecuali 2 tower dekat generator)
             }
             else if (verifyStage == 3 && t > 11.0)
             {

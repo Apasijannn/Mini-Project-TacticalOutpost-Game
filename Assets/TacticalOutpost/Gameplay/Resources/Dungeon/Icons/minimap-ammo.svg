@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Dungeon minimap ammo marker</title>
+  <path fill="#C9A447" d="M32 4c-5 0-9 9-11 20l-1 7v22l-2 3v4h28v-4l-2-3V31l-1-7C41 13 37 4 32 4Z"/>
+  <path fill="#B8673E" d="M32 4c-5 0-9 9-11 20l-1 7h24l-1-7C41 13 37 4 32 4Z"/>
+  <path fill="#F5D678" d="M29 32h3v21h-3zM18 55h28v3H18z"/>
+</svg>

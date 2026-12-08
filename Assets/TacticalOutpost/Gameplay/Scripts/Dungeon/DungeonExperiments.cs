@@ -26,7 +26,7 @@ namespace Outpost.Dungeon
                 var p = Object.Instantiate(baseProfile);
                 p.skipCorridorChance = 0f; p.algorithm = DungeonAlgorithm.BSP; p.goalStrategy = GoalStrategy.C_PathFarthest;
                 p.mapWidth = 60; p.mapHeight = 40; p.minLeafSize = 12; p.maxLeafSize = 20; p.minRoomSize = 5; p.roomMargin = 2;
-                p.enemyCount = 8; p.itemCount = 5; p.useEnemyDensity = false; p.corridorWidth = 1; p.relayCount = 3;
+                p.enemyCount = 8; p.zombiesByDistance = false; p.itemCount = 5; p.useEnemyDensity = false; p.corridorWidth = 1; p.relayCount = 3;
                 tweak(p);
                 return p;
             };

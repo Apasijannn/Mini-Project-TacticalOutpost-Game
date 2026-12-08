@@ -19,7 +19,7 @@ namespace Outpost.Dungeon
 
     /// <summary>
     /// Parameter mode Procedural Dungeon (Modul Praktikum 10). Nilai default = nilai di modul
-    /// (mapWidth 60, mapHeight 40, minLeafSize 12, maxLeafSize 20, minRoomSize 5, roomMargin 2, enemyCount 8, itemCount 5, safeRoomCount 1).
+    /// (mapWidth 60, mapHeight 40, minLeafSize 12, maxLeafSize 20, minRoomSize 5, roomMargin 2, itemCount 5, safeRoomCount 1).
     /// Semua prefab adalah asset yang sudah ada di project. Field prefab yang kosong diisi otomatis dari PCG_Profile.
     /// </summary>
     [CreateAssetMenu(menuName = "Outpost/Dungeon Profile", fileName = "Dungeon_Profile")]
@@ -77,13 +77,14 @@ namespace Outpost.Dungeon
         [Tooltip("True = jumlah zombie per room bertingkat menurut jarak BFS dari Start (zombieTiers). False = enemyCount / density acak seperti modul.")]
         public bool zombiesByDistance = true;
         [Tooltip("Jumlah zombie per room dari room terdekat → terjauh (dibagi rata ke beberapa tingkat). Room Start/safe room selalu 0.")]
-        public int[] zombieTiers = { 3, 5, 7, 9 };
+        public int[] zombieTiers = { 5, 8, 12, 15 };
         [Tooltip("Seberapa kuat room jauh condong ke zombie berat (runner/skinless/bloater). 0 = sama semua.")]
         [Range(0f, 3f)] public float heavyBiasFar = 1.5f;
         [Tooltip("Zombie room baru di-spawn saat player masuk room. Cell spawn minimal sejauh ini (cell) dari player.")]
         [Min(0f)] public float spawnMinPlayerCells = 4f;
         [Tooltip("Random Walk (tanpa room): zombie di-spawn saat player berada dalam radius ini (cell).")]
         [Min(1f)] public float looseSpawnCells = 7f;
+        [Tooltip("Fallback count for Random Walk and experiments. BSP uses per-room counts instead.")]
         [Min(0)] public int enemyCount = 8;
         [Tooltip("Modul §107: jumlah enemy = floor / floorTilesPerEnemy (bukan angka absolut).")]
         public bool useEnemyDensity = false;
