@@ -41,6 +41,7 @@ namespace Outpost.Final
                 var go = new GameObject("Final Session");
                 SceneManager.MoveGameObjectToScene(go, scene);
                 go.AddComponent<FinalSession>();
+                go.AddComponent<FinalViperOrders>();
             }
         }
 

@@ -7,6 +7,7 @@ using Outpost.Player;
 namespace Outpost.Final
 {
     public enum AllyAction { Defend, Intercept, Support, Repair, Retreat, Down }
+    internal enum ViperOrder { Auto, Hold, Repair }
 
     /// <summary>
     /// NPC sekutu "Defender" — Utility AI.
@@ -20,8 +21,11 @@ namespace Outpost.Final
     {
         public static readonly List<AllyBrain> All = new List<AllyBrain>();
         public static readonly string[] ActionNames = { "DEFEND", "INTERCEPT", "SUPPORT", "REPAIR", "RETREAT", "DOWN" };
+        const float RepairRange = 2.2f;
 
         public string Callsign { get; private set; }
+        internal ViperOrder Order { get; private set; }
+        internal Vector3 OrderPosition { get; private set; }
         public AllyAction Action { get; private set; }
         public readonly float[] Scores = new float[5];
         public float Health { get; private set; }
@@ -40,6 +44,7 @@ namespace Outpost.Final
         FinalProfile profile;
         FinalSession session;
         NavMeshAgent agent;
+        NavMeshPath orderPath;
         AllyBody visual;
         AudioSource sfx;
         AudioClip shootClip, reloadClip;
@@ -80,6 +85,7 @@ namespace Outpost.Final
         void GoDown()
         {
             Action = AllyAction.Down; Target = null;
+            Order = ViperOrder.Auto;
             reloadEnd = 0f;
             downUntil = Time.time + profile.allyRespawnDelay;
             if (agent.isOnNavMesh) { agent.isStopped = true; agent.ResetPath(); }
@@ -119,13 +125,98 @@ namespace Outpost.Final
             if (Reloading) visual.ReloadProgress = Mathf.Clamp01(1f - (reloadEnd - Time.time) / profile.allyReloadTime);
         }
 
+        // ---------------------------------------------------------------- Player orders
+
+        internal bool TryOrderHold(Vector3 point)
+        {
+            if (!IsTargetable || !agent.isOnNavMesh || !ReachableOrderPoint(point, out var target)) return false;
+            SetOrder(ViperOrder.Hold, target);
+            return true;
+        }
+
+        internal bool TryOrderRepair(GeneratorHealth gen)
+        {
+            if (!IsTargetable || !agent.isOnNavMesh || gen.Body == null) return false;
+            Vector3 start = agent.nextPosition;
+            if (WithinRepairRange(gen, start))
+            {
+                SetOrder(ViperOrder.Repair, start);
+                return true;
+            }
+
+            float bestDistance = float.MaxValue;
+            Vector3 bestPoint = default;
+            foreach (var point in gen.AttackPoints)
+            {
+                if (point == null || !ReachableOrderPoint(point.position, out var target) || !WithinRepairRange(gen, target)) continue;
+                float distance = (target - start).sqrMagnitude;
+                if (distance >= bestDistance) continue;
+                bestDistance = distance;
+                bestPoint = target;
+            }
+            if (bestDistance == float.MaxValue) return false;
+            SetOrder(ViperOrder.Repair, bestPoint);
+            return true;
+        }
+
+        internal void ResumeUtility()
+        {
+            Order = ViperOrder.Auto;
+            nextThink = 0f;
+        }
+
+        void SetOrder(ViperOrder order, Vector3 position)
+        {
+            Claim(null);
+            Order = order;
+            OrderPosition = position;
+            nextThink = 0f;
+        }
+
+        bool ReachableOrderPoint(Vector3 point, out Vector3 position)
+        {
+            position = default;
+            var filter = new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask };
+            if (!NavMesh.SamplePosition(point, out var hit, 1.1f, filter)) return false;
+            orderPath ??= new NavMeshPath();
+            if (!NavMesh.CalculatePath(agent.nextPosition, hit.position, filter, orderPath) || orderPath.status != NavMeshPathStatus.PathComplete) return false;
+            position = hit.position;
+            return true;
+        }
+
+        static bool WithinRepairRange(GeneratorHealth gen, Vector3 from) =>
+            Flat(gen.Body.ClosestPoint(from) - from).sqrMagnitude <= RepairRange * RepairRange;
+
+        bool ExecuteOrder(GeneratorHealth gen)
+        {
+            if (Order == ViperOrder.Hold)
+            {
+                SetAction(AllyAction.Defend);
+                MoveTo(OrderPosition);
+                return true;
+            }
+            if (Order != ViperOrder.Repair) return false;
+
+            if (gen == null || !gen.IsAlive || gen.Health >= gen.maxHealth)
+            {
+                ResumeUtility();
+                if (gen != null && gen.IsAlive) HudEvents.ShowToast("VIPER  //  REPAIRS COMPLETE, AUTONOMOUS", new Color(0.22f, 0.90f, 1f));
+                return false;
+            }
+            SetAction(AllyAction.Repair);
+            if (agent.isOnNavMesh && WithinRepairRange(gen, agent.nextPosition)) agent.isStopped = true;
+            else MoveTo(OrderPosition);
+            return true;
+        }
+
         // ---------------------------------------------------------------- Utility AI
 
         void Think()
         {
+            var gen = session.Generator;
+            if (ExecuteOrder(gen)) return;
             var o = session.DdaOut;
             var player = PlayerHealth.Instance;
-            var gen = session.Generator;
             float playerFrac = player != null && !player.IsDead ? player.Health / player.maxHealth : 1f;
             float genFrac = gen != null ? gen.Fraction : 1f;
             float selfFrac = Health / MaxHealth;
@@ -150,9 +241,15 @@ namespace Outpost.Final
             int best = (int)Action < Scores.Length ? (int)Action : 0;
             float bestScore = Scores[best] + 0.1f;                                   // hysteresis supaya tidak plin-plan
             for (int i = 0; i < Scores.Length; i++) if (Scores[i] > bestScore) { best = i; bestScore = Scores[i]; }
-            if ((AllyAction)best != Action) session.Log(Callsign + ": " + ActionNames[(int)Action] + " → " + ActionNames[best]);
-            Action = (AllyAction)best;
+            SetAction((AllyAction)best);
             Execute(player, gen);
+        }
+
+        void SetAction(AllyAction next)
+        {
+            if (next == Action) return;
+            session.Log(Callsign + ": " + ActionNames[(int)Action] + " → " + ActionNames[(int)next]);
+            Action = next;
         }
 
         void Execute(PlayerHealth player, GeneratorHealth gen)
@@ -209,7 +306,7 @@ namespace Outpost.Final
         {
             var gen = session.Generator;
             if (gen == null || gen.Body == null || !gen.IsAlive) return;
-            if (Flat(gen.Body.ClosestPoint(transform.position) - transform.position).magnitude > 2.2f) return;
+            if (!WithinRepairRange(gen, transform.position)) return;
             float before = gen.Health;
             gen.Repair(profile.allyRepairPerSecond * Time.deltaTime);
             float repaired = gen.Health - before;
