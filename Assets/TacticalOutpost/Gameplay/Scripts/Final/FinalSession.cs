@@ -124,6 +124,7 @@ namespace Outpost.Final
             BuildUi();
             var blackout = DynamicBlackoutSystem.EnsureInstalled();
             gameObject.AddComponent<FinalGridFuses>().Bind(this, wave, blackout, canvas.transform);
+            gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave.GetComponent<GeneratorDestruction>());
             gameObject.AddComponent<FinalDebugView>();
             ApplyOutputs();
             ready = true;

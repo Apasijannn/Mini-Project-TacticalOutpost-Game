@@ -600,12 +600,35 @@ namespace Outpost.Enemy
                 animator.SetTrigger(pDie);
                 animator.speed = 1f;
             }
-            StartCoroutine(SinkAndDestroy());
+            var corpse = h.BlastDeathVelocity != Vector3.zero ? LaunchCorpse(h.BlastDeathVelocity) : null;
+            StartCoroutine(SinkAndDestroy(corpse));
         }
 
-        IEnumerator SinkAndDestroy()
+        Rigidbody LaunchCorpse(Vector3 velocity)
+        {
+            // Reuse the root capsule; keep the existing death animation instead of simulating a skeleton.
+            var capsule = GetComponent<CapsuleCollider>();
+            int corpseLayer = LayerMask.NameToLayer("Ignore Raycast");
+            gameObject.layer = corpseLayer;
+            capsule.excludeLayers |= (1 << corpseLayer) | (1 << LayerMask.NameToLayer("Player")) | (1 << LayerMask.NameToLayer("Enemy"));
+            capsule.enabled = true;
+            var body = gameObject.AddComponent<Rigidbody>();
+            body.constraints = RigidbodyConstraints.FreezeRotation;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.linearDamping = 0.65f;
+            body.linearVelocity = velocity;
+            return body;
+        }
+
+        IEnumerator SinkAndDestroy(Rigidbody corpse)
         {
             yield return new WaitForSeconds(Mathf.Max(1f, config.corpseTime - 1.5f));
+            if (corpse != null)
+            {
+                corpse.detectCollisions = false;
+                corpse.isKinematic = true;
+            }
             float t = 0f; Vector3 p = transform.position;
             while (t < 1.5f) { t += Time.deltaTime; transform.position = p + Vector3.down * (t / 1.5f * 0.8f); yield return null; }
             Destroy(gameObject);

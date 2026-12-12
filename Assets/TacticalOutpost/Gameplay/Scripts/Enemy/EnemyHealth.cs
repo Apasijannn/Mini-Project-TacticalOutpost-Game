@@ -24,6 +24,7 @@ namespace Outpost.Enemy
         public static float LastHeadshotTime = -10f;
         public Vector3 LastHitDirection { get; private set; }
         public bool LastHitWasHeadshot { get; private set; }
+        internal Vector3 BlastDeathVelocity { get; private set; }
 
         public event Action<float, Vector3> OnDamaged;   // (damage, arah peluru)
         public event Action<EnemyHealth> OnDied;
@@ -49,6 +50,19 @@ namespace Outpost.Enemy
             LastHitWasHeadshot = head;
             if (head && config != null) amount *= config.headshotMultiplier;
             if (head) LastHeadshotTime = Time.time;
+            ApplyDamage(amount, hitDirection);
+        }
+
+        internal void TakeBlastDamage(float amount, Vector3 blastDirection, Vector3 deathVelocity)
+        {
+            if (IsDead || amount <= 0f) return;
+            LastHitWasHeadshot = false;
+            if (amount >= Health) BlastDeathVelocity = deathVelocity;
+            ApplyDamage(amount, blastDirection);
+        }
+
+        void ApplyDamage(float amount, Vector3 hitDirection)
+        {
             LastHitDirection = hitDirection.sqrMagnitude > 0.0001f ? hitDirection.normalized : transform.forward;
             Health = Mathf.Max(0f, Health - amount);
             if (OnDamaged != null) OnDamaged(amount, LastHitDirection);
