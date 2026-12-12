@@ -60,6 +60,9 @@ namespace Outpost.Final
         [Min(1f)] public float fuseRepairAmount = 180f;
         [Min(1f)] public float fusePowerSeconds = 25f;
 
+        [Header("Explosive barrels")]
+        public BarrelSettings explosiveBarrels = new BarrelSettings();
+
         [Header("Dynamic Blackout (reaktif HP generator + skala DDA)")]
         public bool dynamicBlackoutEnabled = true;
         [Range(0.5f, 0.95f)] public float blackoutTierFlickerLow = 0.75f;
@@ -122,6 +125,17 @@ namespace Outpost.Final
 
         [System.Serializable]
         public struct VariantWeight { public string id; public Vector2 weight; }
+
+        [System.Serializable]
+        public sealed class BarrelSettings
+        {
+            [Tooltip("Paths relative to the industrial map's burning-barrel scatter group. Leave empty to disable.")]
+            public string[] sites = { "Burning Custom barrel 7", "Burning Biohazard barrel 16" };
+            [Min(0.05f)] public float fuseDelay = 0.42f;
+            [Min(0.1f)] public float radius = 6f;
+            [Min(1f)] public float enemyDamage = 240f;
+            [Min(0f)] public float playerDamage = 68f;
+        }
 
         static FinalProfile cached;
         public static FinalProfile Load()

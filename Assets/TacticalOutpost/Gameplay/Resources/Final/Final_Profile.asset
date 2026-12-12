@@ -46,6 +46,14 @@ MonoBehaviour:
   fuseIntermissionSeconds: 8
   fuseRepairAmount: 180
   fusePowerSeconds: 25
+  explosiveBarrels:
+    sites:
+    - Burning Custom barrel 7
+    - Burning Biohazard barrel 16
+    fuseDelay: 0.42
+    radius: 6
+    enemyDamage: 240
+    playerDamage: 68
   eventBudgetBase: 0.5
   eventBudgetPerWave: 0.75
   eventBudgetByDifficulty: 2

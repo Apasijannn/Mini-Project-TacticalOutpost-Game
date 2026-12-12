@@ -6,13 +6,13 @@ namespace Outpost.Final
     internal sealed class FinalBarrelSet : MonoBehaviour
     {
         const string ScatterGroup = "Burning barrels - visible road scatter";
-        static readonly string[] Sites = { "Burning Custom barrel 7", "Burning Biohazard barrel 16" };
-
-        Material signal;
-        AudioClip hiss;
+        FinalBarrelVisuals.SharedAssets assets;
 
         internal void Bind(FinalSession session, GeneratorDestruction effects)
         {
+            var settings = session.Profile.explosiveBarrels;
+            if (settings.sites.Length == 0) return;
+
             var scene = SceneManager.GetSceneByPath(IndustrialGameSession.EnvironmentScene);
             Transform scatter = null;
             foreach (var root in scene.GetRootGameObjects())
@@ -26,44 +26,32 @@ namespace Outpost.Final
                 return;
             }
 
-            signal = new Material(Shader.Find("Sprites/Default")) { name = "Barrel fuse signal" };
-            hiss = CreateHiss();
-            foreach (var name in Sites)
+            FinalBarrelBlast blast = null;
+            foreach (var path in settings.sites)
             {
-                var barrel = scatter.Find(name);
-                if (barrel == null)
+                var site = scatter.Find(path);
+                if (site == null)
                 {
-                    Debug.LogWarning("[FINAL] Explosive barrel placement not found: " + name, this);
+                    Debug.LogWarning("[FINAL] Explosive barrel placement not found: " + path, this);
                     continue;
                 }
-                barrel.gameObject.AddComponent<FinalExplosiveBarrel>().Bind(session, effects, signal, hiss);
+                if (site.TryGetComponent<FinalExplosiveBarrel>(out _)) continue;
+
+                var shell = site.GetComponentInChildren<MeshCollider>();
+                var fire = site.Find("Burning barrel - visual only");
+                if (shell == null || fire == null)
+                {
+                    Debug.LogWarning("[FINAL] Explosive barrel placement must use an authored barrel: " + path, this);
+                    continue;
+                }
+
+                assets ??= new FinalBarrelVisuals.SharedAssets(effects.explosion, effects.tankBlastSound, settings.fuseDelay);
+                blast ??= new FinalBarrelBlast(settings);
+                var visuals = new FinalBarrelVisuals(site, shell, fire, assets, FinalExplosiveBarrel.RequiredHits);
+                site.gameObject.AddComponent<FinalExplosiveBarrel>().Bind(session, shell, settings.fuseDelay, blast, visuals);
             }
         }
 
-        static AudioClip CreateHiss()
-        {
-            const int sampleRate = 16000;
-            var samples = new float[Mathf.RoundToInt(sampleRate * FinalExplosiveBarrel.FuseDelay)];
-            uint seed = 761u;
-            float low = 0f;
-            for (int i = 0; i < samples.Length; i++)
-            {
-                seed = unchecked(seed * 1664525u + 1013904223u);
-                float noise = (seed >> 16) / 32768f - 1f;
-                low += (noise - low) * 0.1f;
-                float t = i / (float)samples.Length;
-                float envelope = Mathf.Min(Mathf.Min(t * 14f, (1f - t) * 18f), 1f);
-                samples[i] = (noise - low) * envelope * (0.14f + t * 0.2f);
-            }
-            var clip = AudioClip.Create("Barrel fuse hiss", samples.Length, 1, sampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        void OnDestroy()
-        {
-            if (signal != null) Destroy(signal);
-            if (hiss != null) Destroy(hiss);
-        }
+        void OnDestroy() { assets?.Dispose(); }
     }
 }
