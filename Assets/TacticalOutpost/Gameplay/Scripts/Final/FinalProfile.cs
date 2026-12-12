@@ -55,6 +55,11 @@ namespace Outpost.Final
             new VariantWeight { id = "bloater",  weight = new Vector2(0.8f, 2f) },
         };
 
+        [Header("Spare fuses")]
+        [Min(1f)] public float fuseIntermissionSeconds = 8f;
+        [Min(1f)] public float fuseRepairAmount = 180f;
+        [Min(1f)] public float fusePowerSeconds = 25f;
+
         [Header("Dynamic Blackout (reaktif HP generator + skala DDA)")]
         public bool dynamicBlackoutEnabled = true;
         [Range(0.5f, 0.95f)] public float blackoutTierFlickerLow = 0.75f;

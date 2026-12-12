@@ -42,12 +42,14 @@ namespace Outpost.Env
         public float ThresholdFlickerHeavy { get; private set; } = 0.50f;
         public float ThresholdChaos { get; private set; } = 0.10f;
         public bool WaveEventBlackoutActive { get { return waveEventActive; } }
+        internal LaneId PoweredLane => Time.time < lanePowerUntil ? poweredLane : LaneId.None;
+        internal float PowerSecondsRemaining => Mathf.Max(0f, lanePowerUntil - Time.time);
 
         public string StatusLabel
         {
             get
             {
-                if (IsTotalDarkness) return "BLACKOUT (2 TOWERS)";
+                if (IsTotalDarkness) return PoweredLane == LaneId.None ? "BLACKOUT (2 TOWERS)" : "BLACKOUT (LANE POWERED)";
                 switch (CurrentTier)
                 {
                     case BlackoutTier.FlickerLow:
@@ -64,9 +66,21 @@ namespace Outpost.Env
 
         enum WarningPhase { Idle, Flicker, BriefOff, Recover }
 
+        struct LaneHeading
+        {
+            public LaneId lane;
+            public Vector3 direction;
+        }
+
+        LaneHeading[] headings;
+        Vector3 circuitCenter;
+        LaneId poweredLane;
+        float lanePowerUntil;
+
         sealed class TrackedLight
         {
             public Light light;
+            public LaneId lane;
             public float baseIntensity;
             public bool isDirectional;
             public Transform towerRoot;
@@ -81,6 +95,7 @@ namespace Outpost.Env
         sealed class TrackedFixture
         {
             public Renderer renderer;
+            public LaneId lane;
             public Color baseEmission;
             public Transform towerRoot;
             public bool isNearGeneratorTower;
@@ -158,6 +173,76 @@ namespace Outpost.Env
             waveEventActive = active;
             waveEventFactor = active ? Mathf.Clamp(lightFactor, 0.05f, 1f) : 1f;
             if (!ambientCaptured) CaptureEnvironment();
+        }
+
+        // Only Final registers circuits. Use the authored enemy approaches as the sector headings.
+        internal void ConfigureLaneCircuits(GeneratorHealth generator, IReadOnlyList<EnvSpawnPoint> spawnPoints)
+        {
+            if (generator == null) return;
+            circuitCenter = generator.transform.position;
+            headings = new[]
+            {
+                Heading(LaneId.North, spawnPoints),
+                Heading(LaneId.West, spawnPoints),
+                Heading(LaneId.South, spawnPoints),
+            };
+            foreach (var lamp in trackedLights)
+                if (lamp.light != null && !lamp.isDirectional) lamp.lane = LaneAt(lamp.light.transform.position);
+            foreach (var fixture in trackedFixtures)
+                if (fixture.renderer != null) fixture.lane = fixture.linkedLight?.lane ?? LaneAt(fixture.renderer.bounds.center);
+        }
+
+        LaneHeading Heading(LaneId lane, IReadOnlyList<EnvSpawnPoint> points)
+        {
+            Vector3 sum = Vector3.zero;
+            foreach (var point in points)
+                if (point.lane == lane) sum += point.transform.position - circuitCenter;
+            sum.y = 0f;
+            return new LaneHeading { lane = lane, direction = sum.normalized };
+        }
+
+        internal LaneId AimedLane(Vector3 direction)
+        {
+            if (direction.x * direction.x + direction.z * direction.z < 0.0625f) return LaneId.None;
+            return ClosestLane(direction, 0.55f);
+        }
+
+        LaneId ClosestLane(Vector3 direction, float alignment)
+        {
+            if (headings == null) return LaneId.None;
+            direction.y = 0f;
+            direction.Normalize();
+            LaneId best = LaneId.None;
+            foreach (var heading in headings)
+            {
+                float dot = Vector3.Dot(direction, heading.direction);
+                if (dot <= alignment) continue;
+                alignment = dot;
+                best = heading.lane;
+            }
+            return best;
+        }
+
+        LaneId LaneAt(Vector3 position)
+        {
+            if (headings == null) return LaneId.None;
+            var offset = position - circuitCenter;
+            offset.y = 0f;
+            // The generator's own fixtures are not part of the approaches.
+            return offset.sqrMagnitude < 81f ? LaneId.None : ClosestLane(offset, 0.35f);
+        }
+
+        internal bool TryPowerLane(LaneId lane, float seconds)
+        {
+            if (lane == LaneId.None || PoweredLane != LaneId.None) return false;
+            foreach (var lamp in trackedLights)
+            {
+                if (lamp.lane != lane || lamp.light == null || !lamp.light.enabled || lamp.baseIntensity <= 0f) continue;
+                poweredLane = lane;
+                lanePowerUntil = Time.time + seconds;
+                return true;
+            }
+            return false;
         }
 
         void LateUpdate()
@@ -601,6 +686,7 @@ namespace Outpost.Env
             float combinedGrid = CurrentGridFactor * waveEventFactor;
             CombinedLightFactor = combinedGrid;
             GlobalGridFactor = CurrentTier == BlackoutTier.Chaos ? 0f : combinedGrid;
+            var restored = PoweredLane;
 
             for (int i = trackedLights.Count - 1; i >= 0; i--)
             {
@@ -614,7 +700,8 @@ namespace Outpost.Env
                 {
                     // Saat HP < 10%, 2 tower dekat generator tetap menyala penuh sebagai penerangan darurat terakhir
                     float ev = (CurrentTier == BlackoutTier.Chaos && tl.isNearGeneratorTower) ? 1f : waveEventFactor;
-                    tl.light.intensity = tl.baseIntensity * tl.currentFactor * ev;
+                    float factor = restored != LaneId.None && tl.lane == restored ? 1f : tl.currentFactor * ev;
+                    tl.light.intensity = tl.baseIntensity * factor;
                 }
             }
 
@@ -626,7 +713,7 @@ namespace Outpost.Env
                 var tf = trackedFixtures[i];
                 if (tf.renderer == null) { trackedFixtures.RemoveAt(i); continue; }
                 float ev = (CurrentTier == BlackoutTier.Chaos && tf.isNearGeneratorTower) ? 1f : waveEventFactor;
-                float em = Mathf.Clamp01(tf.currentFactor * ev);
+                float em = restored != LaneId.None && tf.lane == restored ? 1f : Mathf.Clamp01(tf.currentFactor * ev);
                 tf.renderer.GetPropertyBlock(tf.mpb);
                 tf.mpb.SetColor(EmissionId, tf.baseEmission * em);
                 tf.renderer.SetPropertyBlock(tf.mpb);
@@ -680,6 +767,7 @@ namespace Outpost.Env
                 trackedLights.Add(new TrackedLight
                 {
                     light = l,
+                    lane = l.type == LightType.Directional ? LaneId.None : LaneAt(l.transform.position),
                     baseIntensity = l.intensity,
                     isDirectional = l.type == LightType.Directional,
                     towerRoot = l.type == LightType.Directional ? null : FindTowerRoot(l.transform),
@@ -747,6 +835,7 @@ namespace Outpost.Env
                     }
                 }
                 tf.linkedLight = best;
+                tf.lane = best?.lane ?? LaneAt(pos);
             }
         }
 

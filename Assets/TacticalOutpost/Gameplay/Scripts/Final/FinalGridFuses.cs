@@ -1,0 +1,155 @@
+using Outpost.Enemy;
+using Outpost.Env;
+using Outpost.Player;
+using Outpost.UI;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace Outpost.Final
+{
+    [DefaultExecutionOrder(80)]
+    internal sealed class FinalGridFuses : MonoBehaviour
+    {
+        const float ServiceRange = 3f;
+        static readonly Color Success = new Color(0.55f, 1f, 0.65f);
+
+        FinalSession session;
+        WaveDirector director;
+        DynamicBlackoutSystem grid;
+        Image panel;
+        TMP_Text status, actions;
+        int shownSpares = -1, shownSeconds = -1;
+        LaneId shownPowered, shownAim;
+        bool shownNearby, shownFull;
+
+        internal int Spares { get; private set; }
+
+        internal void Bind(FinalSession owner, WaveDirector wave, DynamicBlackoutSystem blackout, Transform hud)
+        {
+            session = owner;
+            director = wave;
+            grid = blackout;
+            grid.ConfigureLaneCircuits(session.Generator, director.SpawnPoints);
+            director.IntermissionSeconds = session.Profile.fuseIntermissionSeconds;
+            director.OnIntermission += IssueFuse;
+
+            var bottom = new Vector2(0.5f, 0f);
+            panel = HudStyle.Box("Fuse panel", hud, bottom, new Vector2(0f, 32f), new Vector2(590f, 62f), HudStyle.Panel);
+            status = HudStyle.Text("Fuse stock", hud, 20, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 63f), new Vector2(560f, 25f), true);
+            actions = HudStyle.Text("Fuse actions", hud, 17, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 38f), new Vector2(560f, 25f), true);
+            actions.color = HudStyle.Muted;
+        }
+
+        void OnDestroy()
+        {
+            if (director != null) director.OnIntermission -= IssueFuse;
+        }
+
+        void IssueFuse()
+        {
+            Spares++;
+            HudEvents.ShowToast("SPARE FUSE ISSUED  //  USE AT GENERATOR", HudStyle.Amber);
+        }
+
+        void Update()
+        {
+            var player = PlayerHealth.Instance;
+            if (session == null || panel == null) return;
+            bool visible = session.Running && player != null && !player.IsDead
+                && (MinimapController.Instance == null || !MinimapController.Instance.IsLarge);
+            if (panel.enabled != visible) panel.enabled = status.enabled = actions.enabled = visible;
+            if (!visible) return;
+
+            var gen = session.Generator;
+            Vector3 center = player.transform.position + Vector3.up;
+            bool nearby = gen != null && gen.IsAlive && gen.Body != null
+                && (gen.Body.ClosestPoint(center) - center).sqrMagnitude <= ServiceRange * ServiceRange;
+            LaneId aimed = LaneId.None;
+            bool full = false;
+            if (nearby)
+            {
+                var controller = player.GetComponent<FpsController>();
+                aimed = grid.AimedLane(controller.playerCamera.transform.forward);
+                var kb = Keyboard.current;
+                if (kb != null && controller.InputEnabled && Cursor.lockState == CursorLockMode.Locked && Time.timeScale > 0f)
+                {
+                    if (kb.eKey.wasPressedThisFrame) Repair(gen);
+                    else if (kb.fKey.wasPressedThisFrame) Power(aimed);
+                }
+                full = gen.Health >= gen.maxHealth;
+            }
+
+            Refresh(nearby, full, aimed, grid.PoweredLane, Mathf.CeilToInt(grid.PowerSecondsRemaining));
+        }
+
+        void Repair(GeneratorHealth gen)
+        {
+            if (!HasFuse()) return;
+            if (gen.Health >= gen.maxHealth)
+            {
+                HudEvents.ShowToast("GENERATOR ALREADY FULL", HudStyle.Amber);
+                return;
+            }
+            float before = gen.Health;
+            gen.Repair(session.Profile.fuseRepairAmount);
+            Spares--;
+            HudEvents.ShowToast($"FUSE USED  //  GENERATOR +{gen.Health - before:0} HP", Success);
+        }
+
+        void Power(LaneId lane)
+        {
+            if (!HasFuse()) return;
+            if (grid.PoweredLane != LaneId.None)
+            {
+                HudEvents.ShowToast("A LANE IS ALREADY ON FUSE POWER", HudStyle.Amber);
+                return;
+            }
+            if (!grid.TryPowerLane(lane, session.Profile.fusePowerSeconds))
+            {
+                HudEvents.ShowToast("FACE THE NORTH, WEST OR SOUTH APPROACH", HudStyle.Amber);
+                return;
+            }
+            Spares--;
+            HudEvents.ShowToast($"{LaneLabel(lane)} LIGHTS ON FUSE POWER", Success);
+        }
+
+        bool HasFuse()
+        {
+            if (Spares > 0) return true;
+            HudEvents.ShowToast("NO SPARE FUSE", HudStyle.Amber);
+            return false;
+        }
+
+        void Refresh(bool nearby, bool full, LaneId aimed, LaneId powered, int remaining)
+        {
+            if (Spares == shownSpares && nearby == shownNearby && full == shownFull && aimed == shownAim
+                && powered == shownPowered && remaining == shownSeconds) return;
+            shownSpares = Spares;
+            shownNearby = nearby;
+            shownFull = full;
+            shownAim = aimed;
+            shownPowered = powered;
+            shownSeconds = remaining;
+            status.text = powered == LaneId.None ? $"SPARE FUSES  {Spares}" : $"SPARE FUSES  {Spares}    |    {LaneLabel(powered)} POWER  {remaining}s";
+            if (Spares == 0) actions.text = "ONE FUSE ISSUED BETWEEN WAVES";
+            else if (!nearby) actions.text = "MOVE TO THE GENERATOR TO USE A FUSE";
+            else
+            {
+                string repair = full ? "GENERATOR FULL" : $"[E] REPAIR +{session.Profile.fuseRepairAmount:0} HP";
+                string power = powered != LaneId.None ? "LANE POWER ACTIVE"
+                    : aimed == LaneId.None ? "FACE AN APPROACH TO POWER IT" : $"[F] POWER {LaneLabel(aimed)} {session.Profile.fusePowerSeconds:0}s";
+                actions.text = repair + "    |    " + power;
+            }
+        }
+
+        static string LaneLabel(LaneId lane) => lane switch
+        {
+            LaneId.North => "NORTH",
+            LaneId.West => "WEST",
+            LaneId.South => "SOUTH",
+            _ => ""
+        };
+    }
+}

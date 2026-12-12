@@ -122,7 +122,8 @@ namespace Outpost.Final
             for (int i = 0; i < Profile.allyCount; i++) SpawnAlly(i);
 
             BuildUi();
-            DynamicBlackoutSystem.EnsureInstalled();
+            var blackout = DynamicBlackoutSystem.EnsureInstalled();
+            gameObject.AddComponent<FinalGridFuses>().Bind(this, wave, blackout, canvas.transform);
             gameObject.AddComponent<FinalDebugView>();
             ApplyOutputs();
             ready = true;

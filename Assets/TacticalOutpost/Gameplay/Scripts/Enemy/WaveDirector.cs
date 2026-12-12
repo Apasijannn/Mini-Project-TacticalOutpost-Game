@@ -65,6 +65,9 @@ namespace Outpost.Enemy
         public event Action<int> OnWaveCleared;
         public event Action OnVictory;
         public event Action OnDefeat;
+        internal event Action OnIntermission;
+        internal float IntermissionSeconds { get; set; }
+        internal IReadOnlyList<EnvSpawnPoint> SpawnPoints => spawnPoints;
 
         readonly List<EnemyHealth> tracked = new List<EnemyHealth>();
         readonly List<EnvSpawnPoint> spawnPoints = new List<EnvSpawnPoint>();
@@ -127,7 +130,7 @@ namespace Outpost.Enemy
         {
             if (ended) yield break;
             CurrentPhase = Phase.Waiting;
-            yield return Countdown("READY", firstWaveDelay);
+            yield return Countdown("READY", firstWaveDelay, "First contact in");
             for (int w = 0; w < waves.Length; w++)
             {
                 if (ended) yield break;
@@ -148,17 +151,24 @@ namespace Outpost.Enemy
                     yield return new WaitForSeconds(0.25f);
                 if (ended) yield break;
                 if (EnemiesAlive == 0 && OnWaveCleared != null) OnWaveCleared(CurrentWave);
+                if (!final && !ended && IntermissionSeconds > 0f)
+                {
+                    CurrentPhase = Phase.Cleared;
+                    nextWaveAt = Time.time + IntermissionSeconds;
+                    OnIntermission?.Invoke();
+                    yield return Countdown("RESUPPLY", IntermissionSeconds, "Next wave in");
+                }
             }
             Victory();
         }
 
-        IEnumerator Countdown(string title, float seconds)
+        IEnumerator Countdown(string title, float seconds, string prompt)
         {
             float end = Time.time + seconds;
             while (Time.time < end && !ended)
             {
                 int left = Mathf.CeilToInt(end - Time.time);
-                Banner(title, "First contact in " + left + "s. Get ready.", 1.2f);
+                Banner(title, prompt + " " + left + "s. Get ready.", 1.2f);
                 yield return new WaitForSeconds(0.25f);
             }
         }

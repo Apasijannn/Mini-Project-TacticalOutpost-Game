@@ -43,6 +43,9 @@ MonoBehaviour:
     weight: {x: 1, y: 3}
   - id: bloater
     weight: {x: 0.8, y: 2}
+  fuseIntermissionSeconds: 8
+  fuseRepairAmount: 180
+  fusePowerSeconds: 25
   eventBudgetBase: 0.5
   eventBudgetPerWave: 0.75
   eventBudgetByDifficulty: 2
