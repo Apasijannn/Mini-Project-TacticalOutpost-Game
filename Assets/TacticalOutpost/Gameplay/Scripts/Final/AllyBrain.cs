@@ -80,6 +80,7 @@ namespace Outpost.Final
         void GoDown()
         {
             Action = AllyAction.Down; Target = null;
+            reloadEnd = 0f;
             downUntil = Time.time + profile.allyRespawnDelay;
             if (agent.isOnNavMesh) { agent.isStopped = true; agent.ResetPath(); }
             visual.down = true;
@@ -102,7 +103,9 @@ namespace Outpost.Final
 
         void Update()
         {
-            visual.speed = agent.enabled ? agent.velocity.magnitude : 0f;
+            visual.Velocity = agent.enabled && IsTargetable && session.Running ? Flat(agent.velocity) : Vector3.zero;
+            visual.RepairPoint = null;
+            visual.ReloadProgress = 0f;
             if (Action == AllyAction.Down) { if (Time.time >= downUntil && session.Running) Revive(); return; }
             if (!session.Running) { if (agent.isOnNavMesh) agent.isStopped = true; visual.RelaxAim(); return; }
 
@@ -113,6 +116,7 @@ namespace Outpost.Final
             if (Action == AllyAction.Repair) DoRepair();
             Face();
             Shoot();
+            if (Reloading) visual.ReloadProgress = Mathf.Clamp01(1f - (reloadEnd - Time.time) / profile.allyReloadTime);
         }
 
         // ---------------------------------------------------------------- Utility AI
@@ -208,7 +212,10 @@ namespace Outpost.Final
             if (Flat(gen.Body.ClosestPoint(transform.position) - transform.position).magnitude > 2.2f) return;
             float before = gen.Health;
             gen.Repair(profile.allyRepairPerSecond * Time.deltaTime);
-            Repaired += gen.Health - before;
+            float repaired = gen.Health - before;
+            Repaired += repaired;
+            if (repaired > 0f)
+                visual.RepairPoint = gen.Body.ClosestPoint(transform.position + Vector3.up * 0.98f);
         }
 
         // ---------------------------------------------------------------- tembak
@@ -255,12 +262,19 @@ namespace Outpost.Final
 
         void Face()
         {
-            Vector3 look = Target != null ? Target.transform.position - transform.position
-                : agent.velocity.sqrMagnitude > 0.2f ? agent.velocity : transform.forward;
-            look = Flat(look);
+            bool repairing = visual.RepairPoint.HasValue;
+            Vector3 look;
+            if (repairing)
+            {
+                look = Flat(visual.RepairPoint.Value - transform.position);
+                if (look.sqrMagnitude < 0.01f) look = Flat(session.GeneratorPosition - transform.position);
+            }
+            else
+                look = Flat(Target != null ? Target.transform.position - transform.position
+                    : agent.velocity.sqrMagnitude > 0.2f ? agent.velocity : transform.forward);
             if (look.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(look), 420f * Time.deltaTime);
-            if (Target != null) visual.AimAt(Chest(Target)); else visual.RelaxAim();
+            if (!repairing && Target != null) visual.AimAt(Chest(Target)); else visual.RelaxAim();
         }
 
         void Shoot()

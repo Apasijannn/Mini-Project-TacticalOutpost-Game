@@ -16,11 +16,16 @@ namespace Outpost.Final
         public ParticleSystem muzzleFlash;
         public Light muzzleLight;
         public LineRenderer tracer;
-        public float speed;            // diisi AllyBrain
-        public bool down;              // tumbang
+        public bool down;
+        internal Vector3 Velocity;
+        internal Vector3? RepairPoint;
+        internal float ReloadProgress;
 
         readonly InsurgentRig rig = new InsurgentRig();
-        float phase, amp, flashEnd, tracerEnd;
+        Transform rifle;
+        Vector3 riflePosition, lastRepairPoint;
+        Quaternion rifleRotation;
+        float phase, amp, flashEnd, tracerEnd, repairWeight, fallWeight, recoil;
         bool ready;
 
         /// <summary>Bangun visual dari player. Mengembalikan false bila model player tidak ditemukan.</summary>
@@ -55,7 +60,11 @@ namespace Outpost.Final
             aim = new GameObject("Aim").transform;
             aim.SetParent(transform, false); aim.localPosition = new Vector3(0f, src.eyeHeight, -src.bodyOffset.z);
             body.SetParent(transform, false); body.localPosition = Vector3.zero; body.localRotation = Quaternion.identity;
-            gun.SetParent(aim, false); gun.localPosition = rifle.hipPosition; gun.localRotation = Quaternion.Euler(rifle.hipEuler);
+            gun.SetParent(aim, false);
+            this.rifle = gun;
+            riflePosition = rifle.hipPosition;
+            rifleRotation = Quaternion.Euler(rifle.hipEuler);
+            gun.SetLocalPositionAndRotation(riflePosition, rifleRotation);
             body.gameObject.SetActive(true);
             gun.gameObject.SetActive(true);
 
@@ -84,7 +93,11 @@ namespace Outpost.Final
             }
 
             ready = rig.Init(transform, body, 1.0f);
-            if (ready) PoseNow(0f);
+            if (ready)
+            {
+                rig.EnableLocomotion();
+                PoseNow(0f);
+            }
             return ready;
         }
 
@@ -120,6 +133,7 @@ namespace Outpost.Final
 
         public void Flash(Vector3 end)
         {
+            recoil = 1f;
             if (muzzleFlash != null) muzzleFlash.Play(true);
             if (muzzleLight != null) { muzzleLight.enabled = true; flashEnd = Time.time + 0.05f; }
             if (tracer != null && muzzle != null) { tracer.enabled = true; tracer.SetPosition(0, muzzle.position); tracer.SetPosition(1, end); tracerEnd = Time.time + 0.05f; }
@@ -129,30 +143,54 @@ namespace Outpost.Final
         public void PoseNow(float dt)
         {
             if (!ready) return;
+            float speed = Velocity.magnitude;
             amp = dt > 0f ? Mathf.MoveTowards(amp, Mathf.Clamp01(speed / 4.2f), dt * 7f) : 0f;
-            phase += speed * dt * 1.55f; if (phase > 628f) phase -= 628f;
+            phase += speed * dt * 1.55f;
+            if (phase > 628f) phase -= 628f;
             float idleWeight = Mathf.Clamp01(1f - amp * 1.4f);
 
-            float blend = dt > 0f ? 1f - Mathf.Exp(-6f * dt) : 1f;
-            body.localRotation = Quaternion.Slerp(body.localRotation, down ? Quaternion.Euler(-80f, 0f, 0f) : Quaternion.identity, blend);
+            float blend = dt > 0f ? 1f - Mathf.Exp(-9f * dt) : 1f;
+            repairWeight = Mathf.MoveTowards(repairWeight, RepairPoint.HasValue && !down ? 1f : 0f, dt * 5f);
+            fallWeight = Mathf.MoveTowards(fallWeight, down ? 1f : 0f, dt * (down ? 2.6f : 4f));
+            if (RepairPoint.HasValue) lastRepairPoint = RepairPoint.Value;
+            recoil = Mathf.MoveTowards(recoil, 0f, dt * 8f);
+            float fall = Mathf.SmoothStep(0f, 1f, fallWeight);
+            body.localRotation = Quaternion.Euler(-80f * fall, 0f, 0f);
 
             rig.ResetUpperBody();
-            if (down)
-            {
-                body.localPosition = Vector3.Lerp(body.localPosition, new Vector3(0f, 0.25f, 0f), blend);
-                return;
-            }
-
-            float aimPitch = aim != null ? Mathf.Asin(Mathf.Clamp(-aim.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f;
-            rig.ApplyTorsoStance(22f, aimPitch * 0.18f + 16f, 0f, 0f);
+            float aimPitch = Mathf.Asin(Mathf.Clamp(-aim.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
+            rig.ApplyTorsoStance(22f * (1f - fall), (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall));
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
-            Vector3 targetPos = new Vector3(0f, -0.052f * idleWeight - headDelta.y * 0.5f, -headDelta.z);
-            body.localPosition = Vector3.Lerp(body.localPosition, targetPos, blend);
+            Vector3 targetPos = new Vector3(0f, -0.052f * idleWeight - headDelta.y * 0.5f - 0.13f * repairWeight, -headDelta.z);
+            Vector3 groundOffset = Vector3.up * (0.11f * fall);
+            body.localPosition = Vector3.Lerp(body.localPosition, targetPos * (1f - fall) + groundOffset, blend);
 
-            rig.SolveRightArm(gripRight, HandGripPose.RifleRight(), aim != null ? aim.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)) : transform.position + transform.forward * 0.4f + Vector3.up * 1.3f);
-            rig.SolveLeftArm(gripLeft, HandGripPose.RifleLeft(), aim != null ? aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)) : transform.position + transform.forward * 0.55f + Vector3.up * 1.3f);
+            float reload = Mathf.Sin(Mathf.PI * ReloadProgress);
+            Vector3 held = aim.TransformPoint(riflePosition + new Vector3(0f, -0.12f * repairWeight - 0.10f * reload, -0.028f * recoil));
+            Quaternion heldRotation = aim.rotation * rifleRotation * Quaternion.Euler(18f * repairWeight + 21f * reload - 4f * recoil, 0f, 0f);
+            if (fall > 0f)
+            {
+                // Turn the visual rifle with the falling torso, without moving the AI's aim origin.
+                held = transform.TransformPoint(groundOffset + body.localRotation * transform.InverseTransformPoint(held));
+                heldRotation = transform.rotation * body.localRotation * Quaternion.Inverse(transform.rotation) * heldRotation
+                    * Quaternion.Euler(58f * fall, 0f, 0f);
+            }
+            rifle.SetPositionAndRotation(held, heldRotation);
+            rig.SolveRightArm(gripRight, HandGripPose.RifleRight(), aim.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
+            Vector3 work = lastRepairPoint;
+            if (repairWeight > 0f)
+            {
+                float pulse = Mathf.Sin(Time.time * 11f);
+                work += transform.right * (pulse * 0.045f) + transform.up * (pulse * 0.030f);
+            }
+            rig.PoseSupportHand(gripLeft, gripRight, aim, HandGripPose.RifleLeft(), aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
+                ReloadProgress * (1f - fall), work, repairWeight * (1f - fall));
+            rig.PoseLegs(phase, amp, 0f, false, Velocity, dt > 0f, fall);
+        }
 
-            rig.PoseLegs(phase, amp, 0f, false, true);
+        void Update()
+        {
+            rig.DriveLocomotion(Velocity, !down && !RepairPoint.HasValue, Time.deltaTime);
         }
 
         void LateUpdate()

@@ -40,6 +40,15 @@ namespace Outpost.Player
         public bool IsCrouching { get; private set; }
         public bool IsGrounded { get { return cc != null && cc.isGrounded; } }
         public Vector3 HorizontalVelocity { get { return new Vector3(velocity.x, 0f, velocity.z); } }
+        internal Vector3 ActualHorizontalVelocity
+        {
+            get
+            {
+                var motion = cc.velocity;
+                motion.y = 0f;
+                return motion;
+            }
+        }
         public float Pitch { get { return pitch; } }
         public bool InputEnabled = true;
 

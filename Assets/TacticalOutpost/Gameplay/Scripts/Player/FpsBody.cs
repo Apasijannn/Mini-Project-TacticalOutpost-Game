@@ -108,7 +108,7 @@ namespace Outpost.Player
         sealed class LegChain
         {
             public Transform hip, knee, ankle, toes;
-            public Quaternion hipRest, kneeRest, ankleRest;
+            public Quaternion hipRest, kneeRest, ankleRest, toesRest;
             public float la, lb, sideSign, ankleH, fwdOff, restLat, restFrw, restToePitch;
         }
 
@@ -118,7 +118,45 @@ namespace Outpost.Player
         Quaternion rootPelvisRest, spine1Rest, spine2Rest, chestRest, neckRest, headRest;
         Vector3 headRestInBody;
         Transform root, body;
+        Animator gait;
+        float clipWeight;
+        static RuntimeAnimatorController gaitController;
+        static readonly int SpeedParam = Animator.StringToHash("Speed");
         public bool Ready { get; private set; }
+
+        internal void EnableLocomotion()
+        {
+            if (!Ready || !Application.isPlaying || gait != null) return;
+            if (gaitController == null)
+                gaitController = Resources.Load<RuntimeAnimatorController>("Character/InsurgentLocomotion");
+            if (gaitController == null)
+            {
+                Debug.LogError("Insurgent locomotion controller is missing.", body);
+                return;
+            }
+
+            gait = body.GetComponent<Animator>();
+            if (gait == null) gait = body.gameObject.AddComponent<Animator>();
+            // The clips were retargeted in the Editor and bind only the leg rotations.
+            // The controller/NavMesh still owns position, and LateUpdate still owns the hands.
+            gait.applyRootMotion = false;
+            gait.avatar = null;
+            gait.runtimeAnimatorController = gaitController;
+            gait.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            gait.enabled = true;
+        }
+
+        internal void DriveLocomotion(Vector3 velocity, bool uprightOnGround, float dt)
+        {
+            if (gait == null || dt <= 0f) return;
+            float speed = velocity.magnitude;
+            float forward = speed > 0.01f ? Vector3.Dot(velocity, root.forward) / speed : 0f;
+            // Standard UAL clips run forward. Retain grounded directional IK for lateral/backward,
+            // crouch and air movement rather than rotating the model or skating sideways.
+            float weight = uprightOnGround ? Mathf.InverseLerp(0.25f, 1.5f, speed) * Mathf.InverseLerp(0.45f, 0.93f, forward) : 0f;
+            clipWeight = Mathf.MoveTowards(clipWeight, weight, dt * 9f);
+            gait.SetFloat(SpeedParam, speed, 0.10f, dt);
+        }
 
         public static Transform FindDeep(Transform t, string name)
         {
@@ -260,6 +298,7 @@ namespace Outpost.Player
             l.restFrw = Vector3.Dot(l.ankle.position - body.position, root.forward);
             if (l.toes != null)
             {
+                l.toesRest = l.toes.localRotation;
                 Vector3 td = (l.toes.position - l.ankle.position).normalized;
                 l.restToePitch = Mathf.Atan2(-Vector3.Dot(td, root.up), Mathf.Max(0.01f, Vector3.Dot(td, root.forward))) * Mathf.Rad2Deg;
             }
@@ -269,8 +308,17 @@ namespace Outpost.Player
         public void ResetAllToRest()
         {
             ResetUpperBody();
-            if (legL.hip != null) { legL.hip.localRotation = legL.hipRest; legL.knee.localRotation = legL.kneeRest; legL.ankle.localRotation = legL.ankleRest; }
-            if (legR.hip != null) { legR.hip.localRotation = legR.hipRest; legR.knee.localRotation = legR.kneeRest; legR.ankle.localRotation = legR.ankleRest; }
+            ResetLeg(legL);
+            ResetLeg(legR);
+        }
+
+        static void ResetLeg(LegChain leg)
+        {
+            if (leg.hip == null) return;
+            leg.hip.localRotation = leg.hipRest;
+            leg.knee.localRotation = leg.kneeRest;
+            leg.ankle.localRotation = leg.ankleRest;
+            if (leg.toes != null) leg.toes.localRotation = leg.toesRest;
         }
 
         public void ResetUpperBody()
@@ -350,12 +398,33 @@ namespace Outpost.Player
             SolveArm(armR, grip, pose, fallbackTarget);
         }
 
-        public void SolveLeftArm(Transform grip, HandGripPose pose, Vector3 fallbackTarget)
+        internal void PoseSupportHand(Transform grip, Transform primaryGrip, Transform frame, HandGripPose pose, Vector3 rest, float reload,
+            Vector3 reach = default, float reachWeight = 0f)
         {
-            SolveArm(armL, grip, pose, fallbackTarget);
+            if (reachWeight > 0f)
+            {
+                SolveArm(armL, grip, pose, rest, reach, reachWeight);
+                return;
+            }
+            if (reload > 0f && primaryGrip != null)
+            {
+                float release = Mathf.SmoothStep(0f, 1f, Mathf.Min(reload * 5f, (1f - reload) * 3.6f));
+                Vector3 travel = primaryGrip.position + frame.TransformDirection(
+                    new Vector3(-0.085f, -0.03f - 0.045f * Mathf.Sin(reload * Mathf.PI), 0.13f));
+                SolveArm(armL, grip, pose, rest, travel, release);
+                return;
+            }
+            SolveArm(armL, grip, pose, rest);
         }
 
-        void SolveArm(ArmChain a, Transform grip, HandGripPose pose, Vector3 fallbackTarget)
+        Quaternion OpenWrist(ArmChain arm)
+        {
+            Vector3 fwd = (root.forward * 0.35f - root.up).normalized;
+            return Quaternion.LookRotation(fwd, -root.right * arm.outwardSign) * Quaternion.Inverse(arm.localHandBasis);
+        }
+
+        void SolveArm(ArmChain a, Transform grip, HandGripPose pose, Vector3 fallbackTarget,
+            Vector3 actionTarget = default, float actionWeight = 0f)
         {
             if (a.sh == null) return;
 
@@ -378,10 +447,12 @@ namespace Outpost.Player
             else
             {
                 wristTarget = fallbackTarget;
-                Vector3 fwdW = (root.forward * 0.35f - Vector3.up).normalized;
-                Vector3 palmW = (-root.right * a.outwardSign).normalized;
-                palmW = (palmW - Vector3.Dot(palmW, fwdW) * fwdW).normalized;
-                desiredWristWorld = Quaternion.LookRotation(fwdW, palmW) * Quaternion.Inverse(a.localHandBasis);
+                desiredWristWorld = OpenWrist(a);
+            }
+            if (actionWeight > 0f)
+            {
+                wristTarget = Vector3.Lerp(wristTarget, actionTarget, actionWeight);
+                desiredWristWorld = Quaternion.Slerp(desiredWristWorld, OpenWrist(a), actionWeight);
             }
 
             // 1) Protraksi / retraksi Scapula (tangan kiri/pistol sedikit maju; bahu kanan rifle sedikit mundur membuka ruang siku)
@@ -463,17 +534,17 @@ namespace Outpost.Player
             }
 
             // 4) Tekukan jari pada sumbu lokal -Y (anatomi rig Insurgent) + telunjuk pelatuk + ibu jari
-            PoseFingers(a, pose, hasGrip);
+            PoseFingers(a, pose, hasGrip ? 1f - actionWeight : 0f);
         }
 
-        static void PoseFingers(ArmChain a, HandGripPose pose, bool hasGrip)
+        static void PoseFingers(ArmChain a, HandGripPose pose, float gripWeight)
         {
-            float c = hasGrip ? pose.curlScale : 0.35f;
+            float c = Mathf.Lerp(0.35f, pose.curlScale, gripWeight);
             // Rapatkan celah jari dari rest pose yang terbuka (Index1.z=-14.4°, Pinky1.z=+9.5°; +Z = arah kelingking, -Z = arah telunjuk)
-            float close = hasGrip ? 1f : 0.3f;
+            float close = Mathf.Lerp(0.3f, 1f, gripWeight);
 
             // Jari telunjuk: melingkar pas di dalam pelindung pelatuk (trigger guard) bila triggerIndex aktif
-            if (pose.triggerIndex && hasGrip)
+            if (pose.triggerIndex && gripWeight > 0.5f)
                 CurlFinger(a.index, a.indexRest, 10f, 38f, 30f, 3f);
             else
                 CurlFinger(a.index, a.indexRest, 38f * c, 46f * c, 26f * c, 9f * close);
@@ -489,8 +560,8 @@ namespace Outpost.Player
                 Vector3 hRad = a.wr.rotation * a.localRad;
                 Vector3 hPalm = a.wr.rotation * a.localPalm;
 
-                Vector3 td1 = hasGrip ? pose.thumbDir1 : new Vector3(0.65f, 0.55f, 0.45f);
-                Vector3 td2 = hasGrip ? pose.thumbDir2 : new Vector3(0.60f, 0.35f, 0.65f);
+                Vector3 td1 = Vector3.Lerp(new Vector3(0.65f, 0.55f, 0.45f), pose.thumbDir1, gripWeight);
+                Vector3 td2 = Vector3.Lerp(new Vector3(0.60f, 0.35f, 0.65f), pose.thumbDir2, gripWeight);
                 Vector3 dir1W = (hFwd * td1.x + hRad * td1.y + hPalm * td1.z).normalized;
                 Vector3 dir2W = (hFwd * td2.x + hRad * td2.y + hPalm * td2.z).normalized;
 
@@ -510,59 +581,67 @@ namespace Outpost.Player
             if (bones.Length > 2 && bones[2] != null) bones[2].localRotation = rest[2] * Quaternion.Euler(0f, -d3, 0f);
         }
 
-        public void PoseLegs(float phase, float amp, float airS, bool sprint, bool combatStance = true)
+        internal void PoseLegs(float phase, float amp, float air, bool sprint, Vector3 velocity, bool useClips, float limp = 0f)
         {
             if (legL.hip == null || legR.hip == null) return;
-            foreach (var lg in new[] { legL, legR })
+            float mix = useClips ? clipWeight * (1f - limp) : 0f;
+            if (mix >= 1f) return;
+
+            Vector3 travel = velocity.sqrMagnitude > 0.01f ? velocity.normalized : root.forward;
+            PoseLeg(legL, phase + Mathf.PI, amp, air, sprint, travel, mix, limp);
+            PoseLeg(legR, phase, amp, air, sprint, travel, mix, limp);
+        }
+
+        void PoseLeg(LegChain leg, float phase, float amp, float air, bool sprint, Vector3 travel, float mix, float limp)
+        {
+            var clipHip = mix > 0f ? leg.hip.localRotation : default;
+            var clipKnee = mix > 0f ? leg.knee.localRotation : default;
+            var clipAnkle = mix > 0f ? leg.ankle.localRotation : default;
+            var clipToes = mix > 0f && leg.toes != null ? leg.toes.localRotation : default;
+            ResetLeg(leg);
+            if (limp >= 1f) return;
+
+            Vector3 right = root.right, fwd = root.forward;
+            Vector3 hipOffset = leg.hip.position - root.position;
+            Vector3 bodyOffset = body.position - root.position;
+            float idle = Mathf.Clamp01(1f - amp * 1.4f) * (1f - air);
+            float stanceLat = Vector3.Dot(bodyOffset, right) * 0.55f + leg.restLat + (leg.sideSign < 0f ? -0.055f : 0.075f);
+            float stanceFrw = Vector3.Dot(bodyOffset, fwd) + leg.restFrw + (leg.sideSign < 0f ? 0.165f : -0.255f);
+            float lat = Mathf.Lerp(Vector3.Dot(hipOffset, right), stanceLat, idle);
+            float forward = Mathf.Lerp(Vector3.Dot(hipOffset, fwd) + leg.fwdOff, stanceFrw, idle);
+
+            float sn = Mathf.Sin(phase), cs = Mathf.Cos(phase);
+            float step = sn * (sprint ? 0.52f : 0.36f) * amp;
+            float liftHeight = sprint ? 0.20f : 0.13f;
+            float lift = Mathf.Lerp(Mathf.Max(0f, cs) * liftHeight * amp, 0.16f, air);
+            lat += step * Vector3.Dot(travel, right) * (1f - air) * 0.58f;
+            // Do not cross the feet during a strafe.
+            lat = leg.sideSign * Mathf.Max(0.035f, leg.sideSign * lat);
+            forward += Mathf.Lerp(step * Vector3.Dot(travel, fwd), -leg.sideSign * 0.10f, air);
+            Vector3 pos = root.position + right * lat + fwd * forward + root.up * (leg.ankleH + lift);
+            Vector3 pole = fwd + right * (leg.sideSign > 0f ? 0.18f + 0.16f * idle : -0.18f - 0.08f * idle);
+            TwoBoneSimple(leg.hip, leg.knee, leg.ankle, leg.la, leg.lb, pos, pole);
+
+            if (leg.toes != null)
             {
-                lg.hip.localRotation = lg.hipRest;
-                lg.knee.localRotation = lg.kneeRest;
-                lg.ankle.localRotation = lg.ankleRest;
+                float swing = Mathf.Lerp(leg.restToePitch + 18f, leg.restToePitch - 14f, (sn + 1f) * 0.5f);
+                float pitch = Mathf.Lerp(leg.restToePitch, swing, Mathf.Clamp01(lift / liftHeight));
+                Vector3 foot = Quaternion.AngleAxis((leg.sideSign > 0f ? 16f : -5f) * idle, root.up) * fwd;
+                AimBone(leg.ankle, leg.toes, Quaternion.AngleAxis(pitch, Vector3.Cross(root.up, foot).normalized) * foot);
+                if (mix > 0f) leg.toes.localRotation = Quaternion.Slerp(leg.toesRest, clipToes, mix);
             }
 
-            float stepLen = sprint ? 0.52f : 0.36f;
-            float liftH = sprint ? 0.20f : 0.13f;
-            float idleWeight = combatStance ? Mathf.Clamp01(1f - amp * 1.4f) * (1f - airS) : 0f;
-            Vector3 fwd = root.forward, right = root.right;
-            float bodyLat = Vector3.Dot(body.position - root.position, right);
-            float bodyFrw = Vector3.Dot(body.position - root.position, fwd);
-
-            foreach (var lg in new[] { legL, legR })
+            if (mix > 0f)
             {
-                Vector3 rel = lg.hip.position - root.position;
-                float moveLat = Vector3.Dot(rel, right);
-                float moveFrw = Vector3.Dot(rel, fwd) + lg.fwdOff;
-
-                // Combat stance dunia asli (foto 5 & 8): kaki kiri melangkah maju (lutut tekuk atletis),
-                // kaki kanan mundur jauh & hampir lurus menahan recoil segaris dengan torso yang condong maju
-                float stanceLat = bodyLat * 0.55f + lg.restLat + (lg.sideSign < 0f ? -0.055f : 0.075f);
-                float stanceFrw = bodyFrw + lg.restFrw + (lg.sideSign < 0f ? 0.165f : -0.255f);
-                float lat = Mathf.Lerp(moveLat, stanceLat, idleWeight);
-                float baseFrw = Mathf.Lerp(moveFrw, stanceFrw, idleWeight);
-
-                float ph = phase + (lg.sideSign < 0f ? 0f : Mathf.PI);
-                float sn = Mathf.Sin(ph), cs = Mathf.Cos(ph);
-                float step = sn * stepLen * amp;
-                float lift = Mathf.Max(0f, cs) * liftH * amp;
-                lift = Mathf.Lerp(lift, 0.16f, airS);
-                step = Mathf.Lerp(step, -lg.sideSign * 0.10f, airS);
-
-                Vector3 target = root.position + right * lat + fwd * (baseFrw + step) + Vector3.up * (lg.ankleH + lift);
-                float kneeOut = lg.sideSign > 0f ? (0.18f + 0.16f * idleWeight) : (-0.18f - 0.08f * idleWeight);
-                Vector3 pole = fwd * 1f + right * kneeOut;
-                TwoBoneSimple(lg.hip, lg.knee, lg.ankle, lg.la, lg.lb, target, pole);
-
-                if (lg.toes != null)
-                {
-                    float liftN = Mathf.Clamp01(lift / Mathf.Max(0.01f, liftH));
-                    float swingPitch = Mathf.Lerp(lg.restToePitch + 18f, lg.restToePitch - 14f, (sn + 1f) * 0.5f);
-                    float pitch = Mathf.Lerp(lg.restToePitch, swingPitch, liftN);
-                    float footTurn = (lg.sideSign > 0f ? 16f : -5f) * idleWeight;
-                    Vector3 footFwd = Quaternion.AngleAxis(footTurn, root.up) * fwd;
-                    Vector3 footRight = Vector3.Cross(root.up, footFwd).normalized;
-                    Vector3 toeDir = Quaternion.AngleAxis(pitch, footRight) * footFwd;
-                    AimBone(lg.ankle, lg.toes, toeDir);
-                }
+                leg.hip.localRotation = Quaternion.Slerp(leg.hip.localRotation, clipHip, mix);
+                leg.knee.localRotation = Quaternion.Slerp(leg.knee.localRotation, clipKnee, mix);
+                leg.ankle.localRotation = Quaternion.Slerp(leg.ankle.localRotation, clipAnkle, mix);
+            }
+            if (limp > 0f)
+            {
+                leg.hip.localRotation = Quaternion.Slerp(leg.hip.localRotation, leg.hipRest, limp);
+                leg.knee.localRotation = Quaternion.Slerp(leg.knee.localRotation, leg.kneeRest, limp);
+                leg.ankle.localRotation = Quaternion.Slerp(leg.ankle.localRotation, leg.ankleRest, limp);
             }
         }
 
@@ -650,8 +729,20 @@ namespace Outpost.Player
         void Init()
         {
             if (rig.Ready || body == null) return;
-            // Pastikan badan di posisi awal sebelum kalibrasi rest pose, lalu inisialisasi rig skala alami.
             rig.Init(transform, body, 1.0f);
+        }
+
+        void Awake()
+        {
+            Init();
+            rig.EnableLocomotion();
+        }
+
+        void Update()
+        {
+            if (controller == null) return;
+            rig.DriveLocomotion(controller.ActualHorizontalVelocity,
+                controller.enabled && controller.IsGrounded && !controller.IsCrouching, Time.deltaTime);
         }
 
         /// <summary>Hitung ulang pose badan. Dipanggil tiap LateUpdate (dan oleh tool pratinjau 360°).</summary>
@@ -665,7 +756,8 @@ namespace Outpost.Player
             float adsT = previewAds >= 0f ? Mathf.Clamp01(previewAds) : (w != null ? w.AdsWeight : 0f);
 
             // Hitung gerak kaki dulu supaya tinggi lutut (combat stance drop) ikut selaras dengan badan
-            float speed = controller != null ? controller.HorizontalVelocity.magnitude : 0f;
+            Vector3 velocity = controller != null && Application.isPlaying ? controller.ActualHorizontalVelocity : Vector3.zero;
+            float speed = velocity.magnitude;
             bool grounded = controller == null || controller.IsGrounded;
             bool sprint = controller != null && controller.IsSprinting;
             float ampT = Mathf.Clamp01(speed / 4.2f);
@@ -710,9 +802,10 @@ namespace Outpost.Player
             HandGripPose poseL = isPistol ? HandGripPose.PistolLeft() : HandGripPose.RifleLeft();
 
             rig.SolveRightArm(gR, poseR, camT.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
-            rig.SolveLeftArm(gL, poseL, transform.position + transform.TransformDirection(new Vector3(-0.22f, 0.95f, 0.14f)));
+            rig.PoseSupportHand(gL, gR, camT, poseL, transform.TransformPoint(new Vector3(-0.22f, 0.95f, 0.14f)),
+                w != null ? w.ReloadProgress : 0f);
 
-            rig.PoseLegs(phase, amp, airS, sprint, true);
+            rig.PoseLegs(phase, amp, airS, sprint, velocity, dt > 0f && previewAmp < 0f);
         }
 
         /// <summary>Kembalikan seluruh tulang ke rest pose sebelum di-clone oleh AllyBody saat runtime.</summary>
