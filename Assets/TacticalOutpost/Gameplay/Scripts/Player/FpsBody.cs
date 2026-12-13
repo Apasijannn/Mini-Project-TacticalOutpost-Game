@@ -16,7 +16,7 @@ namespace Outpost.Player
     {
         sealed class ArmChain
         {
-            public Transform scapula, sh, shPart1, el, elPart1, wr;
+            public Transform scapula, sh, shPart1, el, elPart1, wr, cuff;
             public Quaternion scapulaRest, shRest, elRest, wrRest;
             public float la, lb, outwardSign;
             public Vector3 localForward, localPalm, wristOffset;
@@ -174,6 +174,7 @@ namespace Outpost.Player
             a.el = FindDeep(body, "Elbow_" + s);
             a.elPart1 = FindDeep(body, "ElbowPart1_" + s);
             a.wr = FindDeep(body, "Wrist_" + s);
+            a.cuff = FindDeep(body, "Cuff_" + s);
             if (a.sh == null || a.el == null || a.wr == null) { a.sh = null; return; }
 
             float sc = Mathf.Clamp(armScale, 0.85f, 1.15f);
@@ -279,6 +280,7 @@ namespace Outpost.Player
             a.el.localRotation = a.elRest;
             if (a.elPart1 != null) a.elPart1.localRotation = Quaternion.identity;
             a.wr.localRotation = a.wrRest;
+            if (a.cuff) a.cuff.localRotation = a.wrRest;
         }
 
         static void ResetFingers(ArmChain a)
@@ -396,6 +398,13 @@ namespace Outpost.Player
             if (perp.sqrMagnitude < 1e-5f) perp = -root.up;
             perp.Normalize();
 
+            // Swivel the elbow towards a straighter wrist without moving the palm.
+            // Keep the authored pole dominant near vertical views and during repairs.
+            Vector3 handForward = desiredWristWorld * a.localForward;
+            Vector3 swivel = Vector3.ProjectOnPlane(handForward, dir);
+            float assist = .58f * (1f - Mathf.Abs(ViewTilt)) * (1f - actionWeight);
+            perp = (perp - swivel * assist).normalized;
+
             Vector3 E = S + dir * x + perp * h;
             Vector3 T = S + dir * dist;
             Vector3 targetUpper = (E - S).normalized;
@@ -419,18 +428,21 @@ namespace Outpost.Player
             // Tekuk siku murni ke arah pergelangan target
             AimBone(a.el, a.wr, targetLower);
 
-            // 3) Terapkan orientasi telapak 3D & distribusikan 60% twist lengan bawah ke ElbowPart1 (anti candy-wrapper)
+            // Distribute roll along the forearm before applying the final palm frame.
             if (a.elPart1 != null)
             {
                 // Undo wrist flexion before measuring roll. Projecting the bent palm
                 // directly can reverse its normal and snap the twist bone by 162 degrees.
-                Quaternion undoFlex = Quaternion.FromToRotation(desiredWristWorld * a.localForward, targetLower);
+                Quaternion undoFlex = Quaternion.FromToRotation(handForward, targetLower);
                 Vector3 palm = undoFlex * (desiredWristWorld * a.localPalm);
                 Vector3 restPalm = Vector3.ProjectOnPlane(a.el.rotation * a.restPalmInElbow, targetLower);
                 float twist = Mathf.Clamp(Vector3.SignedAngle(restPalm, palm, targetLower), -135f, 135f);
                 a.elPart1.rotation = Quaternion.AngleAxis(twist * 0.60f, targetLower) * a.elPart1.rotation;
             }
             a.wr.rotation = desiredWristWorld;
+            // A half-angle pivot keeps the cuff round through flexion. It is a sibling of
+            // the wrist, so no extra rotation reaches the fingers or changes their contact.
+            if (a.cuff) a.cuff.localRotation = Quaternion.Slerp(a.wrRest, a.wr.localRotation, .5f);
 
             // The locomotion clips only animate legs. Finger locals stay valid until the
             // grip changes, VIPER reaches to repair, or we restore the bind pose for cloning.

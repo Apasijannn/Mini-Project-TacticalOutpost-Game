@@ -61,6 +61,8 @@ namespace Outpost.EditorTools
                     throw new InvalidOperationException("Insurgent skin or bone names changed.");
 
                 var world = Object.Instantiate(mesh);
+                WristSkinning.Bake(skin, world, positions, weights);
+                bones = skin.bones;
                 world.subMeshCount = 2;
                 world.SetTriangles(bare, 0);
                 world.SetTriangles(covered, 1);
@@ -85,7 +87,7 @@ namespace Outpost.EditorTools
                     }
                     var sleeve = template.AddComponent<SkinnedMeshRenderer>();
                     var remap = Array.ConvertAll(bones, b => InsurgentRig.FindDeep(template.transform, b.name));
-                    Subset(mesh, positions, weights, remap, sleeve, Arms, arms, covered);
+                    Subset(skin.sharedMesh, positions, weights, remap, sleeve, Arms, arms, covered);
                     sleeve.sharedMaterials = surfaces;
                     sleeve.rootBone = template.transform;
                     sleeve.localBounds = new Bounds(Vector3.forward * 0.25f, Vector3.one * 2f);
