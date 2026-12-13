@@ -158,8 +158,14 @@ namespace Outpost.Final
             body.localRotation = Quaternion.Euler(-80f * fall, 0f, 0f);
 
             rig.ResetUpperBody();
-            float aimPitch = Mathf.Asin(Mathf.Clamp(-aim.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
-            rig.ApplyTorsoStance(22f * (1f - fall), (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall));
+            Vector3 facing = aim.localRotation * Vector3.forward;
+            float aimPitch = Mathf.Asin(Mathf.Clamp(-facing.y, -1f, 1f)) * Mathf.Rad2Deg;
+            float aimYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+            float aimWeight = (1f - repairWeight) * (1f - fall);
+            // Share the turn with the torso so the far hand can stay on its anchor.
+            rig.ViewTilt = aimPitch / 85f * aimWeight;
+            rig.ApplyTorsoStance(22f * (1f - fall) + aimYaw * 0.65f * aimWeight,
+                (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall));
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
             Vector3 targetPos = new Vector3(0f, -0.052f * idleWeight - headDelta.y * 0.5f - 0.13f * repairWeight, -headDelta.z);
             Vector3 groundOffset = Vector3.up * (0.11f * fall);
@@ -176,14 +182,14 @@ namespace Outpost.Final
                     * Quaternion.Euler(58f * fall, 0f, 0f);
             }
             rifle.SetPositionAndRotation(held, heldRotation);
-            rig.SolveRightArm(gripRight, HandGripPose.RifleRight(), aim.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
+            rig.SolveRightArm(gripRight, HandGripPose.RifleRight, aim.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
             Vector3 work = lastRepairPoint;
             if (repairWeight > 0f)
             {
                 float pulse = Mathf.Sin(Time.time * 11f);
                 work += transform.right * (pulse * 0.045f) + transform.up * (pulse * 0.030f);
             }
-            rig.PoseSupportHand(gripLeft, HandGripPose.RifleLeft(), aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
+            rig.PoseSupportHand(gripLeft, HandGripPose.RifleLeft, aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
                 work, repairWeight * (1f - fall));
             rig.PoseLegs(phase, amp, 0f, false, Velocity, dt > 0f, fall);
         }

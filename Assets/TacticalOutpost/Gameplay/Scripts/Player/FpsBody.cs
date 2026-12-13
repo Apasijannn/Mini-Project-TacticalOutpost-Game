@@ -4,91 +4,13 @@ using UnityEngine;
 namespace Outpost.Player
 {
     /// <summary>
-    /// Konfigurasi orientasi telapak, posisi titik genggam, pole siku, dan tekukan jari/ibu jari
-    /// untuk satu tangan (dalam ruang lokal grip senjata).
-    /// </summary>
-    public struct HandGripPose
-    {
-        public Vector3 fingerFwd;       // arah pergelangan -> pangkal jari (ruang lokal grip)
-        public Vector3 palmNormal;      // arah permukaan telapak tangan menekan senjata (ruang lokal grip)
-        public Vector3 pole;            // arah siku relatif badan (x = keluar/outward, y = atas, z = depan)
-        public float gripForwardFrac;   // posisi titik genggam sepanjang Wrist->MiddleFinger1 (0..1)
-        public float gripPalmDepth;     // kedalaman titik genggam dari sumbu pergelangan ke permukaan telapak (m)
-        public float curlScale;         // pengali tekukan jari (1 = standar)
-        public bool triggerIndex;       // true = telunjuk melurus ke pelatuk (tangan kanan)
-        public float scapulaProtract;   // + = bahu ikut maju (jangkauan kiri/pistol), - = bahu sedikit mundur (saku popor kanan)
-        public Vector3 thumbDir1;       // arah pangkal ibu jari dalam basis tangan (fwd, rad, palm)
-        public Vector3 thumbDir2;       // arah ujung ibu jari dalam basis tangan (fwd, rad, palm)
-
-        public static HandGripPose RifleRight() => new HandGripPose
-        {
-            // Referensi foto 6-8: siku kanan mundur-bawah alami (~35°), punggung tangan miring sejajar pistol grip AK (+14° atas-depan) sehingga lengan bawah -> pergelangan -> tangan mengalir lurus, 3 jari melingkar rapat di depan grip & telunjuk tepat di pelatuk
-            fingerFwd = new Vector3(-0.24f, 0.24f, 0.94f),
-            palmNormal = new Vector3(-0.96f, -0.05f, -0.25f),
-            pole = new Vector3(0.72f, -0.52f, -0.45f),
-            gripForwardFrac = 0.56f,
-            gripPalmDepth = 0.017f,
-            curlScale = 1.32f,
-            triggerIndex = true,
-            scapulaProtract = -0.08f,
-            thumbDir1 = new Vector3(0.72f, 0.22f, 0.66f),
-            thumbDir2 = new Vector3(0.32f, -0.10f, 0.94f),
-        };
-
-        public static HandGripPose RifleLeft() => new HandGripPose
-        {
-            // Referensi foto 7: pergelangan di bawah-kiri handguard kayu, buku jari tepat di sisi kanan kayu, 4 jari melingkar rapat naik-masuk memeluk kayu, ibu jari menempel penuh di sisi kiri handguard
-            fingerFwd = new Vector3(0.84f, 0.32f, 0.44f),
-            palmNormal = new Vector3(-0.27f, 0.95f, -0.16f),
-            pole = new Vector3(0.20f, -0.97f, -0.10f),
-            gripForwardFrac = 0.72f,
-            gripPalmDepth = 0.014f,
-            curlScale = 0.88f,
-            triggerIndex = false,
-            scapulaProtract = 0.42f,
-            thumbDir1 = new Vector3(0.80f, 0.56f, 0.22f),
-            thumbDir2 = new Vector3(0.68f, 0.72f, -0.14f),
-        };
-
-        public static HandGripPose PistolRight() => new HandGripPose
-        {
-            // Modified Weaver (foto 4-5): tangan kanan (pelatuk) mendorong LURUS ke depan dengan bahu belakang, siku hampir lurus sejajar slide
-            fingerFwd = new Vector3(-0.10f, -0.04f, 0.99f),
-            palmNormal = new Vector3(-0.98f, 0.04f, -0.16f),
-            pole = new Vector3(0.28f, -0.95f, -0.08f),
-            gripForwardFrac = 0.56f,
-            gripPalmDepth = 0.020f,
-            curlScale = 1.12f,
-            triggerIndex = true,
-            scapulaProtract = 0.14f,
-            thumbDir1 = new Vector3(0.86f, 0.24f, 0.45f),
-            thumbDir2 = new Vector3(0.92f, 0.10f, 0.36f),
-        };
-
-        public static HandGripPose PistolLeft() => new HandGripPose
-        {
-            // Modified Weaver (foto 4-5): tangan kiri (penahan) menarik dengan siku JELAS MENEKUK ke bawah di bawah lengan kanan yang lurus
-            fingerFwd = new Vector3(0.22f, 0.10f, 0.97f),
-            palmNormal = new Vector3(0.94f, 0.20f, -0.26f),
-            pole = new Vector3(0.16f, -0.98f, -0.08f),
-            gripForwardFrac = 0.58f,
-            gripPalmDepth = 0.022f,
-            curlScale = 1.02f,
-            triggerIndex = false,
-            scapulaProtract = 0.30f,
-            thumbDir1 = new Vector3(0.88f, 0.34f, 0.32f),
-            thumbDir2 = new Vector3(0.95f, 0.16f, 0.24f),
-        };
-    }
-
-    /// <summary>
     /// Solver IK anatomi bersama untuk model Insurgent (dipakai Player FpsBody dan NPC AllyBody):
     /// - Blading tubuh atas (Spine/Chest) + kompensasi Neck/Head agar bahu membentuk saku popor alami
     /// - Protraksi Scapula (tulang selangka) ringan
     /// - Two-Bone IK lengan dengan arah siku keluar yang benar (L = -right, R = +right) & hinge-plane konsisten
-    /// - Orientasi telapak penuh 3D + target titik genggam telapak (bukan pergelangan)
+    /// - Orientasi telapak dan posisi pergelangan dikalibrasi terhadap GripL/GripR
     /// - Distribusi twist lengan bawah ke tulang ElbowPart1 agar pergelangan tidak terpelintir (anti candy-wrapper)
-    /// - Tekukan jari pada sumbu lokal Y yang benar + telunjuk di pelatuk + pose ibu jari 3 ruas
+    /// - Koreksi tiga ruas tiap jari dari bind pose Insurgent
     /// </summary>
     public sealed class InsurgentRig
     {
@@ -96,13 +18,49 @@ namespace Outpost.Player
         {
             public Transform scapula, sh, shPart1, el, elPart1, wr;
             public Quaternion scapulaRest, shRest, elRest, wrRest;
-            public float la, lb, outwardSign, palmLen;
-            public Vector3 localFwd, localRad, localPalm;
-            public Quaternion localHandBasis;
+            public float la, lb, outwardSign;
+            public Vector3 localForward, localPalm, wristOffset;
+            public Quaternion inverseHandBasis;
+            public HandGripPose heldPose;
             public Vector3 restBendNormalInSh;
             public Vector3 restPalmInElbow;
-            public Transform[] index, middle, ring, pinky, thumb;
-            public Quaternion[] indexRest, middleRest, ringRest, pinkyRest, thumbRest;
+            public FingerChain index, middle, ring, pinky, thumb;
+        }
+
+        readonly struct FingerChain
+        {
+            readonly Transform first, second, third;
+            public Transform Knuckle => first;
+            readonly Quaternion firstRest, secondRest, thirdRest;
+
+            public FingerChain(Transform wrist, string finger, string side)
+            {
+                first = FindDeep(wrist, finger + "Finger1_" + side);
+                second = first != null ? FindDeep(first, finger + "Finger2_" + side) : null;
+                third = second != null ? FindDeep(second, finger + "Finger3_" + side) : null;
+                firstRest = first != null ? first.localRotation : Quaternion.identity;
+                secondRest = second != null ? second.localRotation : Quaternion.identity;
+                thirdRest = third != null ? third.localRotation : Quaternion.identity;
+            }
+
+            public void Apply(in FingerPose pose, float weight)
+            {
+                if (third == null) return;
+                first.localRotation = firstRest * Blend(pose.proximal, weight);
+                second.localRotation = secondRest * Blend(pose.middle, weight);
+                third.localRotation = thirdRest * Blend(pose.distal, weight);
+            }
+
+            static Quaternion Blend(Quaternion delta, float weight) =>
+                weight >= 1f ? delta : Quaternion.Slerp(Quaternion.identity, delta, weight);
+
+            public void Reset()
+            {
+                if (third == null) return;
+                first.localRotation = firstRest;
+                second.localRotation = secondRest;
+                third.localRotation = thirdRest;
+            }
         }
 
         sealed class LegChain
@@ -118,6 +76,7 @@ namespace Outpost.Player
         Quaternion rootPelvisRest, spine1Rest, spine2Rest, chestRest, neckRest, headRest;
         Vector3 headRestInBody;
         Transform root, body;
+        internal float ViewTilt { get; set; }
         Animator gait;
         float clipWeight;
         static RuntimeAnimatorController gaitController;
@@ -228,31 +187,21 @@ namespace Outpost.Player
             a.la = Vector3.Distance(a.sh.position, a.el.position);
             a.lb = Vector3.Distance(a.el.position, a.wr.position);
 
-            var mid1 = FindDeep(body, "MiddleFinger1_" + s);
-            var idx1 = FindDeep(body, "IndexFinger1_" + s);
-            var pnk1 = FindDeep(body, "PinkyFinger1_" + s);
-            if (mid1 != null && idx1 != null && pnk1 != null)
-            {
-                a.palmLen = Vector3.Distance(a.wr.position, mid1.position);
-                Vector3 fwdW = (mid1.position - a.wr.position).normalized;
-                Vector3 radW = (idx1.position - pnk1.position).normalized;
-                radW = (radW - Vector3.Dot(radW, fwdW) * fwdW).normalized;
-                // Kanan (outward > 0): Cross(fwd, rad) = arah dalam telapak; Kiri (outward < 0): Cross(rad, fwd) = arah dalam telapak
-                Vector3 palmW = outwardSign > 0f ? Vector3.Cross(fwdW, radW).normalized : Vector3.Cross(radW, fwdW).normalized;
+            a.index = new FingerChain(a.wr, "Index", s);
+            a.middle = new FingerChain(a.wr, "Middle", s);
+            a.ring = new FingerChain(a.wr, "Ring", s);
+            a.pinky = new FingerChain(a.wr, "Pinky", s);
+            a.thumb = new FingerChain(a.wr, "Thumb", s);
 
-                a.localFwd = a.wr.InverseTransformDirection(fwdW).normalized;
-                a.localRad = a.wr.InverseTransformDirection(radW).normalized;
-                a.localPalm = a.wr.InverseTransformDirection(palmW).normalized;
-                a.localHandBasis = Quaternion.LookRotation(a.localFwd, a.localPalm);
-            }
-            else
-            {
-                a.palmLen = 0.095f;
-                a.localFwd = outwardSign > 0f ? Vector3.left : Vector3.right;
-                a.localRad = outwardSign > 0f ? Vector3.up : Vector3.down;
-                a.localPalm = outwardSign > 0f ? Vector3.back : Vector3.forward;
-                a.localHandBasis = Quaternion.LookRotation(a.localFwd, a.localPalm);
-            }
+            // Build the mirrored palm frame from the actual bind-pose knuckles.
+            var mid1 = a.middle.Knuckle;
+            var idx1 = a.index.Knuckle;
+            var pnk1 = a.pinky.Knuckle;
+            if (mid1 == null || idx1 == null || pnk1 == null) { a.sh = null; return; }
+            a.localForward = a.wr.InverseTransformDirection(mid1.position - a.wr.position).normalized;
+            Vector3 radial = a.wr.InverseTransformDirection(idx1.position - pnk1.position);
+            a.localPalm = Vector3.Cross(a.localForward, radial).normalized * outwardSign;
+            a.inverseHandBasis = Quaternion.Inverse(Quaternion.LookRotation(a.localForward, a.localPalm));
 
             Vector3 uRest = (a.el.position - a.sh.position).normalized;
             Vector3 lRest = (a.wr.position - a.el.position).normalized;
@@ -260,23 +209,6 @@ namespace Outpost.Player
             if (nRest.sqrMagnitude < 1e-4f) nRest = Vector3.Cross(uRest, root.forward);
             a.restBendNormalInSh = Quaternion.Inverse(a.sh.rotation) * nRest.normalized;
             a.restPalmInElbow = Quaternion.Inverse(a.el.rotation) * (a.wr.rotation * a.localPalm);
-
-            LoadFinger(s, "IndexFinger", 3, out a.index, out a.indexRest);
-            LoadFinger(s, "MiddleFinger", 3, out a.middle, out a.middleRest);
-            LoadFinger(s, "RingFinger", 3, out a.ring, out a.ringRest);
-            LoadFinger(s, "PinkyFinger", 3, out a.pinky, out a.pinkyRest);
-            LoadFinger(s, "ThumbFinger", 4, out a.thumb, out a.thumbRest);
-        }
-
-        void LoadFinger(string side, string prefix, int count, out Transform[] bones, out Quaternion[] rest)
-        {
-            bones = new Transform[count];
-            rest = new Quaternion[count];
-            for (int i = 0; i < count; i++)
-            {
-                bones[i] = FindDeep(body, prefix + (i + 1) + "_" + side);
-                if (bones[i] != null) rest[i] = bones[i].localRotation;
-            }
         }
 
         void SetupLeg(LegChain l, string s, float sideSign)
@@ -308,6 +240,8 @@ namespace Outpost.Player
         public void ResetAllToRest()
         {
             ResetUpperBody();
+            ResetFingers(armL);
+            ResetFingers(armR);
             ResetLeg(legL);
             ResetLeg(legR);
         }
@@ -342,18 +276,16 @@ namespace Outpost.Player
             a.el.localRotation = a.elRest;
             if (a.elPart1 != null) a.elPart1.localRotation = Quaternion.identity;
             a.wr.localRotation = a.wrRest;
-            ResetFinger(a.index, a.indexRest);
-            ResetFinger(a.middle, a.middleRest);
-            ResetFinger(a.ring, a.ringRest);
-            ResetFinger(a.pinky, a.pinkyRest);
-            ResetFinger(a.thumb, a.thumbRest);
         }
 
-        static void ResetFinger(Transform[] bones, Quaternion[] rest)
+        static void ResetFingers(ArmChain a)
         {
-            if (bones == null) return;
-            for (int i = 0; i < bones.Length; i++)
-                if (bones[i] != null) bones[i].localRotation = rest[i];
+            a.heldPose = null;
+            a.index.Reset();
+            a.middle.Reset();
+            a.ring.Reset();
+            a.pinky.Reset();
+            a.thumb.Reset();
         }
 
         /// <summary>
@@ -406,7 +338,7 @@ namespace Outpost.Player
         Quaternion OpenWrist(ArmChain arm)
         {
             Vector3 fwd = (root.forward * 0.35f - root.up).normalized;
-            return Quaternion.LookRotation(fwd, -root.right * arm.outwardSign) * Quaternion.Inverse(arm.localHandBasis);
+            return Quaternion.LookRotation(fwd, -root.right * arm.outwardSign) * arm.inverseHandBasis;
         }
 
         void SolveArm(ArmChain a, Transform grip, HandGripPose pose, Vector3 fallbackTarget,
@@ -420,15 +352,9 @@ namespace Outpost.Player
 
             if (hasGrip)
             {
-                Vector3 fwdW = grip.TransformDirection(pose.fingerFwd.normalized);
-                Vector3 palmW = grip.TransformDirection(pose.palmNormal.normalized);
-                palmW = palmW - Vector3.Dot(palmW, fwdW) * fwdW;
-                if (palmW.sqrMagnitude < 1e-4f) palmW = Vector3.up;
-                palmW.Normalize();
-
-                desiredWristWorld = Quaternion.LookRotation(fwdW, palmW) * Quaternion.Inverse(a.localHandBasis);
-                Vector3 localGripOffset = a.localFwd * (a.palmLen * pose.gripForwardFrac) + a.localPalm * pose.gripPalmDepth;
-                wristTarget = grip.position - desiredWristWorld * localGripOffset;
+                desiredWristWorld = grip.rotation * pose.palmFrame * a.inverseHandBasis;
+                a.wristOffset = pose.wristOffset;
+                wristTarget = grip.position + grip.rotation * pose.wristOffset;
             }
             else
             {
@@ -441,29 +367,8 @@ namespace Outpost.Player
                 desiredWristWorld = Quaternion.Slerp(desiredWristWorld, OpenWrist(a), actionWeight);
             }
 
-            // 1) Protraksi / retraksi Scapula (tangan kiri/pistol sedikit maju; bahu kanan rifle sedikit mundur membuka ruang siku)
-            if (a.scapula != null && hasGrip && Mathf.Abs(pose.scapulaProtract) > 0.001f)
-            {
-                if (pose.scapulaProtract > 0f)
-                {
-                    Vector3 curShDir = (a.sh.position - a.scapula.position).normalized;
-                    Vector3 toTarget = (wristTarget - a.scapula.position).normalized;
-                    float ang = Vector3.Angle(curShDir, toTarget);
-                    if (ang > 1f)
-                    {
-                        float protract = Mathf.Min(14f, ang * pose.scapulaProtract);
-                        Vector3 axis = Vector3.Cross(curShDir, toTarget);
-                        if (axis.sqrMagnitude > 1e-5f)
-                            a.scapula.rotation = Quaternion.AngleAxis(protract, axis.normalized) * a.scapula.rotation;
-                    }
-                }
-                else
-                {
-                    // Retraksi ringan bahu kanan ke belakang (around root.up) untuk saku popor & ruang siku kanan
-                    float retractDeg = Mathf.Clamp(-pose.scapulaProtract * 70f, 0f, 10f);
-                    a.scapula.rotation = Quaternion.AngleAxis(retractDeg * a.outwardSign, root.up) * a.scapula.rotation;
-                }
-            }
+            // Bring the shoulder forward before clamping the arm. Never scale the forearm or fingers.
+            if (a.scapula != null && hasGrip) PositionShoulder(a, pose, wristTarget);
 
             // 2) Two-Bone IK (Shoulder -> Elbow -> Wrist) dengan pole siku keluar yang benar
             Vector3 S = a.sh.position;
@@ -474,7 +379,9 @@ namespace Outpost.Player
             float h = Mathf.Sqrt(Mathf.Max(0f, a.la * a.la - x * x));
 
             Vector3 outward = root.right * a.outwardSign;
-            Vector3 poleDir = outward * pose.pole.x + root.up * pose.pole.y + root.forward * pose.pole.z;
+            // Keep the elbow outside the torso as the view turns down past the chest.
+            Vector3 pole = pose.ElbowGuide(ViewTilt);
+            Vector3 poleDir = outward * pole.x + root.up * pole.y + root.forward * pole.z;
             Vector3 perp = poleDir - Vector3.Dot(poleDir, dir) * dir;
             if (perp.sqrMagnitude < 1e-5f) perp = -root.up;
             perp.Normalize();
@@ -503,68 +410,59 @@ namespace Outpost.Player
             AimBone(a.el, a.wr, targetLower);
 
             // 3) Terapkan orientasi telapak 3D & distribusikan 60% twist lengan bawah ke ElbowPart1 (anti candy-wrapper)
-            a.wr.rotation = desiredWristWorld;
             if (a.elPart1 != null)
             {
-                Vector3 forearmAxis = (a.wr.position - a.el.position).normalized;
-                Vector3 noTwistPalm = a.el.rotation * a.restPalmInElbow;
-                Vector3 curPalm = desiredWristWorld * a.localPalm;
-                noTwistPalm -= Vector3.Dot(noTwistPalm, forearmAxis) * forearmAxis;
-                curPalm -= Vector3.Dot(curPalm, forearmAxis) * forearmAxis;
-                if (noTwistPalm.sqrMagnitude > 1e-4f && curPalm.sqrMagnitude > 1e-4f)
-                {
-                    float twistDeg = Mathf.Clamp(Vector3.SignedAngle(noTwistPalm.normalized, curPalm.normalized, forearmAxis), -135f, 135f);
-                    a.elPart1.rotation = Quaternion.AngleAxis(twistDeg * 0.60f, forearmAxis) * a.elPart1.rotation;
-                    a.wr.rotation = desiredWristWorld;
-                }
+                // Undo wrist flexion before measuring roll. Projecting the bent palm
+                // directly can reverse its normal and snap the twist bone by 162 degrees.
+                Quaternion undoFlex = Quaternion.FromToRotation(desiredWristWorld * a.localForward, targetLower);
+                Vector3 palm = undoFlex * (desiredWristWorld * a.localPalm);
+                Vector3 restPalm = Vector3.ProjectOnPlane(a.el.rotation * a.restPalmInElbow, targetLower);
+                float twist = Mathf.Clamp(Vector3.SignedAngle(restPalm, palm, targetLower), -135f, 135f);
+                a.elPart1.rotation = Quaternion.AngleAxis(twist * 0.60f, targetLower) * a.elPart1.rotation;
             }
+            a.wr.rotation = desiredWristWorld;
 
-            // 4) Tekukan jari pada sumbu lokal -Y (anatomi rig Insurgent) + telunjuk pelatuk + ibu jari
-            PoseFingers(a, pose, hasGrip ? 1f - actionWeight : 0f);
+            // The locomotion clips only animate legs. Finger locals stay valid until the
+            // grip changes, VIPER reaches to repair, or we restore the bind pose for cloning.
+            float weight = hasGrip ? 1f - actionWeight : 0f;
+            if (weight >= 1f && a.heldPose == pose) return;
+            a.heldPose = weight >= 1f ? pose : null;
+            a.index.Apply(pose.index, weight);
+            a.middle.Apply(pose.middle, weight);
+            a.ring.Apply(pose.ring, weight);
+            a.pinky.Apply(pose.pinky, weight);
+            a.thumb.Apply(pose.thumb, weight);
         }
 
-        static void PoseFingers(ArmChain a, HandGripPose pose, float gripWeight)
+        void PositionShoulder(ArmChain a, HandGripPose pose, Vector3 target)
         {
-            float c = Mathf.Lerp(0.35f, pose.curlScale, gripWeight);
-            // Rapatkan celah jari dari rest pose yang terbuka (Index1.z=-14.4°, Pinky1.z=+9.5°; +Z = arah kelingking, -Z = arah telunjuk)
-            float close = Mathf.Lerp(0.3f, 1f, gripWeight);
+            Vector3 clavicle = a.sh.position - a.scapula.position;
+            Vector3 toWrist = target - a.scapula.position;
+            Vector3 axis = Vector3.Cross(clavicle, toWrist);
+            if (axis.sqrMagnitude < 1e-10f) return;
 
-            // Jari telunjuk: melingkar pas di dalam pelindung pelatuk (trigger guard) bila triggerIndex aktif
-            if (pose.triggerIndex && gripWeight > 0.5f)
-                CurlFinger(a.index, a.indexRest, 10f, 38f, 30f, 3f);
-            else
-                CurlFinger(a.index, a.indexRest, 38f * c, 46f * c, 26f * c, 9f * close);
-
-            CurlFinger(a.middle, a.middleRest, 44f * c, 52f * c, 30f * c, 1f * close);
-            CurlFinger(a.ring, a.ringRest, 48f * c, 54f * c, 32f * c, -3f * close);
-            CurlFinger(a.pinky, a.pinkyRest, 52f * c, 56f * c, 34f * c, -8f * close);
-
-            // Pose ibu jari berdasarkan basis tangan (fwd, rad, palm) — identik untuk tangan kiri & kanan
-            if (a.thumb != null && a.thumb.Length >= 4 && a.thumb[0] != null && a.thumb[1] != null)
+            float angle = Vector3.Angle(clavicle, toWrist);
+            float turn = pose.scapulaProtract < 0f ? pose.scapulaProtract * 70f
+                : Mathf.Min(14f, angle * pose.scapulaProtract);
+            if (ViewTilt < 0f && turn > 0f)
             {
-                Vector3 hFwd = a.wr.rotation * a.localFwd;
-                Vector3 hRad = a.wr.rotation * a.localRad;
-                Vector3 hPalm = a.wr.rotation * a.localPalm;
-
-                Vector3 td1 = Vector3.Lerp(new Vector3(0.65f, 0.55f, 0.45f), pose.thumbDir1, gripWeight);
-                Vector3 td2 = Vector3.Lerp(new Vector3(0.60f, 0.35f, 0.65f), pose.thumbDir2, gripWeight);
-                Vector3 dir1W = (hFwd * td1.x + hRad * td1.y + hPalm * td1.z).normalized;
-                Vector3 dir2W = (hFwd * td2.x + hRad * td2.y + hPalm * td2.z).normalized;
-
-                AimBone(a.thumb[0], a.thumb[1], dir1W);
-                if (a.thumb[2] != null) AimBone(a.thumb[1], a.thumb[2], dir2W);
-                if (a.thumb[2] != null && a.thumb[3] != null)
-                    AimBone(a.thumb[2], a.thumb[3], (dir2W + hPalm * 0.10f).normalized);
+                // Lift the shoulder with the arm rather than pulling a straight elbow
+                // and the sleeve across the lens when the player looks overhead.
+                float up = -ViewTilt;
+                turn = Mathf.Min(angle, turn + 34f * up * (2f - up));
             }
-        }
 
-        static void CurlFinger(Transform[] bones, Quaternion[] rest, float d1, float d2, float d3, float adductZ = 0f)
-        {
-            if (bones == null) return;
-            // Rig Insurgent: rotasi lokal -Y menekuk jari masuk ke telapak tangan (baik L maupun R); +Z merapatkan ke arah kelingking.
-            if (bones.Length > 0 && bones[0] != null) bones[0].localRotation = rest[0] * Quaternion.Euler(0f, -d1, adductZ);
-            if (bones.Length > 1 && bones[1] != null) bones[1].localRotation = rest[1] * Quaternion.Euler(0f, -d2, 0f);
-            if (bones.Length > 2 && bones[2] != null) bones[2].localRotation = rest[2] * Quaternion.Euler(0f, -d3, 0f);
+            // Law of cosines at the clavicle: rotate only as far as needed to retain
+            // a slight elbow bend. The remaining distance is clamped by the arm IK.
+            float reach = a.la + a.lb - 0.009f;
+            if ((target - a.sh.position).sqrMagnitude > reach * reach)
+            {
+                float cos = (clavicle.sqrMagnitude + toWrist.sqrMagnitude - reach * reach)
+                    / (2f * clavicle.magnitude * toWrist.magnitude);
+                float allowed = Mathf.Acos(Mathf.Clamp(cos, -1f, 1f)) * Mathf.Rad2Deg;
+                turn = Mathf.Max(turn, Mathf.Min(42f, angle - allowed));
+            }
+            a.scapula.rotation = Quaternion.AngleAxis(turn, axis) * a.scapula.rotation;
         }
 
         internal void PoseLegs(float phase, float amp, float air, bool sprint, Vector3 velocity, bool useClips, float limp = 0f)
@@ -643,9 +541,9 @@ namespace Outpost.Player
                 r += tag + " reach " + (a.la + a.lb).ToString("F3") + " sh " + a.sh.position.ToString("F2");
                 if (g != null)
                 {
-                    Vector3 palmW = a.wr.position + a.wr.rotation * (a.localFwd * (a.palmLen * 0.56f) + a.localPalm * 0.02f);
+                    Vector3 wristTarget = g.position + g.rotation * a.wristOffset;
                     r += " dist " + Vector3.Distance(a.sh.position, g.position).ToString("F3")
-                       + " palmMiss " + Vector3.Distance(palmW, g.position).ToString("F3");
+                       + " wristMiss " + Vector3.Distance(a.wr.position, wristTarget).ToString("F3");
                 }
                 r += " | ";
             }
@@ -772,20 +670,24 @@ namespace Outpost.Player
             Transform gL = w != null ? w.gripLeft : null;
 
             float camPitch = camT != null ? Mathf.Asin(Mathf.Clamp(-camT.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f;
-            // Pistol: Modified Weaver blading ~26° (bahu kanan mundur -> lengan pelatuk lurus tanpa celah; bahu kiri maju -> siku penahan menekuk ke bawah seperti foto 4-5)
-            // Rifle: Blading ~22-24° agar bahu kiri menjangkau tengah handguard kayu dengan nyaman & bahu kanan membuka saku popor
-            float bladeYaw = isPistol ? Mathf.Lerp(25f, 26f, adsT) : Mathf.Lerp(22f, 24f, adsT);
+            rig.ViewTilt = Mathf.Clamp(camPitch / 85f, -1f, 1f);
+            float down = Mathf.Max(0f, rig.ViewTilt);
+            float bladeYaw = isPistol ? Mathf.Lerp(25f, 26f, adsT) - 19f * down : Mathf.Lerp(22f, 24f, adsT);
             float forwardLean = isPistol ? Mathf.Lerp(14f, 17f, adsT) : Mathf.Lerp(15f, 18f, adsT);
             float cheekRoll = isPistol ? 0f : 12f * adsT;
-            float headPitch = isPistol ? 2f * adsT : 4f * adsT;
+            float headPitch = (isPistol ? 2f : 4f) * adsT + Mathf.Min(0f, camPitch) * 0.78f;
             rig.ApplyTorsoStance(bladeYaw, camPitch * 0.18f + forwardLean, cheekRoll, headPitch);
 
             // 2) Jangkar kepala tetap aman di belakang kamera FPS (pinggul & kaki mundur membentuk garis diagonal foto 5 & 8, nol clipping dahi)
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
-            body.localPosition += new Vector3(0f, -headDelta.y * 0.5f, -headDelta.z);
+            // Make room between the wrists and chest when looking straight down. This
+            // moves only the visual body, never the camera or the character controller.
+            float back = camPitch > 0f ? 0.16f * down : 0.04f * rig.ViewTilt;
+            if (isPistol) back += 0.12f * down * down;
+            body.localPosition += new Vector3(0f, -headDelta.y * 0.5f - stanceDropY * down, -headDelta.z - back);
 
-            HandGripPose poseR = isPistol ? HandGripPose.PistolRight() : HandGripPose.RifleRight();
-            HandGripPose poseL = isPistol ? HandGripPose.PistolLeft() : HandGripPose.RifleLeft();
+            HandGripPose poseR = isPistol ? HandGripPose.PistolRight : HandGripPose.RifleRight;
+            HandGripPose poseL = isPistol ? HandGripPose.PistolLeft : HandGripPose.RifleLeft;
 
             rig.SolveRightArm(gR, poseR, camT.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
             rig.PoseSupportHand(gL, poseL, transform.position + transform.TransformDirection(new Vector3(-0.22f, 0.95f, 0.14f)));

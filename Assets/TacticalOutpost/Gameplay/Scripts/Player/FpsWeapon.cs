@@ -136,8 +136,10 @@ namespace Outpost.Player
             IsReloading = false; IsAiming = false; adsT = 0f; kick = Vector3.zero; slideK = 0f;
             ResetRecoil();
             equipStart = Time.time; nextFire = Mathf.Max(nextFire, Time.time + equipTime * 0.6f);
-            t.localPosition = hipPosition + new Vector3(0f, -0.3f, 0f);
-            t.localRotation = Quaternion.Euler(hipEuler) * Quaternion.Euler(40f, 0f, 0f);
+            Vector3 start = hipPosition;
+            Quaternion rotation = Quaternion.Euler(hipEuler);
+            ApplyEquipPose(ref start, ref rotation, 1f);
+            t.SetLocalPositionAndRotation(start, rotation);
             if (muzzleLight != null) muzzleLight.enabled = false;
             if (tracer != null) tracer.enabled = false;
         }
@@ -189,6 +191,14 @@ namespace Outpost.Player
             slide.localPosition = slideRest + new Vector3(0f, 0f, -slideTravel * k);
         }
 
+        void ApplyEquipPose(ref Vector3 position, ref Quaternion rotation, float weight)
+        {
+            // The first frame and the blend must use the same reachable pose.
+            if (controller != null) weight *= 1f - 0.65f * Mathf.InverseLerp(20f, 75f, controller.Pitch);
+            position += new Vector3(0f, -0.095f, -0.063f) * weight;
+            rotation *= Quaternion.Euler(7f * weight, 0f, 0f);
+        }
+
         void AnimateViewModel()
         {
             Vector3 target = Vector3.Lerp(hipPosition, adsPosition, adsT);
@@ -208,15 +218,16 @@ namespace Outpost.Player
             }
             if (IsReloading)
             {
-                // Move the weapon through the calibrated reload pose; both hands follow its grips.
+                // Keep both hands in reach during the dip, including at steep view angles.
                 float dip = Mathf.Sin(ReloadProgress * Mathf.PI);
-                target += new Vector3(0.02f, -0.16f, 0f) * dip;
-                rot = Quaternion.Euler(-30f * dip, 0f, 22f * dip) * rot;
+                float roll = kind == WeaponKind.Pistol ? -18f : 17f;
+                target += new Vector3(0.026f, -0.060f, -0.035f) * dip;
+                rot = Quaternion.Euler(-14f * dip, 0f, roll * dip) * rot;
             }
             // animasi mengeluarkan senjata (naik dari bawah)
             float e = 1f - Mathf.Clamp01((Time.time - equipStart) / Mathf.Max(0.01f, equipTime));
             e = e * e;
-            if (e > 0.001f) { target += new Vector3(0f, -0.3f * e, 0.02f * e); rot = Quaternion.Euler(40f * e, 0f, 0f) * rot; }
+            if (e > 0.001f) ApplyEquipPose(ref target, ref rot, e);
 
             kick *= Mathf.Exp(-14f * Time.deltaTime);
             t.localPosition = Vector3.Lerp(t.localPosition, target + new Vector3(0f, kick.y, -kick.z), 1f - Mathf.Exp(-18f * Time.deltaTime));
