@@ -53,7 +53,8 @@ namespace Outpost.Player
                 Quaternion.SlerpUnclamped(Quaternion.identity, magTrack.localRotation, weight) * seatedRotation);
             float reach = Mathf.InverseLerp(0.06f, 0.26f, progress) * (1f - Mathf.InverseLerp(0.73f, 0.93f, progress));
             carry = Mathf.SmoothStep(0f, 1f, reach) * weight;
-            release = 3.6f * carry * (1f - carry);
+            // Keep a loose cup through the transfer rather than flashing the flat bind hand.
+            release = 2.65f * carry * (1f - carry);
         }
 
         public void PoseLeft(InsurgentRig rig, Transform grip, Vector3 rest, Vector3 repair = default, float repairWeight = 0f)
