@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace Outpost.EditorTools
 {
@@ -62,8 +61,8 @@ namespace Outpost.EditorTools
                 Paint((Tiling*uv[a]+Offset)*Size, (Tiling*uv[b]+Offset)*Size, (Tiling*uv[c]+Offset)*Size,
                     points[a], points[b], points[c], digits[a], digits[b], digits[c], cloth, relief);
             }
-            var albedo = SaveMap("FieldGlove", cloth, false);
-            var normal = SaveMap("FieldGloveHeight", relief, true);
+            var albedo = CharacterTexture.Save(Folder + "/FieldGlove.png", cloth, Size, srgb: true);
+            var normal = CharacterTexture.Save(Folder + "/FieldGloveHeight.png", relief, Size, height: .055f);
             const string path = Folder + "/FieldGlove.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (!mat)
@@ -152,23 +151,6 @@ namespace Outpost.EditorTools
                 byte h = (byte)(height+shade);
                 relief[k] = new Color32(h,h,h,255);
             }
-        }
-
-        static Texture2D SaveMap(string name, Color32[] colors, bool normal)
-        {
-            string path = Folder + "/" + name + ".png";
-            var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
-            tex.SetPixels32(colors); tex.Apply();
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(path);
-            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-            importer.sRGBTexture = !normal;
-            importer.textureType = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
-            importer.convertToNormalmap = normal;
-            importer.heightmapScale = .055f;
-            importer.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
     }
 }
