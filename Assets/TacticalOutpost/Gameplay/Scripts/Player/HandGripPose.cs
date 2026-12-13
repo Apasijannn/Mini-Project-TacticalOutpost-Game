@@ -59,38 +59,47 @@ namespace Outpost.Player
         public static readonly HandGripPose RifleRight = new HandGripPose(
             new Vector3(0.039f, 0.021f, -0.083f), new Vector3(-0.142f, 0.154f, 0.978f), new Vector3(-0.989f, 0.027f, -0.147f),
             new Vector3(0.52f, -0.34f, -0.43f), new Vector3(0.16f, -1.16f, 0.21f), new Vector3(1.45f, 0.74f, -0.06f), -0.08f,
-            index: new FingerPose(18, -10, -15, -18),
-            middle: new FingerPose(10, 47, 66, 16),
-            ring: new FingerPose(-3, 51, 66, 28),
-            pinky: new FingerPose(-13, 50, 70, 34),
-            thumb: new FingerPose(new Vector3(-8, -37, -22), new Vector3(3, -11, 34), new Vector3(5, -22, 27)));
+            index: new FingerPose(16, -9, -16, -21),
+            middle: new FingerPose(17, 48, 65, 19),
+            ring: new FingerPose(-2, 51, 66, 31),
+            pinky: new FingerPose(-14, 48, 71, 39),
+            thumb: new FingerPose(new Vector3(-8, -36, -20), new Vector3(3, -10, 34), new Vector3(5, -22, 26)));
 
         public static readonly HandGripPose RifleLeft = new HandGripPose(
             new Vector3(-0.061f, -0.034f, -0.023f), new Vector3(0.865f, 0.287f, 0.411f), new Vector3(-0.269f, 0.958f, -0.103f),
             new Vector3(0.10f, -0.84f, 0.38f), new Vector3(-0.50f, 0.94f, 1.64f), new Vector3(-0.53f, -1.18f, 0.14f), 0.42f,
-            index: new FingerPose(12, 42, 14, -8),
-            middle: new FingerPose(6, 51, 4, -5),
-            ring: new FingerPose(-6, 54, 2, 3),
-            pinky: new FingerPose(-15, 53, 12, 14),
-            thumb: new FingerPose(new Vector3(1, -16, 7), new Vector3(0, 11, -1), new Vector3(1, 10, -17)));
+            index: new FingerPose(20, 38, 19, 2),
+            middle: new FingerPose(9, 49, 10, 1),
+            ring: new FingerPose(-6, 53, 5, 8),
+            pinky: new FingerPose(-23, 50, 12, 19),
+            thumb: new FingerPose(new Vector3(1, -22, 8), new Vector3(0, 16, -1), new Vector3(1, 15, -13)));
 
         public static readonly HandGripPose PistolRight = new HandGripPose(
             new Vector3(0.030f, -0.005f, -0.054f), new Vector3(-0.078f, 0.057f, 0.995f), new Vector3(-0.996f, 0.029f, -0.080f),
             new Vector3(0.21f, -0.88f, -0.07f), new Vector3(0.10f, -0.90f, 0.71f), new Vector3(0.75f, -0.01f, 0.86f), 0.14f,
-            index: new FingerPose(10, -5, -15, -17),
-            middle: new FingerPose(6, 48, 66, 18),
-            ring: new FingerPose(-4, 47, 69, 29),
-            pinky: new FingerPose(-11, 44, 73, 36),
-            thumb: new FingerPose(new Vector3(-5, -15, -35), new Vector3(6, -15, 45), new Vector3(1, -4, 27)));
+            index: new FingerPose(10, -4, -17, -21),
+            middle: new FingerPose(17, 49, 66, 19),
+            ring: new FingerPose(0, 46, 70, 32),
+            pinky: new FingerPose(-13, 38, 77, 41),
+            thumb: new FingerPose(new Vector3(-3, -8, -38), new Vector3(5, -14, 51), new Vector3(1, -6, 28)));
 
         // The support fingers lie around the other hand, one layer outside its fingertips.
         public static readonly HandGripPose PistolLeft = new HandGripPose(
             new Vector3(-0.032f, -0.021f, -0.077f), new Vector3(0.077f, 0.141f, 0.987f), new Vector3(0.992f, 0.087f, -0.090f),
             new Vector3(0.13f, -0.70f, -0.47f), new Vector3(0.10f, -0.90f, 1.05f), new Vector3(0.50f, -0.02f, 0.61f), 0.30f,
-            index: new FingerPose(16, 37, 24, 3),
-            middle: new FingerPose(11, 37, 33, 6),
-            ring: new FingerPose(-3, 35, 40, 22),
-            pinky: new FingerPose(-15, 43, 39, 22),
-            thumb: new FingerPose(new Vector3(2, -9, 23), new Vector3(0, -14, 0), new Vector3(0, -1, -3)));
+            index: new FingerPose(26, 25, 37, 13),
+            middle: new FingerPose(12, 37, 38, 8),
+            ring: new FingerPose(-5, 39, 40, 21),
+            pinky: new FingerPose(-18, 39, 42, 25),
+            thumb: new FingerPose(new Vector3(2, -7, 23), new Vector3(0, -15, 1), new Vector3(0, -2, -3)));
+
+        internal static readonly HandGripPose Magazine = new HandGripPose(
+            new Vector3(-0.036f,-0.016f,-0.065f), new Vector3(0.14f,0.12f,0.98f), new Vector3(0.98f,0.08f,-0.15f),
+            Vector3.down, Vector3.down, Vector3.down, 0f,
+            index: new FingerPose(16, 47, 57, 12),
+            middle: new FingerPose(6, 49, 63, 23),
+            ring: new FingerPose(-3, 52, 60, 31),
+            pinky: new FingerPose(-13, 48, 72, 39),
+            thumb: new FingerPose(new Vector3(0,-21,5), new Vector3(3,-6,12), new Vector3(0,-8,10)));
     }
 }
