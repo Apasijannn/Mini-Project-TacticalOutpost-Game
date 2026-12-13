@@ -27,6 +27,10 @@ namespace Outpost.EditorTools
                 var weapon = stage.weapons[i];
                 var left = new Hand(body.body, "L", weapon.gripLeft);
                 var right = new Hand(body.body, "R", weapon.gripRight);
+                var viewLeft = new Hand(body.viewArms, "L", weapon.gripLeft);
+                var viewRight = new Hand(body.viewArms, "R", weapon.gripRight);
+                if (body.viewArms.parent != body.cameraTransform || body.viewArms.IsChildOf(body.body))
+                    throw new InvalidOperationException("View arms must use independent camera-space chains.");
                 float drift = 0f, roll = 0f;
                 for (int ads = 0; ads <= 1; ++ads)
                 {
@@ -37,12 +41,14 @@ namespace Outpost.EditorTools
                         body.Pose(0f);
                         left.Sample(pitch == -limit, ref drift, ref roll);
                         right.Sample(pitch == -limit, ref drift, ref roll);
+                        viewLeft.Sample(pitch == -limit, ref drift, ref roll);
+                        viewRight.Sample(pitch == -limit, ref drift, ref roll);
                         if (!(drift <= MaxDrift && roll <= MaxRollStep))
                             throw new InvalidOperationException($"{weapon.displayName} ADS={ads} pitch={pitch}: " +
                                 $"hand drift {drift * 1000:F3} mm, forearm roll step {roll:F1} degrees");
                     }
                 }
-                Debug.Log($"[GRIP] {weapon.displayName} hip + ADS: peak wrist/fingertip drift {drift * 1000:F3} mm, " +
+                Debug.Log($"[GRIP] {weapon.displayName} camera + world hip/ADS: peak wrist/fingertip drift {drift * 1000:F3} mm, " +
                     $"peak forearm roll step {roll:F1} degrees");
             }
         }
