@@ -66,13 +66,13 @@ namespace Outpost.Player
             thumb: new FingerPose(new Vector3(-8, -36, -20), new Vector3(3, -10, 34), new Vector3(5, -22, 26)));
 
         public static readonly HandGripPose RifleLeft = new HandGripPose(
-            new Vector3(-0.061f, -0.034f, -0.023f), new Vector3(0.865f, 0.287f, 0.411f), new Vector3(-0.269f, 0.958f, -0.103f),
+            new Vector3(-0.0617f, -0.0306f, -0.0296f), new Vector3(0.8851f, 0.2337f, 0.4019f), new Vector3(-0.2573f, 0.9667f, 0.0044f),
             new Vector3(0.10f, -0.84f, 0.38f), new Vector3(-0.50f, 0.94f, 1.64f), new Vector3(-0.53f, -1.18f, 0.14f), 0.42f,
-            index: new FingerPose(23, 39, 26, -1),
-            middle: new FingerPose(10, 54, 5, -2),
-            ring: new FingerPose(-5, 55, 3, 7),
-            pinky: new FingerPose(-27, 51, 8, 14),
-            thumb: new FingerPose(new Vector3(1, -22, 8), new Vector3(0, 16, -1), new Vector3(1, 15, -13)));
+            index: new FingerPose(15.4f, 37.1f, 31.7f, -9.8f),
+            middle: new FingerPose(7.3f, 58.8f, 0.6f, -6),
+            ring: new FingerPose(-8.3f, 61.5f, -2.2f, -2.6f),
+            pinky: new FingerPose(-23, 59.9f, 0.5f, 11.4f),
+            thumb: new FingerPose(new Vector3(-0.8f, -47, 16), new Vector3(-5.3f, 57.9f, -34.2f), new Vector3(-0.4f, -20.9f, 0.8f)));
 
         public static readonly HandGripPose PistolRight = new HandGripPose(
             new Vector3(0.030f, -0.005f, -0.054f), new Vector3(-0.078f, 0.057f, 0.995f), new Vector3(-0.996f, 0.029f, -0.080f),
