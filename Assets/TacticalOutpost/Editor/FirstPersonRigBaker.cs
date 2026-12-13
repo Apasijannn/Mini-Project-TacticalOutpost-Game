@@ -36,7 +36,7 @@ namespace Outpost.EditorTools
                 var positions = mesh.vertices;
                 var triangles = mesh.triangles;
                 var gloves = TacticalGloveBaker.Bake(imported, out var coveredVertices);
-                Material[] surfaces = { skin.sharedMaterial, gloves };
+                Material[] surfaces = { ForearmDetailBaker.Bake(imported, weights, triangles), gloves };
                 var bare = new List<int>();
                 var covered = new List<int>();
                 var arms = new List<int>();
@@ -110,7 +110,7 @@ namespace Outpost.EditorTools
                 Subset(mesh, positions, weights, bones, fps.viewLegs, Feet, legs);
                 fps.viewLegs.rootBone = skin.rootBone;
                 fps.viewLegs.localBounds = skin.localBounds;
-                fps.viewLegs.sharedMaterial = skin.sharedMaterial;
+                fps.viewLegs.sharedMaterial = imported.sharedMaterial;
 
                 foreach (var w in player.GetComponentsInChildren<FpsWeapon>(true)) MagazineArtBaker.Bake(w);
                 PrefabUtility.SaveAsPrefabAsset(player, path, out bool saved);
