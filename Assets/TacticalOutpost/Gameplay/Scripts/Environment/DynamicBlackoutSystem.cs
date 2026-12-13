@@ -42,22 +42,22 @@ namespace Outpost.Env
         public float ThresholdFlickerHeavy { get; private set; } = 0.50f;
         public float ThresholdChaos { get; private set; } = 0.10f;
         public bool WaveEventBlackoutActive { get { return waveEventActive; } }
-        internal LaneId PoweredLane => Time.time < lanePowerUntil ? poweredLane : LaneId.None;
-        internal float PowerSecondsRemaining => Mathf.Max(0f, lanePowerUntil - Time.time);
+        internal LaneId FuseLane => lanePowerUntil is float end && Time.time >= end ? LaneId.None : fuseLane;
+        internal LaneId PoweredLane => lanePowerUntil.HasValue ? FuseLane : LaneId.None;
+        internal float PowerSecondsRemaining => lanePowerUntil is float end ? Mathf.Max(0f, end - Time.time) : 0f;
 
         public string StatusLabel
         {
             get
             {
-                if (IsTotalDarkness) return PoweredLane == LaneId.None ? "BLACKOUT (2 TOWERS)" : "BLACKOUT (LANE POWERED)";
+                if (IsTotalDarkness || CurrentTier == BlackoutTier.Chaos)
+                    return PoweredLane == LaneId.None ? "BLACKOUT (2 TOWERS)" : "BLACKOUT (LANE POWERED)";
                 switch (CurrentTier)
                 {
                     case BlackoutTier.FlickerLow:
                         return warnPhase == WarningPhase.BriefOff ? "POWER DIP" : "WARNING FLICKER";
                     case BlackoutTier.FlickerHeavy:
                         return "ASYNC FLICKER";
-                    case BlackoutTier.Chaos:
-                        return "BLACKOUT (2 TOWERS)";
                     default:
                         return waveEventActive ? "EVENT BLACKOUT" : "STABLE";
                 }
@@ -74,8 +74,9 @@ namespace Outpost.Env
 
         LaneHeading[] headings;
         Vector3 circuitCenter;
-        LaneId poweredLane;
-        float lanePowerUntil;
+        LaneId fuseLane;
+        float lanePowerDuration;
+        float? lanePowerUntil;
 
         sealed class TrackedLight
         {
@@ -232,14 +233,15 @@ namespace Outpost.Env
             return offset.sqrMagnitude < 81f ? LaneId.None : ClosestLane(offset, 0.35f);
         }
 
-        internal bool TryPowerLane(LaneId lane, float seconds)
+        internal bool TryArmLaneFuse(LaneId lane, float seconds)
         {
-            if (lane == LaneId.None || PoweredLane != LaneId.None) return false;
+            if (lane == LaneId.None || FuseLane != LaneId.None) return false;
             foreach (var lamp in trackedLights)
             {
                 if (lamp.lane != lane || lamp.light == null || !lamp.light.enabled || lamp.baseIntensity <= 0f) continue;
-                poweredLane = lane;
-                lanePowerUntil = Time.time + seconds;
+                fuseLane = lane;
+                lanePowerDuration = seconds;
+                lanePowerUntil = null;
                 return true;
             }
             return false;
@@ -686,6 +688,9 @@ namespace Outpost.Env
             float combinedGrid = CurrentGridFactor * waveEventFactor;
             CombinedLightFactor = combinedGrid;
             GlobalGridFactor = CurrentTier == BlackoutTier.Chaos ? 0f : combinedGrid;
+            // Charge starts running when the grid first flickers or a wave blackout begins.
+            if (fuseLane != LaneId.None && !lanePowerUntil.HasValue && (CurrentTier != BlackoutTier.Normal || waveEventActive))
+                lanePowerUntil = Time.time + lanePowerDuration;
             var restored = PoweredLane;
 
             for (int i = trackedLights.Count - 1; i >= 0; i--)
