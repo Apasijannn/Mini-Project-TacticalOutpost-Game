@@ -329,8 +329,8 @@ namespace Outpost.UI
                 var key = Box(arrowNames[i], arrows, x, y, 57, 34, new Color(.28f, .23f, .14f));
                 Label("Key label", key.transform, arrowNames[i], 0, 0, 57, 34, 13, Amber, monoFont, TextAlignmentOptions.Center);
             }
-            string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R", "1 / 2 / Q", "M", "ESC" };
-            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire / aim down sights", "Reload", "Select / swap weapon", "Expand the minimap", "Pause / close menu" };
+            string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R / I", "1 / 2 / Q", "M", "ESC" };
+            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire / aim down sights", "Reload / inspect", "Select / swap weapon", "Expand the minimap", "Pause / close menu" };
             for (int i = 0; i < keys.Length; i++)
             {
                 float x = 40 + i % 3 * 390, y = 565 + i / 3 * 48;
@@ -345,7 +345,7 @@ namespace Outpost.UI
             foreach (string key in row.Split(' '))
             {
                 float w = key == "SPACE" ? 320 : key == "LSHIFT" || key == "RSHIFT" ? 94 : key == "ENTER" || key == "BKSP" ? 82 : key == "TAB" || key == "CAPS" || key == "LCTRL" || key == "RCTRL" ? 76 : width;
-                bool bound = " ESC 1 2 Q W A S D LSHIFT LCTRL C SPACE R M F8 ".Contains(" " + key + " ");
+                bool bound = " ESC 1 2 Q W A S D LSHIFT LCTRL C SPACE R I M F8 ".Contains(" " + key + " ");
                 var box = Box("Key " + key, parent, x, y, w - 4, 42, bound ? new Color(.28f, .23f, .14f) : new Color(.10f, .14f, .14f));
                 Box("Key edge", box.transform, 0, 40, w - 4, 2, bound ? Amber : new Color(.23f, .29f, .27f));
                 Label("Key label", box.transform, key, 0, 0, w - 4, 40, key.Length > 3 ? 15 : 18, bound ? Amber : Muted, monoFont, TextAlignmentOptions.Center); x += w;
