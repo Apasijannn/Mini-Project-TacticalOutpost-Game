@@ -20,6 +20,7 @@ namespace Outpost.Player
         public event Action<FpsWeapon, int> OnWeaponChanged;
 
         int lastIndex = -1;
+        int pending = -1;
         float nextScroll;
         bool started;
 
@@ -42,7 +43,13 @@ namespace Outpost.Player
             if (!started || weapons == null || weapons.Length == 0) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
             bool active = controller != null && controller.InputEnabled && Cursor.lockState == CursorLockMode.Locked;
-            if (!active) return;
+            if (!active || Time.deltaTime <= 0f) return;
+            if (pending >= 0)
+            {
+                if (!Current.Holstering) pending = -1;
+                else if (Current.Stowed) Equip(pending);
+                else return;
+            }
 
             if (kb != null)
             {
@@ -66,12 +73,15 @@ namespace Outpost.Player
         public void Select(int index)
         {
             if (weapons == null || index < 0 || index >= weapons.Length || index == CurrentIndex || weapons[index] == null) return;
-            Equip(index);
+            if (!Current || !Current.isActiveAndEnabled) return;
+            pending = index;
+            Current.Holster();
         }
 
         void Equip(int index)
         {
             bool first = CurrentIndex < 0;
+            pending = -1;
             if (Current != null) Current.gameObject.SetActive(false);
             lastIndex = CurrentIndex;
             CurrentIndex = index;
