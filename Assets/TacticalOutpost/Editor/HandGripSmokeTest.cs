@@ -64,14 +64,29 @@ namespace Outpost.EditorTools
             {
                 this.grip = grip;
                 twist = InsurgentRig.FindDeep(body, "ElbowPart1_" + side);
-                string[] names = { "Wrist", "IndexFinger4", "MiddleFinger4", "RingFinger4", "PinkyFinger4", "ThumbFinger4" };
-                joints = new Transform[names.Length];
-                neutral = new Vector3[names.Length];
-                for (int i = 0; i < names.Length; i++)
-                {
-                    joints[i] = InsurgentRig.FindDeep(body, names[i] + "_" + side);
+                Transform Joint(string name) => InsurgentRig.FindDeep(body, name + "_" + side);
+                var thumbTip = Joint("ThumbFinger4");
+                CheckThumbArc(thumbTip);
+                joints = new[] { Joint("Wrist"), Joint("IndexFinger4"), Joint("MiddleFinger4"),
+                    Joint("RingFinger4"), Joint("PinkyFinger4"), thumbTip };
+                neutral = new Vector3[joints.Length];
+                for (int i = 0; i < joints.Length; i++)
                     neutral[i] = grip.InverseTransformPoint(joints[i].position);
-                }
+            }
+
+            // A stable fingertip can still hide an S-shaped thumb. Check the posed
+            // bones, not Euler signs, so this works on either mirrored hand.
+            static void CheckThumbArc(Transform tip)
+            {
+                var distal = tip.parent;
+                var middle = distal.parent;
+                Vector3 a = middle.position - middle.parent.position;
+                Vector3 b = distal.position - middle.position;
+                Vector3 c = tip.position - distal.position;
+                // Nearly straight joints have no reliable bend plane.
+                if (Vector3.Angle(a, b) > 5f && Vector3.Angle(b, c) > 5f &&
+                    Vector3.Dot(Vector3.Cross(a, b), Vector3.Cross(b, c)) < 0f)
+                    throw new InvalidOperationException($"{tip.name}: thumb tip bends against the middle joint.");
             }
 
             public void Sample(bool first, ref float drift, ref float roll)
