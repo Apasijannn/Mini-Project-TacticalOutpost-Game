@@ -22,6 +22,7 @@ namespace Outpost.EditorTools
             var bones = skin.bones; var bind = mesh.bindposes; var weights = mesh.boneWeights;
             var vertices = mesh.vertices; var uv = mesh.uv; var indices = mesh.triangles;
             var points = new Vector3[vertices.Length];
+            var digits = new Vector2[vertices.Length];
             covered = new bool[vertices.Length];
             int left = Array.FindIndex(bones, b => b.name == "Wrist_L");
             int right = Array.FindIndex(bones, b => b.name == "Wrist_R");
@@ -37,6 +38,14 @@ namespace Outpost.EditorTools
                 // The artist split the UVs exactly at the cuffs. Skin weights span several
                 // rings there; a weight or distance threshold makes a zigzag fabric edge.
                 covered[i] = uv[i].x < .6f;
+                if (!bone.Contains("Finger")) continue;
+                // Longitudinal coordinate 0..3 follows the actual three phalanges. The
+                // same crease pattern then fits the short pinky and the opposed thumb.
+                int joint = bone[bone.Length - 3] - '1';
+                int id = weights[i].boneIndex0;
+                Vector3 local = bind[id].MultiplyPoint3x4(vertices[i]);
+                float length = bones[id].GetChild(0).localPosition.x;
+                digits[i] = new Vector2(joint + local.x / length, local.z * (isLeft ? -1000f : 1000f));
             }
 
             var cloth = new Color32[Size * Size];
@@ -51,7 +60,7 @@ namespace Outpost.EditorTools
                 int a = indices[i], b = indices[i+1], c = indices[i+2];
                 if (!covered[a] || !covered[b] || !covered[c]) continue;
                 Paint((Tiling*uv[a]+Offset)*Size, (Tiling*uv[b]+Offset)*Size, (Tiling*uv[c]+Offset)*Size,
-                    points[a], points[b], points[c], cloth, relief);
+                    points[a], points[b], points[c], digits[a], digits[b], digits[c], cloth, relief);
             }
             var albedo = SaveMap("FieldGlove", cloth, false);
             var normal = SaveMap("FieldGloveHeight", relief, true);
@@ -78,7 +87,7 @@ namespace Outpost.EditorTools
         static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
 
         static void Paint(Vector2 a, Vector2 b, Vector2 c, Vector3 p, Vector3 q, Vector3 r,
-            Color32[] cloth, Color32[] relief)
+            Vector2 fingerA, Vector2 fingerB, Vector2 fingerC, Color32[] cloth, Color32[] relief)
         {
             var min = Vector2.Min(a, Vector2.Min(b,c)); var max = Vector2.Max(a, Vector2.Max(b,c));
             float area = Cross(b-a,c-a);
@@ -120,6 +129,23 @@ namespace Outpost.EditorTools
                     color = new Color32(18,22,24,137); height = 162;
                     if (Mathf.Abs(along - 14f)<4.8f && Mathf.Abs(side+3f)<11f && Mathf.Repeat(side+along*.42f,7f)<3.8f)
                         color = new Color32(201,139,56,119);
+                }
+                Vector2 finger = fingerA + (fingerB-fingerA)*u + (fingerC-fingerA)*v;
+                if (finger.x > .28f)
+                {
+                    float joint = Mathf.Abs(finger.x - Mathf.Round(finger.x));
+                    float flex = Mathf.Clamp01(1f - joint * 8f);
+                    float ridge = Mathf.Clamp01(1f - Mathf.Abs(joint - .12f) * 20f);
+                    float cap = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.22f, 2.5f, finger.x));
+                    float suede = Mathf.Max(cap, Mathf.InverseLerp(2f, -2f, finger.y));
+                    Color32 panel = Color32.Lerp(new Color32(72,78,66,88), new Color32(45,45,42,118), suede);
+                    float piping = Mathf.Clamp01(1f - Mathf.Abs(finger.y - 1.2f) * .8f);
+                    float edge = Mathf.Clamp01(1f - Mathf.Abs(finger.x - 2.35f) * 24f);
+                    float wear = Mathf.Max(edge, piping) * (1f - cap);
+                    panel = Color32.Lerp(panel, new Color32(25,28,26,92), Mathf.Max(flex, wear) * .72f);
+                    float blend = Mathf.InverseLerp(.28f, .66f, finger.x);
+                    color = Color32.Lerp(color, panel, blend);
+                    height = Mathf.RoundToInt(Mathf.Lerp(height, 126f + 18f*ridge - 40f*flex - 24f*wear, blend));
                 }
                 int k = y*Size+x, shade = Mathf.RoundToInt(weave*9f);
                 cloth[k] = new Color32((byte)(color.r+shade), (byte)(color.g+shade), (byte)(color.b+shade), color.a);
