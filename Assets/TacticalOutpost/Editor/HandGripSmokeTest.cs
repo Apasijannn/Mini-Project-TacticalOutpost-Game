@@ -50,24 +50,60 @@ namespace Outpost.EditorTools
                 }
                 Debug.Log($"[GRIP] {weapon.displayName} camera + world hip/ADS: peak wrist/fingertip drift {drift * 1000:F3} mm, " +
                     $"peak forearm roll step {roll:F1} degrees");
+                if (weapon.kind == WeaponKind.Rifle)
+                    CheckInspect(stage, i, left, viewLeft);
             }
+        }
+
+        // A locked grip can still fold the wrist when the hands cross the chest.
+        static void CheckInspect(CharacterTurntableCapture.TurntableStage stage, int index, Hand world, Hand view)
+        {
+            stage.ApplyPose(index, false);
+            var weapon = stage.weapons[index];
+            var clip = Resources.Load<AnimationClip>("Character/Operator/RifleInspect");
+            if (!clip) throw new InvalidOperationException("Missing rifle inspect animation.");
+
+            var tracks = new GameObject("Inspect Preview");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(tracks, stage.scene);
+            var motion = new GameObject("WeaponMotion").transform;
+            motion.SetParent(tracks.transform, false);
+            float peak = 0f, drift = 0f, roll = 0f;
+            for (int frame = 0; frame <= 100; frame++)
+            {
+                clip.SampleAnimation(tracks, clip.length * (frame / 100f));
+                weapon.transform.SetLocalPositionAndRotation(weapon.hipPosition + motion.localPosition,
+                    motion.localRotation * Quaternion.Euler(weapon.hipEuler));
+                stage.body.Pose(0f);
+                world.Sample(frame == 0, ref drift, ref roll);
+                view.Sample(frame == 0, ref drift, ref roll);
+                peak = Mathf.Max(peak, Mathf.Max(world.WristBend, view.WristBend));
+                if (!(peak <= 45f && drift <= MaxDrift && roll <= MaxRollStep))
+                    throw new InvalidOperationException($"Inspect {frame}%: wrist bend {peak:F1} degrees, " +
+                        $"drift {drift * 1000:F3} mm, roll step {roll:F1} degrees");
+            }
+            Debug.Log($"[GRIP] Inspect camera + world: peak support wrist bend {peak:F1} degrees");
         }
 
         sealed class Hand
         {
-            readonly Transform grip, twist;
+            readonly Transform grip, twist, elbow, wrist, knuckle;
             readonly Transform[] joints;
             readonly Vector3[] neutral;
             Quaternion lastRoll;
 
+            public float WristBend => Vector3.Angle(wrist.position - elbow.position, knuckle.position - wrist.position);
+
             public Hand(Transform body, string side, Transform grip)
             {
                 this.grip = grip;
-                twist = InsurgentRig.FindDeep(body, "ElbowPart1_" + side);
                 Transform Joint(string name) => InsurgentRig.FindDeep(body, name + "_" + side);
+                twist = Joint("ElbowPart1");
+                elbow = Joint("Elbow");
+                wrist = Joint("Wrist");
+                knuckle = Joint("MiddleFinger1");
                 var thumbTip = Joint("ThumbFinger4");
                 CheckThumbArc(thumbTip);
-                joints = new[] { Joint("Wrist"), Joint("IndexFinger4"), Joint("MiddleFinger4"),
+                joints = new[] { wrist, Joint("IndexFinger4"), Joint("MiddleFinger4"),
                     Joint("RingFinger4"), Joint("PinkyFinger4"), thumbTip };
                 neutral = new Vector3[joints.Length];
                 for (int i = 0; i < joints.Length; i++)
