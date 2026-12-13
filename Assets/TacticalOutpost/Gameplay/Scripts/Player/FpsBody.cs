@@ -398,23 +398,9 @@ namespace Outpost.Player
             SolveArm(armR, grip, pose, fallbackTarget);
         }
 
-        internal void PoseSupportHand(Transform grip, Transform primaryGrip, Transform frame, HandGripPose pose, Vector3 rest, float reload,
-            Vector3 reach = default, float reachWeight = 0f)
+        internal void PoseSupportHand(Transform grip, HandGripPose pose, Vector3 rest, Vector3 reach = default, float reachWeight = 0f)
         {
-            if (reachWeight > 0f)
-            {
-                SolveArm(armL, grip, pose, rest, reach, reachWeight);
-                return;
-            }
-            if (reload > 0f && primaryGrip != null)
-            {
-                float release = Mathf.SmoothStep(0f, 1f, Mathf.Min(reload * 5f, (1f - reload) * 3.6f));
-                Vector3 travel = primaryGrip.position + frame.TransformDirection(
-                    new Vector3(-0.085f, -0.03f - 0.045f * Mathf.Sin(reload * Mathf.PI), 0.13f));
-                SolveArm(armL, grip, pose, rest, travel, release);
-                return;
-            }
-            SolveArm(armL, grip, pose, rest);
+            SolveArm(armL, grip, pose, rest, reach, reachWeight);
         }
 
         Quaternion OpenWrist(ArmChain arm)
@@ -802,8 +788,7 @@ namespace Outpost.Player
             HandGripPose poseL = isPistol ? HandGripPose.PistolLeft() : HandGripPose.RifleLeft();
 
             rig.SolveRightArm(gR, poseR, camT.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
-            rig.PoseSupportHand(gL, gR, camT, poseL, transform.TransformPoint(new Vector3(-0.22f, 0.95f, 0.14f)),
-                w != null ? w.ReloadProgress : 0f);
+            rig.PoseSupportHand(gL, poseL, transform.position + transform.TransformDirection(new Vector3(-0.22f, 0.95f, 0.14f)));
 
             rig.PoseLegs(phase, amp, airS, sprint, velocity, dt > 0f && previewAmp < 0f);
         }

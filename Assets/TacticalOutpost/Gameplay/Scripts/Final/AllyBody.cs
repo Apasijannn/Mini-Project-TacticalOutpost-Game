@@ -183,8 +183,8 @@ namespace Outpost.Final
                 float pulse = Mathf.Sin(Time.time * 11f);
                 work += transform.right * (pulse * 0.045f) + transform.up * (pulse * 0.030f);
             }
-            rig.PoseSupportHand(gripLeft, gripRight, aim, HandGripPose.RifleLeft(), aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
-                ReloadProgress * (1f - fall), work, repairWeight * (1f - fall));
+            rig.PoseSupportHand(gripLeft, HandGripPose.RifleLeft(), aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
+                work, repairWeight * (1f - fall));
             rig.PoseLegs(phase, amp, 0f, false, Velocity, dt > 0f, fall);
         }
 

@@ -88,7 +88,7 @@ namespace Outpost.Player
         public int Reserve { get { EnsureInit(); return reserveAmmo; } }
         public bool NeedsAmmo { get { EnsureInit(); return reserveAmmo < maxReserve; } }
         public bool IsReloading { get; private set; }
-        internal float ReloadProgress => IsReloading && reloadTime > 0f ? Mathf.Clamp01(1f - (reloadEnd - Time.time) / reloadTime) : 0f;
+        float ReloadProgress => IsReloading && reloadTime > 0f ? Mathf.Clamp01(1f - (reloadEnd - Time.time) / reloadTime) : 0f;
         public bool IsAiming { get; private set; }
         public float AdsWeight { get { return adsT; } }
         public event Action OnHit;          // peluru/tebasan kena target yang bisa dilukai
@@ -208,10 +208,10 @@ namespace Outpost.Player
             }
             if (IsReloading)
             {
-                float present = Mathf.Sin(ReloadProgress * Mathf.PI);
-                // Keep the support-hand gesture inside the view instead of dipping the whole rig off screen.
-                target += new Vector3(-0.035f, 0.16f, 0.17f) * present;
-                rot *= Quaternion.Euler(-9f * present, -8f * present, 18f * present);
+                // Move the weapon through the calibrated reload pose; both hands follow its grips.
+                float dip = Mathf.Sin(ReloadProgress * Mathf.PI);
+                target += new Vector3(0.02f, -0.16f, 0f) * dip;
+                rot = Quaternion.Euler(-30f * dip, 0f, 22f * dip) * rot;
             }
             // animasi mengeluarkan senjata (naik dari bawah)
             float e = 1f - Mathf.Clamp01((Time.time - equipStart) / Mathf.Max(0.01f, equipTime));
