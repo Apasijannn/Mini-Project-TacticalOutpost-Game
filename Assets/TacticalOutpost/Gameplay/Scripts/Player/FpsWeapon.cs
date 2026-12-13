@@ -109,6 +109,23 @@ namespace Outpost.Player
         float lastShot = -999f;
         public float RecoilFraction { get { return Mathf.Clamp01(recoilP / Mathf.Max(0.1f, maxRecoilPitch)); } }
         Transform t;
+        FpsMotion motion;
+        internal ReloadMotion ReloadPose { get; private set; }
+        internal Vector3 ShoulderOffset => motion?.ShoulderOffset ?? Vector3.zero;
+        internal bool Holstering { get; private set; }
+        internal bool Stowed => Holstering && Time.time >= stowStart + motion.HolsterDuration;
+        float stowStart, cancelledReload;
+
+        internal void Holster()
+        {
+            if (Holstering) return;
+            Holstering = true;
+            stowStart = Time.time;
+            cancelledReload = ReloadProgress;
+            IsReloading = false;
+            motion.CancelInspect();
+            sfx.Stop();
+        }
 
         void EnsureInit()
         {
@@ -120,6 +137,8 @@ namespace Outpost.Player
         {
             t = transform;
             EnsureInit();
+            motion = new FpsMotion(t, kind);
+            ReloadPose = new ReloadMotion(t, magazine, kind);
             if (controller == null) controller = GetComponentInParent<FpsController>();
             if (muzzleLight != null) muzzleLight.enabled = false;
             if (tracer != null) tracer.enabled = false;
@@ -139,7 +158,9 @@ namespace Outpost.Player
             equipStart = Time.time; nextFire = Mathf.Max(nextFire, Time.time + equipTime * 0.6f);
             Vector3 start = hipPosition;
             Quaternion rotation = Quaternion.Euler(hipEuler);
-            ApplyEquipPose(ref start, ref rotation, 1f);
+            Holstering = false;
+            motion.Reset();
+            motion.Sample(controller, 0f, 0f, 0f, 0f, false, ref start, ref rotation);
             t.SetLocalPositionAndRotation(start, rotation);
             if (muzzleLight != null) muzzleLight.enabled = false;
             if (tracer != null) tracer.enabled = false;
@@ -148,6 +169,8 @@ namespace Outpost.Player
         void OnDisable()
         {
             IsReloading = false; IsAiming = false;
+            Holstering = false;
+            ReloadPose?.Reset();
             if (sfx != null) sfx.Stop();                         // suara reload terpotong bila senjata diganti
             if (controller != null) controller.fovMultiplier = 1f;
             ResetRecoil();
@@ -157,7 +180,8 @@ namespace Outpost.Player
         void Update()
         {
             var kb = Keyboard.current; var mouse = Mouse.current;
-            bool active = controller != null && controller.InputEnabled && Cursor.lockState == CursorLockMode.Locked;
+            if (Time.deltaTime <= 0f) return;
+            bool active = !Holstering && controller != null && controller.InputEnabled && Cursor.lockState == CursorLockMode.Locked;
             bool equipping = Time.time < equipStart + equipTime;
 
             bool wantAim = active && !equipping && mouse != null && mouse.rightButton.isPressed && !IsReloading && !controller.IsSprinting;
@@ -170,6 +194,9 @@ namespace Outpost.Player
 
             bool trigger = mouse != null && (automatic ? mouse.leftButton.isPressed : mouse.leftButton.wasPressedThisFrame);
             if (active && !equipping && trigger && !controller.IsSprinting) TryFire();
+            if (IsAiming || (active && trigger)) motion.CancelInspect();
+            else if (active && !equipping && !IsReloading && controller.IsGrounded && !controller.IsSprinting &&
+                kb != null && kb.iKey.wasPressedThisFrame) motion.Inspect();
 
             if (Time.time - lastShot > recoilRecoveryDelay)
                 recoilTarget *= Mathf.Exp(-recoilRecovery * Time.deltaTime);
@@ -192,47 +219,18 @@ namespace Outpost.Player
             slide.localPosition = slideRest + new Vector3(0f, 0f, -slideTravel * k);
         }
 
-        void ApplyEquipPose(ref Vector3 position, ref Quaternion rotation, float weight)
-        {
-            // The first frame and the blend must use the same reachable pose.
-            if (controller != null) weight *= 1f - 0.65f * Mathf.InverseLerp(20f, 75f, controller.Pitch);
-            position += new Vector3(0f, -0.095f, -0.063f) * weight;
-            rotation *= Quaternion.Euler(7f * weight, 0f, 0f);
-        }
-
         void AnimateViewModel()
         {
-            Vector3 target = Vector3.Lerp(hipPosition, adsPosition, adsT);
-            Quaternion rot = Quaternion.Euler(Vector3.Lerp(hipEuler, adsEuler, adsT));
-            if (controller != null)
-            {
-                Vector3 v = controller.HorizontalVelocity;
-                float speed = v.magnitude;
-                float swayAmp = Mathf.Lerp(1f, 0.15f, adsT);
-                float tm = Time.time * (controller.IsSprinting ? 11f : 8f);
-                if (speed > 0.2f && controller.IsGrounded)
-                {
-                    target += new Vector3(Mathf.Cos(tm * 0.5f) * 0.006f, Mathf.Sin(tm) * 0.007f, 0f) * swayAmp;
-                    if (controller.IsSprinting) rot = Quaternion.Euler(8f, -14f, -6f) * rot;
-                }
-                else target += new Vector3(0f, Mathf.Sin(Time.time * 1.4f) * 0.0016f, 0f) * swayAmp;
-            }
-            if (IsReloading)
-            {
-                // Keep both hands in reach during the dip, including at steep view angles.
-                float dip = Mathf.Sin(ReloadProgress * Mathf.PI);
-                float roll = kind == WeaponKind.Pistol ? -18f : 17f;
-                target += new Vector3(0.026f, -0.060f, -0.035f) * dip;
-                rot = Quaternion.Euler(-14f * dip, 0f, roll * dip) * rot;
-            }
-            // animasi mengeluarkan senjata (naik dari bawah)
-            float e = 1f - Mathf.Clamp01((Time.time - equipStart) / Mathf.Max(0.01f, equipTime));
-            e = e * e;
-            if (e > 0.001f) ApplyEquipPose(ref target, ref rot, e);
-
+            float draw = Mathf.Clamp01((Time.time - equipStart) / Mathf.Max(.01f, equipTime));
+            float stow = Holstering ? Mathf.Clamp01((Time.time - stowStart) / motion.HolsterDuration) : 0f;
+            float aim = Mathf.SmoothStep(0f, 1f, adsT);
+            Vector3 target = Vector3.Lerp(hipPosition, adsPosition, aim);
+            Quaternion rot = Quaternion.Euler(Vector3.Lerp(hipEuler, adsEuler, aim));
+            motion.Sample(controller, Time.deltaTime, adsT, draw, stow, IsReloading, ref target, ref rot);
+            ReloadPose.Sample(Holstering ? cancelledReload : ReloadProgress, 1f - stow, ref target, ref rot);
             kick *= Mathf.Exp(-14f * Time.deltaTime);
-            t.localPosition = Vector3.Lerp(t.localPosition, target + new Vector3(0f, kick.y, -kick.z), 1f - Mathf.Exp(-18f * Time.deltaTime));
-            t.localRotation = Quaternion.Slerp(t.localRotation, rot * Quaternion.Euler(-kick.z * 120f, recoilY * 0.2f, -recoilY * 0.35f), 1f - Mathf.Exp(-14f * Time.deltaTime));
+            t.SetLocalPositionAndRotation(target + new Vector3(0f, kick.y, -kick.z),
+                rot * Quaternion.Euler(-kick.z * 120f, recoilY * 0.2f, -recoilY * 0.35f));
         }
 
         // ---------------- senjata api ----------------
@@ -317,7 +315,7 @@ namespace Outpost.Player
 
         public void StartReload()
         {
-            if (IsReloading || ammo >= magazineSize || reserveAmmo <= 0) return;
+            if (Holstering || IsReloading || ammo >= magazineSize || reserveAmmo <= 0) return;
             IsReloading = true; reloadEnd = Time.time + reloadTime;
             Sfx(reloadClip, reloadVolume, 0f);
         }

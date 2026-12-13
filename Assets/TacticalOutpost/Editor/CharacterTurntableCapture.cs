@@ -181,6 +181,8 @@ namespace Outpost.EditorTools
                 {
                     if (kv.Key == null) continue;
                     kv.Key.shadowCastingMode = thirdPerson ? ShadowCastingMode.On : kv.Value;
+                    if (kv.Key == body.viewLegs || kv.Key.transform == body.viewArms)
+                        kv.Key.enabled = !thirdPerson;
                 }
             }
 

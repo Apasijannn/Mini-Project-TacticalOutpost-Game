@@ -43,16 +43,19 @@ namespace Outpost.Player
                 thirdRest = third != null ? third.localRotation : Quaternion.identity;
             }
 
-            public void Apply(in FingerPose pose, float weight)
+            public void Apply(in FingerPose pose, in FingerPose carry, float grip, float hold)
             {
                 if (third == null) return;
-                first.localRotation = firstRest * Blend(pose.proximal, weight);
-                second.localRotation = secondRest * Blend(pose.middle, weight);
-                third.localRotation = thirdRest * Blend(pose.distal, weight);
+                first.localRotation = firstRest * Blend(pose.proximal, carry.proximal, grip, hold);
+                second.localRotation = secondRest * Blend(pose.middle, carry.middle, grip, hold);
+                third.localRotation = thirdRest * Blend(pose.distal, carry.distal, grip, hold);
             }
 
-            static Quaternion Blend(Quaternion delta, float weight) =>
-                weight >= 1f ? delta : Quaternion.Slerp(Quaternion.identity, delta, weight);
+            static Quaternion Blend(Quaternion delta, Quaternion carry, float grip, float hold)
+            {
+                if (hold > 0f) delta = Quaternion.Slerp(delta, carry, hold);
+                return grip >= 1f ? delta : Quaternion.Slerp(Quaternion.identity, delta, grip);
+            }
 
             public void Reset()
             {
@@ -330,9 +333,10 @@ namespace Outpost.Player
             SolveArm(armR, grip, pose, fallbackTarget);
         }
 
-        internal void PoseSupportHand(Transform grip, HandGripPose pose, Vector3 rest, Vector3 reach = default, float reachWeight = 0f)
+        internal void PoseSupportHand(Transform grip, HandGripPose pose, Vector3 rest, Vector3 reach = default,
+            float reachWeight = 0f, float release = 0f, float carry = 0f)
         {
-            SolveArm(armL, grip, pose, rest, reach, reachWeight);
+            SolveArm(armL, grip, pose, rest, reach, reachWeight, release, carry);
         }
 
         Quaternion OpenWrist(ArmChain arm)
@@ -342,7 +346,7 @@ namespace Outpost.Player
         }
 
         void SolveArm(ArmChain a, Transform grip, HandGripPose pose, Vector3 fallbackTarget,
-            Vector3 actionTarget = default, float actionWeight = 0f)
+            Vector3 actionTarget = default, float actionWeight = 0f, float release = 0f, float carry = 0f)
         {
             if (a.sh == null) return;
 
@@ -352,9 +356,15 @@ namespace Outpost.Player
 
             if (hasGrip)
             {
-                desiredWristWorld = grip.rotation * pose.palmFrame * a.inverseHandBasis;
+                var frame = pose.palmFrame;
                 a.wristOffset = pose.wristOffset;
-                wristTarget = grip.position + grip.rotation * pose.wristOffset;
+                if (carry > 0f)
+                {
+                    frame = Quaternion.Slerp(frame, HandGripPose.Magazine.palmFrame, carry);
+                    a.wristOffset = Vector3.Lerp(a.wristOffset, HandGripPose.Magazine.wristOffset, carry);
+                }
+                desiredWristWorld = grip.rotation * frame * a.inverseHandBasis;
+                wristTarget = grip.position + grip.rotation * a.wristOffset;
             }
             else
             {
@@ -424,14 +434,16 @@ namespace Outpost.Player
 
             // The locomotion clips only animate legs. Finger locals stay valid until the
             // grip changes, VIPER reaches to repair, or we restore the bind pose for cloning.
-            float weight = hasGrip ? 1f - actionWeight : 0f;
-            if (weight >= 1f && a.heldPose == pose) return;
-            a.heldPose = weight >= 1f ? pose : null;
-            a.index.Apply(pose.index, weight);
-            a.middle.Apply(pose.middle, weight);
-            a.ring.Apply(pose.ring, weight);
-            a.pinky.Apply(pose.pinky, weight);
-            a.thumb.Apply(pose.thumb, weight);
+            float weight = hasGrip ? (1f - actionWeight) * (1f - release) : 0f;
+            bool planted = weight >= 1f && carry == 0f;
+            if (planted && a.heldPose == pose) return;
+            a.heldPose = planted ? pose : null;
+            var magazine = HandGripPose.Magazine;
+            a.index.Apply(pose.index, magazine.index, weight, carry);
+            a.middle.Apply(pose.middle, magazine.middle, weight, carry);
+            a.ring.Apply(pose.ring, magazine.ring, weight, carry);
+            a.pinky.Apply(pose.pinky, magazine.pinky, weight, carry);
+            a.thumb.Apply(pose.thumb, magazine.thumb, weight, carry);
         }
 
         void PositionShoulder(ArmChain a, HandGripPose pose, Vector3 target)
@@ -584,6 +596,8 @@ namespace Outpost.Player
     public class FpsBody : MonoBehaviour
     {
         public Transform body;                  // instance model Insurgent (anak dari root player)
+        public Transform viewArms;
+        public SkinnedMeshRenderer viewLegs;
         public Transform cameraTransform;
         public WeaponManager manager;
         public FpsController controller;
@@ -606,6 +620,7 @@ namespace Outpost.Player
         public float stride = 26f;
 
         readonly InsurgentRig rig = new InsurgentRig();
+        readonly InsurgentRig viewRig = new InsurgentRig();
         float phase, ampS, airS;
         // dipakai builder untuk pratinjau di Edit Mode (-1 = otomatis dari controller/weapon)
         [System.NonSerialized] public float previewAmp = -1f, previewPhase = -1f, previewAir = -1f, previewAds = -1f;
@@ -614,6 +629,7 @@ namespace Outpost.Player
         {
             if (rig.Ready || body == null) return;
             rig.Init(transform, body, 1.0f);
+            viewRig.Init(cameraTransform, viewArms);
         }
 
         void Awake()
@@ -687,12 +703,34 @@ namespace Outpost.Player
             body.localPosition += new Vector3(0f, -headDelta.y * 0.5f - stanceDropY * down, -headDelta.z - back);
 
             HandGripPose poseR = isPistol ? HandGripPose.PistolRight : HandGripPose.RifleRight;
-            HandGripPose poseL = isPistol ? HandGripPose.PistolLeft : HandGripPose.RifleLeft;
-
-            rig.SolveRightArm(gR, poseR, camT.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
-            rig.PoseSupportHand(gL, poseL, transform.position + transform.TransformDirection(new Vector3(-0.22f, 0.95f, 0.14f)));
+            PoseHands(rig, w, poseR, gR, gL);
+            if (viewRig.Ready)
+            {
+                bool visible = w != null && w.gameObject.activeInHierarchy;
+                if (viewArms.gameObject.activeSelf != visible) viewArms.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    // Camera-space shoulder sockets are independent of the gait animator.
+                    Vector3 socket = isPistol ? new Vector3(0f,-0.135f,-0.17f)
+                        : new Vector3(-0.078f * adsT,-0.136f,-0.18f);
+                    viewArms.SetLocalPositionAndRotation(socket + w.ShoulderOffset,
+                        Quaternion.Euler(0f, isPistol ? 19f : 23f, 0f));
+                    viewRig.ResetUpperBody();
+                    PoseHands(viewRig, w, poseR, gR, gL);
+                }
+            }
 
             rig.PoseLegs(phase, amp, airS, sprint, velocity, dt > 0f && previewAmp < 0f);
+        }
+
+        void PoseHands(InsurgentRig skeleton, FpsWeapon weapon, HandGripPose right, Transform gripR, Transform gripL)
+        {
+            skeleton.SolveRightArm(gripR, right, gripR ? default : transform.TransformPoint(0.2f, 1f, 0.3f));
+            if (weapon != null && weapon.ReloadPose != null)
+                weapon.ReloadPose.PoseLeft(skeleton, gripL, default);
+            else
+                skeleton.PoseSupportHand(gripL, weapon != null && weapon.kind == WeaponKind.Pistol
+                    ? HandGripPose.PistolLeft : HandGripPose.RifleLeft, transform.TransformPoint(-0.22f, 0.95f, 0.14f));
         }
 
         /// <summary>Kembalikan seluruh tulang ke rest pose sebelum di-clone oleh AllyBody saat runtime.</summary>
