@@ -88,6 +88,8 @@ Model Insurgent dan AK-47 diambil dari player (clone), pose dihitung dengan IK d
 
 Dievaluasi tiap 0,3 detik, hysteresis +0,1. Lapisan tembak paralel: target = zombie dengan skor ancaman tertinggi yang terlihat (dekat generator, dekat player, boss, bela diri). Tembakan sekutu membuat zombie menoleh (`EnemyBrain.AllyNoise`, `DamageSource`), zombie bisa menyerang sekutu. HP 0 → DOWN 15 detik → kembali di generator.
 
+Perintah manual: **G** jaga titik yang dibidik, **H** perbaiki generator, **J** kembali ke Auto, atau **K** ikuti pemain. VIPER berhenti beberapa meter dari pemain saat Follow. Perintah lain menggantikan Follow; setelah selesai repair atau tumbang, VIPER kembali ke Auto.
+
 ## Verifikasi
 
 - Compile Unity 6000.3.23f1: 0 error.

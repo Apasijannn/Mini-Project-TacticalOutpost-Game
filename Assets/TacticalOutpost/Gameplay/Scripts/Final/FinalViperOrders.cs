@@ -38,7 +38,8 @@ namespace Outpost.Final
             bool hold = keys.gKey.wasPressedThisFrame;
             bool repair = keys.hKey.wasPressedThisFrame;
             bool auto = keys.jKey.wasPressedThisFrame;
-            if (!hold && !repair && !auto) return;
+            bool follow = keys.kKey.wasPressedThisFrame;
+            if (!hold && !repair && !auto && !follow) return;
             var controller = player.GetComponent<FpsController>();
             if (!controller.InputEnabled) return;
             if (viper == null || !viper.IsTargetable)
@@ -60,6 +61,12 @@ namespace Outpost.Final
                 else if (viper.TryOrderRepair(gen))
                     HudEvents.ShowToast("VIPER  //  REPAIR GENERATOR", CommandColor);
                 else HudEvents.ShowToast("VIPER  //  NO PATH TO GENERATOR", HudStyle.Amber);
+            }
+            else if (follow)
+            {
+                if (viper.TryOrderFollow(player.transform.position))
+                    HudEvents.ShowToast("VIPER  //  FOLLOWING YOU", CommandColor);
+                else HudEvents.ShowToast("VIPER  //  NO PATH TO YOUR POSITION", HudStyle.Amber);
             }
             else
             {
