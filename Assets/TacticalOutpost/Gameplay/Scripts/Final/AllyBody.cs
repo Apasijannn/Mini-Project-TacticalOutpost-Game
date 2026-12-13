@@ -22,10 +22,12 @@ namespace Outpost.Final
         internal float ReloadProgress;
 
         readonly InsurgentRig rig = new InsurgentRig();
+        ViperMotion motion;
+        ReloadMotion reloadMotion;
         Transform rifle;
         Vector3 riflePosition, lastRepairPoint;
         Quaternion rifleRotation;
-        float phase, amp, flashEnd, tracerEnd, repairWeight, fallWeight, recoil;
+        float phase, motionPhase, amp, flashEnd, tracerEnd, repairWeight, fallWeight, recoil;
         bool ready;
 
         /// <summary>Bangun visual dari player. Mengembalikan false bila model player tidak ditemukan.</summary>
@@ -44,6 +46,9 @@ namespace Outpost.Final
             var holder = new GameObject("clone holder"); holder.SetActive(false);
             body = Instantiate(src.body.gameObject, holder.transform).transform;
             var gun = Instantiate(rifle.gameObject, holder.transform).transform;
+            var cloneMagazine = gun.GetComponent<FpsWeapon>().magazine;
+            rifle.ReloadPose?.CopyRestTo(cloneMagazine);
+            reloadMotion = new ReloadMotion(gun, cloneMagazine, WeaponKind.Rifle);
             src.Pose(0f);
             Strip(body.gameObject); Strip(gun.gameObject);
 
@@ -95,6 +100,7 @@ namespace Outpost.Final
             ready = rig.Init(transform, body, 1.0f);
             if (ready)
             {
+                motion = new ViperMotion(transform);
                 rig.EnableLocomotion();
                 PoseNow(0f);
             }
@@ -146,14 +152,16 @@ namespace Outpost.Final
             float speed = Velocity.magnitude;
             amp = dt > 0f ? Mathf.MoveTowards(amp, Mathf.Clamp01(speed / 4.2f), dt * 7f) : 0f;
             phase += speed * dt * 1.55f;
+            motionPhase += dt * 1.25f;
             if (phase > 628f) phase -= 628f;
+            if (motionPhase > 628f) motionPhase -= 628f;
             float idleWeight = Mathf.Clamp01(1f - amp * 1.4f);
 
             float blend = dt > 0f ? 1f - Mathf.Exp(-9f * dt) : 1f;
             repairWeight = Mathf.MoveTowards(repairWeight, RepairPoint.HasValue && !down ? 1f : 0f, dt * 5f);
             fallWeight = Mathf.MoveTowards(fallWeight, down ? 1f : 0f, dt * (down ? 2.6f : 4f));
             if (RepairPoint.HasValue) lastRepairPoint = RepairPoint.Value;
-            recoil = Mathf.MoveTowards(recoil, 0f, dt * 8f);
+            recoil = Mathf.MoveTowards(recoil, 0f, dt / 0.18f);
             float fall = Mathf.SmoothStep(0f, 1f, fallWeight);
             body.localRotation = Quaternion.Euler(-80f * fall, 0f, 0f);
 
@@ -162,18 +170,20 @@ namespace Outpost.Final
             float aimPitch = Mathf.Asin(Mathf.Clamp(-facing.y, -1f, 1f)) * Mathf.Rad2Deg;
             float aimYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
             float aimWeight = (1f - repairWeight) * (1f - fall);
+            var motionPose = motion.Sample(phase, motionPhase, amp, recoil, repairWeight, fall);
             // Share the turn with the torso so the far hand can stay on its anchor.
             rig.ViewTilt = aimPitch / 85f * aimWeight;
-            rig.ApplyTorsoStance(22f * (1f - fall) + aimYaw * 0.65f * aimWeight,
-                (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall));
+            rig.ApplyTorsoStance(22f * (1f - fall) + aimYaw * 0.65f * aimWeight + motionPose.torsoEuler.y,
+                (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall) + motionPose.torsoEuler.x,
+                motionPose.torsoEuler.z);
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
             Vector3 targetPos = new Vector3(0f, -0.052f * idleWeight - headDelta.y * 0.5f - 0.13f * repairWeight, -headDelta.z);
             Vector3 groundOffset = Vector3.up * (0.11f * fall);
-            body.localPosition = Vector3.Lerp(body.localPosition, targetPos * (1f - fall) + groundOffset, blend);
+            body.localPosition = Vector3.Lerp(body.localPosition, targetPos * (1f - fall) + groundOffset + motionPose.shoulder, blend);
 
-            float reload = Mathf.Sin(Mathf.PI * ReloadProgress);
-            Vector3 held = aim.TransformPoint(riflePosition + new Vector3(0f, -0.12f * repairWeight - 0.10f * reload, -0.028f * recoil));
-            Quaternion heldRotation = aim.rotation * rifleRotation * Quaternion.Euler(18f * repairWeight + 21f * reload - 4f * recoil, 0f, 0f);
+            Vector3 held = aim.TransformPoint(riflePosition + new Vector3(0f, -0.12f * repairWeight, 0f) + motionPose.position);
+            Quaternion heldRotation = aim.rotation * rifleRotation * Quaternion.Euler(18f * repairWeight, 0f, 0f)
+                * Quaternion.Euler(motionPose.euler);
             if (fall > 0f)
             {
                 // Turn the visual rifle with the falling torso, without moving the AI's aim origin.
@@ -181,6 +191,7 @@ namespace Outpost.Final
                 heldRotation = transform.rotation * body.localRotation * Quaternion.Inverse(transform.rotation) * heldRotation
                     * Quaternion.Euler(58f * fall, 0f, 0f);
             }
+            reloadMotion.Sample(ReloadProgress, (1f - repairWeight) * (1f - fall), ref held, ref heldRotation);
             rifle.SetPositionAndRotation(held, heldRotation);
             rig.SolveRightArm(gripRight, HandGripPose.RifleRight, aim.TransformPoint(new Vector3(0.2f, -0.28f, 0.34f)));
             Vector3 work = lastRepairPoint;
@@ -189,7 +200,7 @@ namespace Outpost.Final
                 float pulse = Mathf.Sin(Time.time * 11f);
                 work += transform.right * (pulse * 0.045f) + transform.up * (pulse * 0.030f);
             }
-            rig.PoseSupportHand(gripLeft, HandGripPose.RifleLeft, aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
+            reloadMotion.PoseLeft(rig, gripLeft, aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
                 work, repairWeight * (1f - fall));
             rig.PoseLegs(phase, amp, 0f, false, Velocity, dt > 0f, fall);
         }
