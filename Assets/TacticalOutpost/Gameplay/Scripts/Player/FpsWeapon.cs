@@ -31,6 +31,7 @@ namespace Outpost.Player
         public Transform slide;             // bagian slide pistol (opsional), bergerak mundur saat menembak
         public Transform gripRight;         // target tangan kanan (badan player memegang di sini)
         public Transform gripLeft;          // target tangan kiri (kosong = tangan bebas)
+        public Transform magazine;
 
         [Header("Senjata")]
         public float damage = 28f;
