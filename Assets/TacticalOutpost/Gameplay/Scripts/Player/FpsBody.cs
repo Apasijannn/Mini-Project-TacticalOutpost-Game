@@ -32,21 +32,31 @@ namespace Outpost.Player
             readonly Transform first, second, third;
             public Transform Knuckle => first;
             readonly Quaternion firstRest, secondRest, thirdRest;
+            readonly Vector3 firstOffset;
 
             public FingerChain(Transform wrist, string finger, string side)
             {
                 first = FindDeep(wrist, finger + "Finger1_" + side);
                 second = first != null ? FindDeep(first, finger + "Finger2_" + side) : null;
                 third = second != null ? FindDeep(second, finger + "Finger3_" + side) : null;
+                firstOffset = first != null ? first.localPosition : Vector3.zero;
                 firstRest = first != null ? first.localRotation : Quaternion.identity;
                 secondRest = second != null ? second.localRotation : Quaternion.identity;
                 thirdRest = third != null ? third.localRotation : Quaternion.identity;
             }
 
-            public void Apply(in FingerPose pose, in FingerPose carry, float grip, float hold)
+            public void Apply(in FingerPose pose, in FingerPose carry, float grip, float hold, float? opposition = null)
             {
                 if (third == null) return;
-                first.localRotation = firstRest * Blend(pose.proximal, carry.proximal, grip, hold);
+                Quaternion baseRotation = firstRest * Blend(pose.proximal, carry.proximal, grip, hold);
+                if (opposition.HasValue)
+                {
+                    // This rig parents the thumb directly to the wrist. Swing its
+                    // bind offset and orientation together as one rigid palm segment.
+                    Quaternion pivot = Quaternion.AngleAxis(opposition.Value, Vector3.forward);
+                    first.SetLocalPositionAndRotation(pivot * firstOffset, pivot * baseRotation);
+                }
+                else first.localRotation = baseRotation;
                 second.localRotation = secondRest * Blend(pose.middle, carry.middle, grip, hold);
                 third.localRotation = thirdRest * Blend(pose.distal, carry.distal, grip, hold);
             }
@@ -60,7 +70,7 @@ namespace Outpost.Player
             public void Reset()
             {
                 if (third == null) return;
-                first.localRotation = firstRest;
+                first.SetLocalPositionAndRotation(firstOffset, firstRest);
                 second.localRotation = secondRest;
                 third.localRotation = thirdRest;
             }
@@ -458,7 +468,8 @@ namespace Outpost.Player
             a.middle.Apply(pose.middle, magazine.middle, weight, carry);
             a.ring.Apply(pose.ring, magazine.ring, weight, carry);
             a.pinky.Apply(pose.pinky, magazine.pinky, weight, carry);
-            a.thumb.Apply(pose.thumb, magazine.thumb, weight, carry);
+            float opposition = Mathf.Lerp(pose.thumbOpposition, magazine.thumbOpposition, carry) * weight;
+            a.thumb.Apply(pose.thumb, magazine.thumb, weight, carry, opposition);
         }
 
         void PositionShoulder(ArmChain a, HandGripPose pose, Vector3 target)

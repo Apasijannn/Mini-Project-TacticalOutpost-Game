@@ -59,6 +59,8 @@ namespace Outpost.EditorTools
         static void CheckInspect(CharacterTurntableCapture.TurntableStage stage, int index, Hand world, Hand view)
         {
             stage.ApplyPose(index, false);
+            world.CheckSupportShape();
+            view.CheckSupportShape();
             var weapon = stage.weapons[index];
             var clip = Resources.Load<AnimationClip>("Character/Operator/RifleInspect");
             if (!clip) throw new InvalidOperationException("Missing rifle inspect animation.");
@@ -102,7 +104,7 @@ namespace Outpost.EditorTools
                 wrist = Joint("Wrist");
                 knuckle = Joint("MiddleFinger1");
                 var thumbTip = Joint("ThumbFinger4");
-                CheckThumbArc(thumbTip);
+                CheckArc(thumbTip);
                 joints = new[] { wrist, Joint("IndexFinger4"), Joint("MiddleFinger4"),
                     Joint("RingFinger4"), Joint("PinkyFinger4"), thumbTip };
                 neutral = new Vector3[joints.Length];
@@ -110,19 +112,33 @@ namespace Outpost.EditorTools
                     neutral[i] = grip.InverseTransformPoint(joints[i].position);
             }
 
-            // A stable fingertip can still hide an S-shaped thumb. Check the posed
-            // bones, not Euler signs, so this works on either mirrored hand.
-            static void CheckThumbArc(Transform tip)
+            public void CheckSupportShape()
+            {
+                for (int i = 1; i < joints.Length - 1; ++i)
+                    CheckArc(joints[i], requireCurl: true);
+
+                var thumbMiddle = joints[joints.Length - 1].parent.parent;
+                var thumbBase = thumbMiddle.parent;
+                float bend = Vector3.Angle(thumbBase.position - wrist.position, thumbMiddle.position - thumbBase.position);
+                if (bend > 45f)
+                    throw new InvalidOperationException($"Support thumb folds {bend:F1} degrees at the wrist.");
+            }
+
+            // A stable tip can hide a straight finger or an S-bend. Measure the
+            // actual chain rather than assuming a finger length or Euler sign.
+            static void CheckArc(Transform tip, bool requireCurl = false)
             {
                 var distal = tip.parent;
                 var middle = distal.parent;
                 Vector3 a = middle.position - middle.parent.position;
                 Vector3 b = distal.position - middle.position;
                 Vector3 c = tip.position - distal.position;
+                if (requireCurl && Vector3.Distance(middle.parent.position, tip.position) > .95f * (a.magnitude + b.magnitude + c.magnitude))
+                    throw new InvalidOperationException($"{tip.name}: support finger is fully extended.");
                 // Nearly straight joints have no reliable bend plane.
                 if (Vector3.Angle(a, b) > 5f && Vector3.Angle(b, c) > 5f &&
                     Vector3.Dot(Vector3.Cross(a, b), Vector3.Cross(b, c)) < 0f)
-                    throw new InvalidOperationException($"{tip.name}: thumb tip bends against the middle joint.");
+                    throw new InvalidOperationException($"{tip.name}: tip bends against the middle joint.");
             }
 
             public void Sample(bool first, ref float drift, ref float roll)

@@ -38,14 +38,15 @@ namespace Outpost.Player
         internal readonly Vector3 wristOffset;
         readonly Vector3 pole, upPole, downPole;
         internal readonly Quaternion palmFrame;
-        internal readonly float scapulaProtract;
+        internal readonly float scapulaProtract, thumbOpposition;
         internal readonly FingerPose index, middle, ring, pinky, thumb;
 
         // GripL/R are model landmarks, not identical points on the two palms. Store the
         // full offset to the wrist, including lateral displacement across the knuckles.
         HandGripPose(Vector3 wristOffset, Vector3 fingers, Vector3 palm,
             Vector3 pole, Vector3 upPole, Vector3 downPole, float scapulaProtract,
-            FingerPose index, FingerPose middle, FingerPose ring, FingerPose pinky, FingerPose thumb)
+            FingerPose index, FingerPose middle, FingerPose ring, FingerPose pinky, FingerPose thumb,
+            float thumbOpposition = 0f)
         {
             this.wristOffset = wristOffset;
             palmFrame = Quaternion.LookRotation(fingers, palm);
@@ -58,6 +59,7 @@ namespace Outpost.Player
             this.ring = ring;
             this.pinky = pinky;
             this.thumb = thumb;
+            this.thumbOpposition = thumbOpposition;
         }
 
         // Body-space elbow guides (outward, up, forward). Interpolate before projecting
@@ -75,13 +77,14 @@ namespace Outpost.Player
             thumb: new FingerPose(new Vector3(-8, -36, -20), new Vector3(3, -10, 34), new Vector3(5, -22, 26)));
 
         public static readonly HandGripPose RifleLeft = new HandGripPose(
-            new Vector3(-0.0432f, -0.0459f, -0.0407f), new Vector3(0.7223f, 0.4236f, 0.5467f), new Vector3(-0.4729f, 0.8793f, -0.0566f),
+            new Vector3(-0.0563f, -0.0455f, -0.0416f), new Vector3(0.8257f, 0.3684f, 0.4272f), new Vector3(-0.4215f, 0.9062f, 0.0330f),
             new Vector3(0.16f, -0.93f, 0.31f), new Vector3(-0.50f, 0.94f, 1.64f), new Vector3(-0.53f, -1.18f, 0.14f), 0.42f,
-            index: new FingerPose(25.3f, 24.2f, 32.9f, -14.6f),
-            middle: new FingerPose(14.1f, 51.9f, -5.1f, -8.2f),
-            ring: new FingerPose(-3.4f, 57.9f, -10.9f, -4.3f),
-            pinky: new FingerPose(-21.3f, 62.4f, -14.5f, 6),
-            thumb: new FingerPose(new Vector3(-3.1f, -45.1f, 13.1f), new Vector3(0, 1, -0.40f), middleCurl: 41.8f, tipCurl: 5.9f));
+            index: new FingerPose(18.4f, 25.1f, 30.2f, -6.8f),
+            middle: new FingerPose(9.8f, 29.2f, 34.1f, -7.5f),
+            ring: new FingerPose(-9.2f, 25.7f, 35.8f, 1.7f),
+            pinky: new FingerPose(-29.6f, 17.5f, 41.1f, 23.3f),
+            thumb: new FingerPose(new Vector3(6.5f, -15.2f, 3.1f), new Vector3(0, 1, -1.14f), middleCurl: 35.1f, tipCurl: 6.8f),
+            thumbOpposition: 15f);
 
         public static readonly HandGripPose PistolRight = new HandGripPose(
             new Vector3(0.030f, -0.005f, -0.054f), new Vector3(-0.078f, 0.057f, 0.995f), new Vector3(-0.996f, 0.029f, -0.080f),
