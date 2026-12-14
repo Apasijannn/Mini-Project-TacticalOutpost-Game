@@ -63,6 +63,8 @@ namespace Outpost.EditorTools
                 var world = Object.Instantiate(mesh);
                 WristSkinning.Bake(skin, world, positions, weights);
                 bones = skin.bones;
+                ThumbPadBaker.Refine(world, bones, covered, ref positions, ref weights);
+                world.boneWeights = weights;
                 world.subMeshCount = 2;
                 world.SetTriangles(bare, 0);
                 world.SetTriangles(covered, 1);
@@ -179,7 +181,11 @@ namespace Outpost.EditorTools
             mesh.name = name;
             var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (existing == null) { AssetDatabase.CreateAsset(mesh, path); return mesh; }
+            // CopySerialized alone can leave an already rendered skinned mesh
+            // using its previous vertex buffer until the next editor session.
+            if (existing.vertexCount != mesh.vertexCount) existing.Clear(keepVertexLayout: false);
             EditorUtility.CopySerialized(mesh, existing);
+            existing.UploadMeshData(markNoLongerReadable: false);
             Object.DestroyImmediate(mesh);
             return existing;
         }

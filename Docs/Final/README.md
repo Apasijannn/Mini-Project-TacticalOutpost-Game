@@ -70,6 +70,10 @@ Aturan: **MinWave**, **Budget** (`0,5 + 0,75·(wave−1) + 2·difficulty`), **No
 
 **b. Titik taktis sekutu** (`TacticalPoints`): 160 kandidat seeded di cincin 5–18 m sekitar generator → tes NavMesh, jarak dari attack point zombie, jalur ke generator → skor (pandangan ke lane, cover, pandangan ke generator, jarak) → top-8 dengan spacing 4 m. Hanya posisi, tidak membuat objek di map.
 
+### Fuse cadangan
+
+Satu fuse diterbitkan tiap jeda antar-wave. Dekat generator, **E** memulihkan hingga 180 HP, atau arahkan pandangan ke jalur **North**, **West**, atau **South** lalu tekan **F** untuk memasang fuse di jalur itu. Saat grid stabil, fuse menunggu di **STANDBY**. Lampu jalur menyala penuh selama 25 detik sejak listrik mulai terganggu. Hanya satu fuse jalur yang bisa dipasang pada satu waktu.
+
 ## 3. Game AI — NPC sekutu "VIPER" (Utility AI)
 
 Model Insurgent dan AK-47 diambil dari player (clone), pose dihitung dengan IK dua-tulang seperti `FpsBody`.
@@ -83,6 +87,8 @@ Model Insurgent dan AK-47 diambil dari player (clone), pose dihitung dengan IK d
 | RETREAT | HP sendiri < 45%: (1 − HP/0,45) × 1,2 → titik paling jauh dari zombie |
 
 Dievaluasi tiap 0,3 detik, hysteresis +0,1. Lapisan tembak paralel: target = zombie dengan skor ancaman tertinggi yang terlihat (dekat generator, dekat player, boss, bela diri). Tembakan sekutu membuat zombie menoleh (`EnemyBrain.AllyNoise`, `DamageSource`), zombie bisa menyerang sekutu. HP 0 → DOWN 15 detik → kembali di generator.
+
+Perintah manual: **G** jaga titik yang dibidik, **H** perbaiki generator, **J** kembali ke Auto, atau **K** ikuti pemain. VIPER berhenti beberapa meter dari pemain saat Follow. Perintah lain menggantikan Follow; setelah selesai repair atau tumbang, VIPER kembali ke Auto.
 
 ## Verifikasi
 

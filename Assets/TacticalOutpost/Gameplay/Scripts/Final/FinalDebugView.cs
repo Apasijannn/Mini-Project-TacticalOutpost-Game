@@ -64,11 +64,17 @@ namespace Outpost.Final
             };
             foreach (var a in AllyBrain.All)
             {
-                var mode = a.Order == ViperOrder.Auto ? "" : " [" + (a.Order == ViperOrder.Hold ? "HOLD" : "REPAIR ORDER") + "]";
+                string mode = a.Order switch
+                {
+                    ViperOrder.Hold => " [HOLD]",
+                    ViperOrder.Repair => " [REPAIR ORDER]",
+                    ViperOrder.Follow => " [FOLLOW]",
+                    _ => ""
+                };
                 lines.Add(a.Callsign + mode + "  " + AllyBrain.ActionNames[(int)a.Action]
                     + "  HP " + a.Health.ToString("0") + "/" + a.MaxHealth.ToString("0") + "  kills " + a.Kills);
             }
-            if (FinalViperOrders.FindViper() != null) lines.Add("[G] Hold aim point  |  [H] Repair  |  [J] Auto");
+            if (FinalViperOrders.FindViper() != null) lines.Add("[G] Hold  |  [H] Repair  |  [J] Auto  |  [K] Follow");
             if (!details) { lines.Add("F10 details | F5 DDA on/off | F6/F7 difficulty +/-"); Panel(lines, 470f); return; }
 
             var w = s.Tracker.Current;

@@ -52,39 +52,36 @@ namespace Outpost.Final
         static readonly Color Red = new Color(1f, 0.20f, 0.06f);
         readonly Transform root;
         readonly Renderer shell;
+        readonly MeshCollider body;
         readonly Transform fire;
         readonly Light glow;
         readonly SharedAssets assets;
-        readonly AudioSource sound;
-        readonly LineRenderer[] bands;
+        AudioSource sound;
+        LineRenderer[] bands;
         ParticleSystem sparks;
 
         internal float BlastLifetime => Mathf.Max(6f, assets.Blast.length);
 
-        internal FinalBarrelVisuals(Transform root, MeshCollider body, Transform fire, SharedAssets assets, int hitCount)
+        internal FinalBarrelVisuals(Transform root, MeshCollider body, Transform fire, SharedAssets assets)
         {
             this.root = root;
+            this.body = body;
             this.fire = fire;
             this.assets = assets;
             shell = body.GetComponent<Renderer>();
             glow = fire.GetComponentInChildren<Light>();
-            fire.gameObject.SetActive(false);
-
-            bands = new LineRenderer[hitCount];
-            var bounds = body.bounds;
-            for (int i = 0; i < bands.Length; i++) bands[i] = CreateBand(bounds, i);
-
-            sound = root.gameObject.AddComponent<AudioSource>();
-            sound.playOnAwake = false;
-            sound.spatialBlend = 1f;
-            sound.rolloffMode = AudioRolloffMode.Linear;
-            sound.minDistance = 2f;
-            sound.maxDistance = 42f;
-            sound.dopplerLevel = 0f;
         }
 
         internal void Impact(int hitsRemaining, Vector3 point, Vector3 outward)
         {
+            // The authored flame identifies an untouched barrel. Draw hit counters
+            // only when a barrel is shot, not for every burning prop on the map.
+            if (bands == null)
+            {
+                bands = new LineRenderer[FinalExplosiveBarrel.RequiredHits];
+                var bounds = body.bounds;
+                for (int i = 0; i < bands.Length; i++) bands[i] = CreateBand(bounds, i);
+            }
             bands[hitsRemaining].enabled = false;
             ScatterSparks(point, outward, 6 + (bands.Length - hitsRemaining) * 4);
         }
@@ -96,15 +93,17 @@ namespace Outpost.Final
                 band.startColor = band.endColor = Red;
                 band.enabled = true;
             }
-            fire.gameObject.SetActive(true);
+            sound = root.gameObject.AddComponent<AudioSource>();
+            sound.playOnAwake = false;
+            sound.spatialBlend = 1f;
+            sound.rolloffMode = AudioRolloffMode.Linear;
+            sound.minDistance = 2f;
+            sound.maxDistance = 42f;
+            sound.dopplerLevel = 0f;
             sound.PlayOneShot(assets.Hiss, 0.55f);
         }
 
-        internal void Cancel()
-        {
-            HideBands();
-            fire.gameObject.SetActive(false);
-        }
+        internal void Cancel() => HideBands();
 
         internal void Detonate(Vector3 center)
         {

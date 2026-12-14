@@ -32,21 +32,31 @@ namespace Outpost.Player
             readonly Transform first, second, third;
             public Transform Knuckle => first;
             readonly Quaternion firstRest, secondRest, thirdRest;
+            readonly Vector3 firstOffset;
 
             public FingerChain(Transform wrist, string finger, string side)
             {
                 first = FindDeep(wrist, finger + "Finger1_" + side);
                 second = first != null ? FindDeep(first, finger + "Finger2_" + side) : null;
                 third = second != null ? FindDeep(second, finger + "Finger3_" + side) : null;
+                firstOffset = first != null ? first.localPosition : Vector3.zero;
                 firstRest = first != null ? first.localRotation : Quaternion.identity;
                 secondRest = second != null ? second.localRotation : Quaternion.identity;
                 thirdRest = third != null ? third.localRotation : Quaternion.identity;
             }
 
-            public void Apply(in FingerPose pose, in FingerPose carry, float grip, float hold)
+            public void Apply(in FingerPose pose, in FingerPose carry, float grip, float hold, float? opposition = null)
             {
                 if (third == null) return;
-                first.localRotation = firstRest * Blend(pose.proximal, carry.proximal, grip, hold);
+                Quaternion baseRotation = firstRest * Blend(pose.proximal, carry.proximal, grip, hold);
+                if (opposition.HasValue)
+                {
+                    // This rig parents the thumb directly to the wrist. Swing its
+                    // bind offset and orientation together as one rigid palm segment.
+                    Quaternion pivot = Quaternion.AngleAxis(opposition.Value, Vector3.forward);
+                    first.SetLocalPositionAndRotation(pivot * firstOffset, pivot * baseRotation);
+                }
+                else first.localRotation = baseRotation;
                 second.localRotation = secondRest * Blend(pose.middle, carry.middle, grip, hold);
                 third.localRotation = thirdRest * Blend(pose.distal, carry.distal, grip, hold);
             }
@@ -60,7 +70,7 @@ namespace Outpost.Player
             public void Reset()
             {
                 if (third == null) return;
-                first.localRotation = firstRest;
+                first.SetLocalPositionAndRotation(firstOffset, firstRest);
                 second.localRotation = secondRest;
                 third.localRotation = thirdRest;
             }
@@ -437,7 +447,10 @@ namespace Outpost.Player
                 Vector3 palm = undoFlex * (desiredWristWorld * a.localPalm);
                 Vector3 restPalm = Vector3.ProjectOnPlane(a.el.rotation * a.restPalmInElbow, targetLower);
                 float twist = Mathf.Clamp(Vector3.SignedAngle(restPalm, palm, targetLower), -135f, 135f);
-                a.elPart1.rotation = Quaternion.AngleAxis(twist * 0.60f, targetLower) * a.elPart1.rotation;
+                // Spread roll across the elbow, twist bone, cuff and wrist. Putting
+                // most of it on one blend collapses the middle of the forearm.
+                float rollShare = a.cuff ? .40f : .50f;
+                a.elPart1.rotation = Quaternion.AngleAxis(twist * rollShare, targetLower) * a.elPart1.rotation;
             }
             a.wr.rotation = desiredWristWorld;
             // A half-angle pivot keeps the cuff round through flexion. It is a sibling of
@@ -455,7 +468,8 @@ namespace Outpost.Player
             a.middle.Apply(pose.middle, magazine.middle, weight, carry);
             a.ring.Apply(pose.ring, magazine.ring, weight, carry);
             a.pinky.Apply(pose.pinky, magazine.pinky, weight, carry);
-            a.thumb.Apply(pose.thumb, magazine.thumb, weight, carry);
+            float opposition = Mathf.Lerp(pose.thumbOpposition, magazine.thumbOpposition, carry) * weight;
+            a.thumb.Apply(pose.thumb, magazine.thumb, weight, carry, opposition);
         }
 
         void PositionShoulder(ArmChain a, HandGripPose pose, Vector3 target)
@@ -465,10 +479,14 @@ namespace Outpost.Player
             Vector3 axis = Vector3.Cross(clavicle, toWrist);
             if (axis.sqrMagnitude < 1e-10f) return;
 
+            // Let the elbow fold before advancing the clavicle. A shoulder held
+            // forward at short reach forces the forearm across the palm.
+            float span = a.la + a.lb;
+            float distance = Vector3.Distance(target, a.sh.position);
             float angle = Vector3.Angle(clavicle, toWrist);
             float turn = pose.scapulaProtract < 0f ? pose.scapulaProtract * 70f
-                : Mathf.Min(14f, angle * pose.scapulaProtract);
-            if (ViewTilt < 0f && turn > 0f)
+                : Mathf.Min(14f, angle * pose.scapulaProtract) * Mathf.InverseLerp(.75f * span, .94f * span, distance);
+            if (ViewTilt < 0f && pose.scapulaProtract > 0f)
             {
                 // Lift the shoulder with the arm rather than pulling a straight elbow
                 // and the sleeve across the lens when the player looks overhead.
@@ -478,8 +496,8 @@ namespace Outpost.Player
 
             // Law of cosines at the clavicle: rotate only as far as needed to retain
             // a slight elbow bend. The remaining distance is clamped by the arm IK.
-            float reach = a.la + a.lb - 0.009f;
-            if ((target - a.sh.position).sqrMagnitude > reach * reach)
+            float reach = span - 0.009f;
+            if (distance > reach)
             {
                 float cos = (clavicle.sqrMagnitude + toWrist.sqrMagnitude - reach * reach)
                     / (2f * clavicle.magnitude * toWrist.magnitude);
@@ -701,10 +719,21 @@ namespace Outpost.Player
             rig.ViewTilt = Mathf.Clamp(camPitch / 85f, -1f, 1f);
             float down = Mathf.Max(0f, rig.ViewTilt);
             float bladeYaw = isPistol ? Mathf.Lerp(25f, 26f, adsT) - 19f * down : Mathf.Lerp(22f, 24f, adsT);
+            // Share the two-handed sweep between the chest and both shoulder
+            // sockets. Measure only animation yaw, never the player's look turn.
+            float shoulderTurn = 0f;
+            if (!isPistol && gL && gR)
+            {
+                Vector3 held = camT.InverseTransformDirection(w.transform.forward);
+                float yaw = Mathf.Atan2(held.x, held.z) * Mathf.Rad2Deg;
+                float neutral = Mathf.LerpAngle(w.hipEuler.y, w.adsEuler.y, adsT);
+                shoulderTurn = Mathf.Clamp(Mathf.DeltaAngle(neutral, yaw) * .55f, -25f, 25f);
+            }
             float forwardLean = isPistol ? Mathf.Lerp(14f, 17f, adsT) : Mathf.Lerp(15f, 18f, adsT);
             float cheekRoll = isPistol ? 0f : 12f * adsT;
             float headPitch = (isPistol ? 2f : 4f) * adsT + Mathf.Min(0f, camPitch) * 0.78f;
-            rig.ApplyTorsoStance(bladeYaw, camPitch * 0.18f + forwardLean, cheekRoll, headPitch);
+            float chestYaw = bladeYaw + shoulderTurn * (1f - Mathf.Abs(rig.ViewTilt));
+            rig.ApplyTorsoStance(chestYaw, camPitch * 0.18f + forwardLean, cheekRoll, headPitch);
 
             // 2) Jangkar kepala tetap aman di belakang kamera FPS (pinggul & kaki mundur membentuk garis diagonal foto 5 & 8, nol clipping dahi)
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
@@ -726,7 +755,7 @@ namespace Outpost.Player
                     Vector3 socket = isPistol ? new Vector3(0f,-0.135f,-0.17f)
                         : new Vector3(-0.078f * adsT,-0.136f,-0.18f);
                     viewArms.SetLocalPositionAndRotation(socket + w.ShoulderOffset,
-                        Quaternion.Euler(0f, isPistol ? 19f : 23f, 0f));
+                        Quaternion.Euler(0f, isPistol ? 19f : bladeYaw + shoulderTurn, 0f));
                     viewRig.ResetUpperBody();
                     PoseHands(viewRig, w, poseR, gR, gL);
                 }

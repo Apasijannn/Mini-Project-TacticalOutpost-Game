@@ -47,9 +47,7 @@ MonoBehaviour:
   fuseRepairAmount: 180
   fusePowerSeconds: 25
   explosiveBarrels:
-    sites:
-    - Burning Custom barrel 7
-    - Burning Biohazard barrel 16
+    enabled: 1
     fuseDelay: 0.42
     radius: 6
     enemyDamage: 240

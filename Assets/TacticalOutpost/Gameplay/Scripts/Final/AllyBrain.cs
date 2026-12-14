@@ -7,7 +7,7 @@ using Outpost.Player;
 namespace Outpost.Final
 {
     public enum AllyAction { Defend, Intercept, Support, Repair, Retreat, Down }
-    internal enum ViperOrder { Auto, Hold, Repair }
+    internal enum ViperOrder { Auto, Hold, Repair, Follow }
 
     /// <summary>
     /// NPC sekutu "Defender" — Utility AI.
@@ -22,6 +22,9 @@ namespace Outpost.Final
         public static readonly List<AllyBrain> All = new List<AllyBrain>();
         public static readonly string[] ActionNames = { "DEFEND", "INTERCEPT", "SUPPORT", "REPAIR", "RETREAT", "DOWN" };
         const float RepairRange = 2.2f;
+        const float DefaultStopDistance = 0.6f;
+        const float FollowStopDistance = 2.75f;
+        const float FollowRepathDistance = 1f;
 
         public string Callsign { get; private set; }
         internal ViperOrder Order { get; private set; }
@@ -58,7 +61,7 @@ namespace Outpost.Final
             agent = GetComponent<NavMeshAgent>();
             agent.agentTypeID = agentTypeId;
             agent.speed = p.allyMoveSpeed; agent.acceleration = 14f; agent.angularSpeed = 0f;
-            agent.updateRotation = false; agent.stoppingDistance = 0.6f; agent.radius = 0.35f; agent.height = 1.8f;
+            agent.updateRotation = false; agent.stoppingDistance = DefaultStopDistance; agent.radius = 0.35f; agent.height = 1.8f;
             agent.avoidancePriority = 10;
             Health = MaxHealth; Ammo = p.allyMagazine;
             sfx = gameObject.AddComponent<AudioSource>();
@@ -85,7 +88,7 @@ namespace Outpost.Final
         void GoDown()
         {
             Action = AllyAction.Down; Target = null;
-            Order = ViperOrder.Auto;
+            ResumeUtility();
             reloadEnd = 0f;
             downUntil = Time.time + profile.allyRespawnDelay;
             if (agent.isOnNavMesh) { agent.isStopped = true; agent.ResetPath(); }
@@ -159,9 +162,19 @@ namespace Outpost.Final
             return true;
         }
 
+        internal bool TryOrderFollow(Vector3 point)
+        {
+            if (!IsTargetable || !agent.isOnNavMesh || !ReachableOrderPoint(point, out var target) || !agent.SetPath(orderPath)) return false;
+            SetOrder(ViperOrder.Follow, target);
+            Destination = target;
+            agent.isStopped = false;
+            return true;
+        }
+
         internal void ResumeUtility()
         {
             Order = ViperOrder.Auto;
+            agent.stoppingDistance = DefaultStopDistance;
             nextThink = 0f;
         }
 
@@ -170,6 +183,7 @@ namespace Outpost.Final
             Claim(null);
             Order = order;
             OrderPosition = position;
+            agent.stoppingDistance = order == ViperOrder.Follow ? FollowStopDistance : DefaultStopDistance;
             nextThink = 0f;
         }
 
@@ -193,6 +207,22 @@ namespace Outpost.Final
             {
                 SetAction(AllyAction.Defend);
                 MoveTo(OrderPosition);
+                return true;
+            }
+            if (Order == ViperOrder.Follow)
+            {
+                var player = PlayerHealth.Instance;
+                if (player == null || player.IsDead)
+                {
+                    ResumeUtility();
+                    return false;
+                }
+
+                SetAction(AllyAction.Support);
+                Vector3 point = player.transform.position;
+                if (agent.isOnNavMesh && (point - OrderPosition).sqrMagnitude > FollowRepathDistance * FollowRepathDistance
+                    && ReachableOrderPoint(point, out var target) && agent.SetPath(orderPath))
+                    OrderPosition = Destination = target;
                 return true;
             }
             if (Order != ViperOrder.Repair) return false;

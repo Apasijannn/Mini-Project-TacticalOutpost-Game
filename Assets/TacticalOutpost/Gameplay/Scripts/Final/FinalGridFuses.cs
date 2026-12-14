@@ -21,7 +21,7 @@ namespace Outpost.Final
         Image panel;
         TMP_Text status, actions;
         int shownSpares = -1, shownSeconds = -1;
-        LaneId shownPowered, shownAim;
+        LaneId shownCircuit, shownAim;
         bool shownNearby, shownFull;
 
         internal int Spares { get; private set; }
@@ -81,7 +81,7 @@ namespace Outpost.Final
                 full = gen.Health >= gen.maxHealth;
             }
 
-            Refresh(nearby, full, aimed, grid.PoweredLane, Mathf.CeilToInt(grid.PowerSecondsRemaining));
+            Refresh(nearby, full, aimed, grid.FuseLane, Mathf.CeilToInt(grid.PowerSecondsRemaining));
         }
 
         void Repair(GeneratorHealth gen)
@@ -101,18 +101,23 @@ namespace Outpost.Final
         void Power(LaneId lane)
         {
             if (!HasFuse()) return;
-            if (grid.PoweredLane != LaneId.None)
+            if (grid.FuseLane != LaneId.None)
             {
-                HudEvents.ShowToast("A LANE IS ALREADY ON FUSE POWER", HudStyle.Amber);
+                HudEvents.ShowToast("A LANE FUSE IS ALREADY INSTALLED", HudStyle.Amber);
                 return;
             }
-            if (!grid.TryPowerLane(lane, session.Profile.fusePowerSeconds))
+            if (lane == LaneId.None)
             {
                 HudEvents.ShowToast("FACE THE NORTH, WEST OR SOUTH APPROACH", HudStyle.Amber);
                 return;
             }
+            if (!grid.TryArmLaneFuse(lane, session.Profile.fusePowerSeconds))
+            {
+                HudEvents.ShowToast($"{LaneLabel(lane)} CIRCUIT UNAVAILABLE", HudStyle.Amber);
+                return;
+            }
             Spares--;
-            HudEvents.ShowToast($"{LaneLabel(lane)} LIGHTS ON FUSE POWER", Success);
+            HudEvents.ShowToast($"{LaneLabel(lane)} FUSE INSTALLED", Success);
         }
 
         bool HasFuse()
@@ -122,24 +127,26 @@ namespace Outpost.Final
             return false;
         }
 
-        void Refresh(bool nearby, bool full, LaneId aimed, LaneId powered, int remaining)
+        void Refresh(bool nearby, bool full, LaneId aimed, LaneId circuit, int remaining)
         {
             if (Spares == shownSpares && nearby == shownNearby && full == shownFull && aimed == shownAim
-                && powered == shownPowered && remaining == shownSeconds) return;
+                && circuit == shownCircuit && remaining == shownSeconds) return;
             shownSpares = Spares;
             shownNearby = nearby;
             shownFull = full;
             shownAim = aimed;
-            shownPowered = powered;
+            shownCircuit = circuit;
             shownSeconds = remaining;
-            status.text = powered == LaneId.None ? $"SPARE FUSES  {Spares}" : $"SPARE FUSES  {Spares}    |    {LaneLabel(powered)} POWER  {remaining}s";
+            status.text = circuit == LaneId.None ? $"SPARE FUSES  {Spares}"
+                : remaining == 0 ? $"SPARE FUSES  {Spares}    |    {LaneLabel(circuit)} FUSE ON STANDBY"
+                : $"SPARE FUSES  {Spares}    |    {LaneLabel(circuit)} POWER  {remaining}s";
             if (Spares == 0) actions.text = "ONE FUSE ISSUED BETWEEN WAVES";
             else if (!nearby) actions.text = "MOVE TO THE GENERATOR TO USE A FUSE";
             else
             {
                 string repair = full ? "GENERATOR FULL" : $"[E] REPAIR +{session.Profile.fuseRepairAmount:0} HP";
-                string power = powered != LaneId.None ? "LANE POWER ACTIVE"
-                    : aimed == LaneId.None ? "FACE AN APPROACH TO POWER IT" : $"[F] POWER {LaneLabel(aimed)} {session.Profile.fusePowerSeconds:0}s";
+                string power = circuit != LaneId.None ? "LANE FUSE INSTALLED"
+                    : aimed == LaneId.None ? "FACE AN APPROACH TO ARM IT" : $"[F] ARM {LaneLabel(aimed)}  {session.Profile.fusePowerSeconds:0}s";
                 actions.text = repair + "    |    " + power;
             }
         }

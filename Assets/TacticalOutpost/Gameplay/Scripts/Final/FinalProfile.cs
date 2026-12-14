@@ -129,8 +129,8 @@ namespace Outpost.Final
         [System.Serializable]
         public sealed class BarrelSettings
         {
-            [Tooltip("Paths relative to the industrial map's burning-barrel scatter group. Leave empty to disable.")]
-            public string[] sites = { "Burning Custom barrel 7", "Burning Biohazard barrel 16" };
+            [Tooltip("Make the industrial map's burning barrel props explosive in Final Operation.")]
+            public bool enabled = true;
             [Min(0.05f)] public float fuseDelay = 0.42f;
             [Min(0.1f)] public float radius = 6f;
             [Min(1f)] public float enemyDamage = 240f;

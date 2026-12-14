@@ -5,8 +5,8 @@ namespace Outpost.EditorTools
 {
     internal static class WristSkinning
     {
-        // Retain the source topology, including duplicate vertices along the glove UV seam.
-        // Position, not UV or vertex order, determines the weights of each cross-section.
+        // Weight the source rings by position so UV duplicates stay together.
+        // The caller writes the final weights after refining the thumb pads.
         internal static void Bake(SkinnedMeshRenderer renderer, Mesh mesh, Vector3[] positions, BoneWeight[] weights)
         {
             var bones = renderer.bones;
@@ -17,7 +17,6 @@ namespace Outpost.EditorTools
             Add("L", count);
             Add("R", count + 1);
             mesh.bindposes = binds;
-            mesh.boneWeights = weights;
             renderer.bones = bones;
 
             void Add(string side, int cuff)
@@ -66,7 +65,7 @@ namespace Outpost.EditorTools
             w.boneIndex1 == bone ? w.weight1 : w.boneIndex2 == bone ? w.weight2 : w.boneIndex3 == bone ? w.weight3 : 0f;
 
         // Unity expects influences in descending order, including on two-bone quality tiers.
-        static void Insert(ref BoneWeight w, int bone, float weight)
+        internal static void Insert(ref BoneWeight w, int bone, float weight)
         {
             if (weight > w.weight0) { (bone, w.boneIndex0) = (w.boneIndex0, bone); (weight, w.weight0) = (w.weight0, weight); }
             if (weight > w.weight1) { (bone, w.boneIndex1) = (w.boneIndex1, bone); (weight, w.weight1) = (w.weight1, weight); }
