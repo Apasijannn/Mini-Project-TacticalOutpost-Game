@@ -69,7 +69,7 @@ namespace Outpost.EditorTools
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(tracks, stage.scene);
             var motion = new GameObject("WeaponMotion").transform;
             motion.SetParent(tracks.transform, false);
-            float peak = 0f, drift = 0f, roll = 0f;
+            float peak = 0f, thumbPeak = 0f, drift = 0f, roll = 0f;
             for (int frame = 0; frame <= 100; frame++)
             {
                 clip.SampleAnimation(tracks, clip.length * (frame / 100f));
@@ -79,11 +79,13 @@ namespace Outpost.EditorTools
                 world.Sample(frame == 0, ref drift, ref roll);
                 view.Sample(frame == 0, ref drift, ref roll);
                 peak = Mathf.Max(peak, Mathf.Max(world.WristBend, view.WristBend));
-                if (!(peak <= 45f && drift <= MaxDrift && roll <= MaxRollStep))
+                thumbPeak = Mathf.Max(thumbPeak, view.ProjectedThumbBend(stage.body.cameraTransform));
+                if (!(peak <= 45f && thumbPeak <= 40f && drift <= MaxDrift && roll <= MaxRollStep))
                     throw new InvalidOperationException($"Inspect {frame}%: wrist bend {peak:F1} degrees, " +
-                        $"drift {drift * 1000:F3} mm, roll step {roll:F1} degrees");
+                        $"visible thumb bend {thumbPeak:F1} degrees, drift {drift * 1000:F3} mm, roll step {roll:F1} degrees");
             }
-            Debug.Log($"[GRIP] Inspect camera + world: peak support wrist bend {peak:F1} degrees");
+            Debug.Log($"[GRIP] Inspect camera + world: peak support wrist bend {peak:F1} degrees, " +
+                $"peak projected thumb bend {thumbPeak:F1} degrees");
         }
 
         sealed class Hand
@@ -122,6 +124,23 @@ namespace Outpost.EditorTools
                 float bend = Vector3.Angle(thumbBase.position - wrist.position, thumbMiddle.position - thumbBase.position);
                 if (bend > 45f)
                     throw new InvalidOperationException($"Support thumb folds {bend:F1} degrees at the wrist.");
+            }
+
+            // Foreshortening can turn a valid 3D curl into a sharp corner in the FPS view.
+            public float ProjectedThumbBend(Transform camera)
+            {
+                Vector2 Project(Transform joint)
+                {
+                    Vector3 p = camera.InverseTransformPoint(joint.position);
+                    return new Vector2(p.x, p.y) / p.z;
+                }
+
+                var tip = joints[joints.Length - 1];
+                Vector2 distal = Project(tip.parent);
+                Vector2 middle = Project(tip.parent.parent);
+                Vector2 segment = distal - middle;
+                return Mathf.Max(Vector2.Angle(middle - Project(tip.parent.parent.parent), segment),
+                    Vector2.Angle(segment, Project(tip) - distal));
             }
 
             // A stable tip can hide a straight finger or an S-bend. Measure the
