@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Outpost.Enemy;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -8,11 +9,22 @@ namespace Outpost.Final
     {
         const string FireMarker = "Burning barrel - visual only";
         FinalBarrelVisuals.SharedAssets assets;
+        WaveDirector director;
+        Transform wreckage;
 
-        internal void Bind(FinalSession session, GeneratorDestruction effects)
+        internal void Bind(FinalSession session, WaveDirector wave)
         {
             var settings = session.Profile.explosiveBarrels;
             if (!settings.enabled) return;
+
+            // Intermission covers both a cleared wave and a timed wave with survivors.
+            director = wave;
+            director.OnIntermission += ClearWreckage;
+            director.OnVictory += ClearWreckage;
+            director.OnDefeat += ClearWreckage;
+            wreckage = new GameObject("Barrel wreckage").transform;
+            wreckage.SetParent(transform, false);
+            var effects = wave.GetComponent<GeneratorDestruction>();
 
             // All burning-barrel prefabs have this authored child. Scan the loaded map
             // once so duplicates and relocated props don't need a name in the profile.
@@ -36,7 +48,7 @@ namespace Outpost.Final
                         continue;
                     }
 
-                    assets ??= new FinalBarrelVisuals.SharedAssets(effects.tankBlastSound, settings.fuseDelay);
+                    assets ??= new FinalBarrelVisuals.SharedAssets(effects.tankBlastSound, settings.fuseDelay, wreckage);
                     blast ??= new FinalBarrelBlast(settings);
                     var visuals = new FinalBarrelVisuals(site, shell, fire, assets);
                     site.gameObject.AddComponent<FinalExplosiveBarrel>().Bind(session, shell, settings.fuseDelay, blast, visuals);
@@ -44,6 +56,21 @@ namespace Outpost.Final
             }
         }
 
-        void OnDestroy() { assets?.Dispose(); }
+        void ClearWreckage()
+        {
+            for (int i = wreckage.childCount - 1; i >= 0; i--)
+                Destroy(wreckage.GetChild(i).gameObject);
+        }
+
+        void OnDestroy()
+        {
+            if (director != null)
+            {
+                director.OnIntermission -= ClearWreckage;
+                director.OnVictory -= ClearWreckage;
+                director.OnDefeat -= ClearWreckage;
+            }
+            assets?.Dispose();
+        }
     }
 }

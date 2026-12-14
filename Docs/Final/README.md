@@ -16,6 +16,7 @@ Mini Project, PCG, dan Procedural Dungeon tetap jalan seperti sebelumnya. File l
 2. Panel kanan atas: seed, DDA, event aktif/berikutnya, status sekutu. **F10** = detail.
 3. Tag biru di atas sekutu: callsign + aksi Utility AI + HP.
 4. Di **Industrial Outpost**, tong yang terbakar meledak setelah tiga hit. Kilatan dan bola api diikuti percikan serta asap. Makin dekat ke tong, makin kuat getaran kamera dan makin keras suaranya. Matikan **Head Bob** di Settings untuk mengurangi getaran.
+   Setelah ledakan, bara dan asap tipis mereda dalam sekitar 8 detik. Bangkai tong yang penyok dan robek serta bekas hangus di tanah bertahan sampai wave berakhir. Bangkai tidak menghalangi pemain atau zombie.
 
 | Tombol | Fungsi |
 |---|---|

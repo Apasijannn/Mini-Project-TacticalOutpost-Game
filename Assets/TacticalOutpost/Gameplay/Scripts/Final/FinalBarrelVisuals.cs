@@ -11,6 +11,8 @@ namespace Outpost.Final
             internal readonly Material Signal;
             internal readonly AudioClip Hiss;
             internal readonly GameObject Explosion = Resources.Load<GameObject>("Final/BarrelBlast");
+            internal readonly GameObject Wreck = Resources.Load<GameObject>("Final/BarrelWreck");
+            internal readonly Transform Wreckage;
             internal readonly AudioClip Blast;
             // Unity evaluates custom rolloff at listener distance / maxDistance.
             internal readonly AnimationCurve BlastRolloff = new AnimationCurve(
@@ -20,8 +22,9 @@ namespace Outpost.Final
                 new Keyframe(.75f, .04f, -.25f, -.25f),
                 new Keyframe(1f, 0f, 0f, 0f));
 
-            internal SharedAssets(AudioClip blast, float fuseDelay)
+            internal SharedAssets(AudioClip blast, float fuseDelay, Transform wreckage)
             {
+                Wreckage = wreckage;
                 Blast = blast;
                 Signal = new Material(Shader.Find("Sprites/Default")) { name = "Barrel fuse signal" };
                 Hiss = CreateHiss(fuseDelay);
@@ -54,6 +57,7 @@ namespace Outpost.Final
             }
         }
 
+        static readonly int GroundMask = LayerMask.GetMask("Default", "Ground");
         static readonly Color Amber = new Color(1f, 0.64f, 0.18f);
         static readonly Color Red = new Color(1f, 0.20f, 0.06f);
         readonly Transform root;
@@ -117,6 +121,7 @@ namespace Outpost.Final
         {
             HideBands();
             shell.enabled = false;
+            LeaveWreck(center);
             // Keep the authored burst in world units even on scaled map props.
             var fx = Object.Instantiate(assets.Explosion, center, Quaternion.identity);
             fx.transform.SetParent(root, true);
@@ -131,6 +136,19 @@ namespace Outpost.Final
             sound.SetCustomCurve(AudioSourceCurveType.CustomRolloff, assets.BlastRolloff);
             sound.Play();
             glow.range = 14f;
+        }
+
+        void LeaveWreck(Vector3 center)
+        {
+            // The spent prop and its scorch share a ground plane, not the short-lived blast.
+            Vector3 foot = root.position;
+            Quaternion rotation = root.rotation;
+            if (Physics.Raycast(center, Vector3.down, out var ground, 1f, GroundMask, QueryTriggerInteraction.Ignore))
+            {
+                foot = ground.point;
+                rotation = Quaternion.FromToRotation(root.up, ground.normal) * rotation;
+            }
+            Object.Instantiate(assets.Wreck, foot, rotation, assets.Wreckage);
         }
 
         internal IEnumerator FadeFlash()
