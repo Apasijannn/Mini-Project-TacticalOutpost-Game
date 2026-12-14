@@ -133,8 +133,11 @@ namespace Outpost.EditorTools
                 if (finger.x > .28f)
                 {
                     float joint = Mathf.Abs(finger.x - Mathf.Round(finger.x));
-                    float flex = Mathf.Clamp01(1f - joint * 8f);
-                    float ridge = Mathf.Clamp01(1f - Mathf.Abs(joint - .12f) * 20f);
+                    // The first thumb fold sits on the palm side of the knuckles.
+                    // A deep ring here makes the padded base look detached in close-up.
+                    float thumbBase = Mathf.InverseLerp(88f, 64f, along) * Mathf.InverseLerp(1.65f, 1.2f, finger.x);
+                    float flex = Mathf.Clamp01(1f - joint * (8f - 3f * thumbBase)) * (1f - .7f * thumbBase);
+                    float ridge = Mathf.Clamp01(1f - Mathf.Abs(joint - .12f) * 20f) * (1f - .8f * thumbBase);
                     float cap = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.22f, 2.5f, finger.x));
                     float suede = Mathf.Max(cap, Mathf.InverseLerp(2f, -2f, finger.y));
                     Color32 panel = Color32.Lerp(new Color32(72,78,66,88), new Color32(45,45,42,118), suede);
