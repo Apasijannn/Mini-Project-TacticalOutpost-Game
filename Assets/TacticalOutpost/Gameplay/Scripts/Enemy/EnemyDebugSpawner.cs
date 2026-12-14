@@ -80,7 +80,8 @@ namespace Outpost.Enemy
             if (Event.current.type != EventType.Repaint) return;
             if (!DebugMode)
             {
-                if (showHelp) GUI.Box(new Rect(Screen.width - 175, 8, 165, 25), "F8  DEBUG: OFF");
+                if (showHelp && Debug.isDebugBuild && Time.timeSinceLevelLoad < 5f)
+                    GUI.Box(new Rect(Screen.width - 175, 4, 165, 22), "F8  DEBUG: OFF");
                 return;
             }
             if (debugLabel == null) debugLabel = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true };

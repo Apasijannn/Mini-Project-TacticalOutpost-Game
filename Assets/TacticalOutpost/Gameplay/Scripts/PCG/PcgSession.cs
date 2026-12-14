@@ -495,6 +495,7 @@ namespace Outpost.PCG
 
         void OnDefeat()
         {
+            if (Outpost.Final.FinalMode.Active && PlayerHealth.Instance != null && PlayerHealth.Instance.IsDead) return;
             defeatStart = Time.unscaledTime;
             activeDestruction = FindInGame<GeneratorDestruction>();
             fxRng = new System.Random(Seed);

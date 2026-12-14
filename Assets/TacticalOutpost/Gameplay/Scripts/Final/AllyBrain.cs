@@ -98,11 +98,16 @@ namespace Outpost.Final
             session.Log(Callsign + " is down. Back in " + profile.allyRespawnDelay.ToString("0") + "s.");
         }
 
-        void Revive()
+        internal void Rescue()
+        {
+            if (Action == AllyAction.Down && session.Running) Revive(true);
+        }
+
+        void Revive(bool inPlace = false)
         {
             Vector3 p = session.GroundCenter + Random.insideUnitSphere * 4f; p.y = session.GroundCenter.y;
             NavMeshHit hit;
-            if (NavMesh.SamplePosition(p, out hit, 6f, new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = NavMesh.AllAreas })) agent.Warp(hit.position);
+            if ((!inPlace || !agent.isOnNavMesh) && NavMesh.SamplePosition(p, out hit, 6f, new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = NavMesh.AllAreas })) agent.Warp(hit.position);
             Health = MaxHealth; Ammo = profile.allyMagazine; visual.down = false;
             Action = AllyAction.Defend; agent.isStopped = false; nextThink = 0f;
             session.Log(Callsign + " is back in the fight.");
@@ -241,6 +246,7 @@ namespace Outpost.Final
 
         // ---------------------------------------------------------------- Utility AI
 
+        float playerAlarm, gridAlarm;
         void Think()
         {
             var gen = session.Generator;
@@ -268,6 +274,12 @@ namespace Outpost.Final
             Scores[(int)AllyAction.Retreat] = selfFrac >= 0.45f ? 0f
                 : profile.retreatWeight * (1f - selfFrac / 0.45f) * 1.2f * (nearSelf > 0 ? 1f : 0.5f);
 
+            // Remember danger between decisions, even when sight is momentarily lost.
+            playerAlarm = Mathf.Max(playerAlarm * .90f, Mathf.Clamp01(nearPlayer / 3f));
+            gridAlarm = Mathf.Max(gridAlarm * .90f, Mathf.Clamp01(nearGen / 3f));
+            if (player != null && !player.IsDead)
+                Scores[(int)AllyAction.Support] += playerAlarm * o.supportWeight * .35f;
+            Scores[(int)AllyAction.Intercept] += gridAlarm * o.interceptWeight * .25f;
             int best = (int)Action < Scores.Length ? (int)Action : 0;
             float bestScore = Scores[best] + 0.1f;                                   // hysteresis supaya tidak plin-plan
             for (int i = 0; i < Scores.Length; i++) if (Scores[i] > bestScore) { best = i; bestScore = Scores[i]; }
@@ -338,7 +350,7 @@ namespace Outpost.Final
             if (gen == null || gen.Body == null || !gen.IsAlive) return;
             if (!WithinRepairRange(gen, transform.position)) return;
             float before = gen.Health;
-            gen.Repair(profile.allyRepairPerSecond * Time.deltaTime);
+            gen.Repair(profile.allyRepairPerSecond * session.RepairBonus * Time.deltaTime);
             float repaired = gen.Health - before;
             Repaired += repaired;
             if (repaired > 0f)
@@ -359,6 +371,10 @@ namespace Outpost.Final
                 if (e == null || e.IsDead) continue;
                 float d = Vector3.Distance(transform.position, e.transform.position);
                 if (d > profile.allyRange) continue;
+                // At high pressure VIPER covers urgent threats and leaves distant stragglers to the player.
+                if (session.Pressure > .68f && Order == ViperOrder.Auto && Action == AllyAction.Defend &&
+                    d > profile.allyRange * .75f && gen != null && Vector3.Distance(e.transform.position,gen.transform.position) > 12f &&
+                    player != null && Vector3.Distance(e.transform.position,player.transform.position) > 8f) continue;
                 float threat = 0.3f * (1f - d / profile.allyRange);
                 if (gen != null)
                 {

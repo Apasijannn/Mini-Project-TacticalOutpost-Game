@@ -147,6 +147,24 @@ namespace Outpost.Final
             }
             sb.AppendLine();
 
+            sb.AppendLine("## Model Random Forest dan DDA pada data simulasi");
+            sb.AppendLine();
+            sb.AppendLine("| Persona | P kesulitan | P seimbang | P dominan | Aturan | Gabungan | D aturan | D gabungan |");
+            sb.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
+            foreach (var persona in Personas)
+            {
+                var c = DdaModel.Score(p,persona.window);
+                var prob = s.Forest.Predict(c);
+                float blended = s.Forest.Blend(c,persona.window);
+                float a = .5f, b = .5f, da = .5f, db = .5f;
+                DdaModel.Step(p,c.score,ref a,ref da);
+                DdaModel.Step(p,blended,ref b,ref db);
+                sb.AppendLine($"| {persona.name} | {prob.x:0.000} | {prob.y:0.000} | {prob.z:0.000} | {c.score:0.000} | {blended:0.000} | {da:0.000} | {db:0.000} |");
+            }
+            sb.AppendLine();
+            sb.AppendLine("Model aktif = " + (s.Forest.Enabled && s.Forest.Available) + ". Seluruh persona simulasi. Eksperimen 1 dan 3 memakai aturan dasar.");
+            sb.AppendLine();
+
             // ---- 7. sesi berjalan
             sb.AppendLine("## Sesi yang sedang dimainkan");
             sb.AppendLine();
@@ -154,7 +172,7 @@ namespace Outpost.Final
             foreach (var a in AllyBrain.All) sb.AppendLine("- Ally " + a.Callsign + ": kills " + a.Kills + ", generator repaired " + a.Repaired.ToString("0") + " HP, action now " + AllyBrain.ActionNames[(int)a.Action]);
             sb.AppendLine();
 
-            string dir = Application.isEditor ? Path.Combine(Application.dataPath, "../Docs/Final") : Application.persistentDataPath;
+            string dir = Application.isBatchMode ? Path.Combine(Application.dataPath, "../Library/SurvivalQA") : Application.isEditor ? Path.Combine(Application.dataPath, "../Docs/Final") : Application.persistentDataPath;
             Directory.CreateDirectory(dir);
             string path = Path.GetFullPath(Path.Combine(dir, "ExperimentResults.md"));
             File.WriteAllText(path, sb.ToString());

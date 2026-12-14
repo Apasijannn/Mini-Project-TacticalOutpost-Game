@@ -61,6 +61,17 @@ namespace Outpost.Enemy
             get { int n = 0; foreach (var e in tracked) if (e != null && !e.IsDead) n++; return n; }
         }
 
+        internal Outpost.Final.SurvivalRun Survival { get; set; }
+        internal event Action<int> OnWavePreparing;
+        internal Wave Definition(int n) => waves[(n - 1) % waves.Length];
+        internal bool EndingCinematic => cinematic;
+        internal void Extract()
+        {
+            if (Survival == null || ended) return;
+            StopAllCoroutines();
+            Victory();
+            Time.timeScale = 0;
+        }
         public event Action<int> OnWaveStarted;
         public event Action<int> OnWaveCleared;
         public event Action OnVictory;
@@ -77,7 +88,10 @@ namespace Outpost.Enemy
         CanvasGroup hudVisibility;
         TMP_Text waveText, countText, bannerText, subText, endText;
         MilitaryText bannerTyping, subTyping, endTyping;
-        Image endPanel, bannerBack, bannerEdge, endEdge;
+        Image endPanel, bannerEdge, endEdge, gridBar;
+        HudFade bannerBack;
+        TMP_Text gridLabel;
+        int shownWave = -1, shownAlive = -1, shownSeconds = -2, shownGrid = -1;
         Image bossGlow;
         Sprite bossGlowSprite;
         bool dangerBanner;
@@ -131,15 +145,18 @@ namespace Outpost.Enemy
             if (ended) yield break;
             CurrentPhase = Phase.Waiting;
             yield return Countdown("READY", firstWaveDelay, "First contact in");
-            for (int w = 0; w < waves.Length; w++)
+            for (int w = 0; Survival != null || w < waves.Length; w++)
             {
                 if (ended) yield break;
                 CurrentWave = w + 1;
-                var def = waves[w];
-                bool final = w == waves.Length - 1;
+                tracked.RemoveAll(e => e == null || e.IsDead);
+                var def = Definition(CurrentWave);
+                bool final = Survival == null && w == waves.Length - 1;
+                OnWavePreparing?.Invoke(CurrentWave);
+                if (Survival != null) Survival.BeginRound(CurrentWave, def);
                 nextWaveAt = final ? -1f : Time.time + Mathf.Max(waveInterval, bannerTime + spawnInterval * def.perSide * 2 + 1f);
                 CurrentPhase = Phase.Banner;
-                Banner(final ? "FINAL WAVE" : "WAVE " + CurrentWave, def.perSide * 2 + " zombies incoming. Hold the line!", bannerTime);
+                Banner(final ? "FINAL WAVE" : "WAVE " + CurrentWave, def.perSide * 2 + (def.boss && Survival != null ? " incoming. Boss contact expected." : " zombies incoming. Hold the line!"), bannerTime);
                 yield return new WaitForSeconds(bannerTime);
                 if (ended) yield break;
                 CurrentPhase = Phase.Spawning;
@@ -151,12 +168,18 @@ namespace Outpost.Enemy
                     yield return new WaitForSeconds(0.25f);
                 if (ended) yield break;
                 if (EnemiesAlive == 0 && OnWaveCleared != null) OnWaveCleared(CurrentWave);
+                if (Survival != null && !ended) Survival.Recover(CurrentWave, EnemiesAlive);
                 if (!final && !ended && IntermissionSeconds > 0f)
                 {
                     CurrentPhase = Phase.Cleared;
                     nextWaveAt = Time.time + IntermissionSeconds;
                     OnIntermission?.Invoke();
-                    yield return Countdown("RESUPPLY", IntermissionSeconds, "Next wave in");
+                    if (Survival != null)
+                    {
+                        while (!ended && Time.time < nextWaveAt) yield return null;
+                        Survival.CloseRecovery();
+                    }
+                    else yield return Countdown("RESUPPLY", IntermissionSeconds, "Next wave in");
                 }
             }
             Victory();
@@ -180,12 +203,22 @@ namespace Outpost.Enemy
             for (int i = 0; i < def.perSide * 2; i++)
             {
                 if (ended) yield break;
+                if (Survival != null)
+                {
+                    while (!ended && EnemiesAlive >= Survival.PopulationLimit) yield return new WaitForSeconds(.25f);
+                    if (ended) yield break;
+                }
                 var lane = lanes[i % lanes.Length];
                 SpawnOne(lane[(i / lanes.Length) % lane.Count], EnemyKind.Normal);
-                yield return new WaitForSeconds(spawnInterval);
+                yield return new WaitForSeconds(Survival == null ? spawnInterval : Survival.SpawnDelay(i, def.perSide * 2, spawnInterval));
             }
             if (def.boss)
             {
+                if (Survival != null)
+                {
+                    lanes = lanes.OrderBy(_ => UnityEngine.Random.value).Take(Survival.BossCount).ToArray();
+                    Survival.BossWarning();
+                }
                 Banner(lanes.Length > 1 ? "BOSSES INBOUND" : "BOSS INBOUND", "Heavy contact approaching. Protect the generator!", Mathf.Max(3f, bossDelay), true);
                 yield return new WaitForSeconds(bossDelay);
                 if (ended) yield break;
@@ -203,7 +236,8 @@ namespace Outpost.Enemy
             EnemyVariant v = null;
             if (kind == EnemyKind.Boss && !string.IsNullOrEmpty(bossVariantId))
                 foreach (var x in catalog.variants) if (x != null && x.id == bossVariantId && x.prefab != null) { v = x; break; }
-            if (v == null) v = catalog.Pick(kind, kind == EnemyKind.Boss ? Mathf.Max(3, CurrentWave) : CurrentWave);
+            int tier = Survival != null ? Mathf.Min(3, CurrentWave) : CurrentWave;
+            if (v == null) v = catalog.Pick(kind, kind == EnemyKind.Boss ? Mathf.Max(3, tier) : tier);
             if (v == null) { FailSpawn("Enemy variant is unavailable: " + kind); return; }
 
             Vector2 jitter = UnityEngine.Random.insideUnitCircle * 0.6f;
@@ -269,7 +303,7 @@ namespace Outpost.Enemy
             if (ended) return;
             ended = true; CurrentPhase = Phase.Victory;
             if (OnVictory != null) OnVictory();
-            ShowEnd("OUTPOST SECURED", "You held the line. Press ENTER to play again.", new Color(0f, 0.18f, 0.05f, 0.6f));
+            if (Survival == null) ShowEnd("OUTPOST SECURED", "You held the line. Press ENTER to play again.", new Color(0f, 0.18f, 0.05f, 0.6f));
             StopControls();
         }
 
@@ -287,7 +321,7 @@ namespace Outpost.Enemy
         {
             if (bannerText == null) return;
             dangerBanner = danger;
-            bannerText.color = danger ? new Color(1f, 0.18f, 0.12f, 0f) : new Color(1f, 0.82f, 0.3f, 0f);
+            bannerText.color = danger ? new Color(1f, 0.18f, 0.12f, 0f) : new Color(1f, .61f, .22f, 0f);
             subText.color = danger ? new Color(1f, 0.85f, 0.8f, 0f) : new Color(1f, 1f, 1f, 0f);
             if (title != bannerTitle)
             {
@@ -319,11 +353,16 @@ namespace Outpost.Enemy
             canvas = cg.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 60;
             hudVisibility = cg.AddComponent<CanvasGroup>();
             var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
-            var top = new Vector2(0.5f, 1f);
-            HudStyle.Box("Wave status panel", cg.transform, top, new Vector2(0, -28), new Vector2(600, 106), HudStyle.Panel);
-            HudStyle.Box("Wave status top edge", cg.transform, top, new Vector2(0, -28), new Vector2(600, 2), HudStyle.Amber);
-            waveText = MakeText("WaveText", cg.transform, 34, TextAnchor.UpperCenter, top, new Vector2(0, -40), new Vector2(560, 45));
-            countText = MakeText("CountText", cg.transform, 18, TextAnchor.UpperCenter, top, new Vector2(0, -92), new Vector2(560, 28), true); countText.color = HudStyle.Muted;
+            var right = Vector2.one;
+            var objective = HudStyle.Fade("Defense", cg.transform, right, new Vector2(-42,-44), new Vector2(426, 146)).transform;
+            HudStyle.Box("Accent", objective, right, Vector2.zero, new Vector2(4,146), HudStyle.Amber);
+            waveText = MakeText("WaveText", objective, 36, TextAnchor.MiddleRight, right, new Vector2(-23,-5), new Vector2(350,46));
+            waveText.characterSpacing = 4;
+            countText = MakeText("CountText", objective, 19, TextAnchor.MiddleRight, right, new Vector2(-24,-52), new Vector2(355,27), true);
+            var track = HudStyle.Box("Grid track", objective, right, new Vector2(-24,-122), new Vector2(286,7), new Color(1,1,1,.24f));
+            gridBar = HudStyle.Box("Integrity", track.transform, right, Vector2.zero, new Vector2(286,7), HudStyle.Amber);
+            gridLabel = MakeText("Grid", objective, 22, TextAnchor.MiddleRight, right, new Vector2(-24,-85), new Vector2(340,32));
+            gridLabel.characterSpacing = 5;
             var glow = new GameObject("BossWarningGlow", typeof(RectTransform), typeof(Image));
             glow.transform.SetParent(cg.transform, false);
             var gr = (RectTransform)glow.transform;
@@ -341,12 +380,14 @@ namespace Outpost.Enemy
             bossGlow = glow.GetComponent<Image>(); bossGlow.sprite = bossGlowSprite;
             bossGlow.raycastTarget = false; bossGlow.color = Color.clear;
             var bannerAnchor = new Vector2(.5f, .72f);
-            bannerBack = HudStyle.Box("Transmission panel", cg.transform, bannerAnchor, Vector2.zero, new Vector2(980, 160), Color.clear);
-            bannerEdge = HudStyle.Box("Transmission edge", cg.transform, bannerAnchor, new Vector2(-490, 0), new Vector2(3, 160), Color.clear);
-            bannerText = MakeText("Banner", cg.transform, 64, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, 19), new Vector2(920, 82));
-            subText = MakeText("BannerSub", cg.transform, 22, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, -50), new Vector2(920, 38), true);
+            bannerBack = HudStyle.Fade("Transmission", cg.transform, bannerAnchor, Vector2.zero, new Vector2(790, 108));
+            bannerBack.color = Color.clear;
+            bannerEdge = HudStyle.Box("Transmission edge", bannerBack.transform, new Vector2(.5f,1), Vector2.zero, new Vector2(122, 3), Color.clear);
+            bannerText = MakeText("Banner", cg.transform, 45, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, 15), new Vector2(710, 58));
+            bannerText.characterSpacing = 7;
+            subText = MakeText("BannerSub", cg.transform, 20, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, -26), new Vector2(710, 34), true);
             bannerTyping = bannerText.gameObject.AddComponent<MilitaryText>(); subTyping = subText.gameObject.AddComponent<MilitaryText>();
-            bannerText.color = new Color(1f, 0.82f, 0.3f, 0f); subText.color = new Color(1f, 1f, 1f, 0f);
+            bannerText.color = new Color(1f, .61f, .22f, 0f); subText.color = new Color(1f, 1f, 1f, 0f);
 
             var pgo = new GameObject("EndPanel", typeof(RectTransform), typeof(Image));
             pgo.transform.SetParent(cg.transform, false);
@@ -361,11 +402,32 @@ namespace Outpost.Enemy
         void Update()
         {
             if (hudVisibility != null) hudVisibility.alpha = MinimapController.Instance != null && MinimapController.Instance.IsLarge ? 0 : 1;
-            if (waveText != null)
+            int alive = EnemiesAlive;
+            int seconds = nextWaveAt > 0 ? Mathf.Max(0, Mathf.CeilToInt(nextWaveAt - Time.time)) : -1;
+            if (shownWave != CurrentWave || shownAlive != alive || shownSeconds != seconds)
             {
-                bool started = CurrentWave > 0;
-                waveText.text = started ? "WAVE " + CurrentWave.ToString("00") + " / " + TotalWaves.ToString("00") : "PREPARE TO DEFEND";
-                countText.text = started && CurrentPhase != Phase.Victory ? "CONTACTS " + EnemiesAlive + (nextWaveAt > 0f ? "   //   NEXT WAVE " + Mathf.Max(0, Mathf.CeilToInt(nextWaveAt - Time.time)) + "s" : "   //   FINAL WAVE") : "PROTECT THE GENERATOR";
+                shownWave = CurrentWave;
+                shownAlive = alive;
+                shownSeconds = seconds;
+                waveText.text = CurrentWave > 0 ? $"WAVE  <color=#FF913D>{CurrentWave:00}</color><size=23> / {TotalWaves:00}</size>" : "OUTPOST DEFENSE";
+                if (Survival != null && CurrentWave > 0)
+                    waveText.text = $"<size=22>ENDLESS    /    </size>WAVE  <color=#FF913D>{CurrentWave:00}</color>";
+                countText.text = CurrentWave == 0 ? "PROTECT THE GENERATOR" :
+                    $"CONTACTS {alive:00}   /   " + (seconds >= 0 ? $"NEXT {seconds / 60:00}:{seconds % 60:00}" : "FINAL WAVE");
+                if (Survival != null && CurrentPhase == Phase.Spawning && seconds == 0)
+                    countText.text = $"CONTACTS {alive:00}   /   INBOUND {Survival.RemainingNormal:00}";
+            }
+            if (GeneratorHealth.All.Count > 0 && GeneratorHealth.All[0] != null)
+            {
+                int percent = Mathf.CeilToInt(GeneratorHealth.All[0].Fraction * 100);
+                if (percent != shownGrid)
+                {
+                    shownGrid = percent;
+                    gridLabel.text = $"GENERATOR    {percent}%";
+                    gridBar.rectTransform.sizeDelta = new Vector2(286f * percent / 100, 7);
+                    gridBar.color = percent < 30 ? HudStyle.Danger : HudStyle.Amber;
+                    gridLabel.color = percent < 30 ? HudStyle.Danger : HudStyle.Ivory;
+                }
             }
             if (bannerText != null)
             {
@@ -374,7 +436,7 @@ namespace Outpost.Enemy
                 float a = left <= 0f ? 0f : Mathf.Clamp01(Mathf.Min(left / 0.4f, (Time.unscaledTime - bannerStart) / 0.25f));
                 var c = bannerText.color; c.a = a; bannerText.color = c;
                 var c2 = subText.color; c2.a = a; subText.color = c2;
-                bannerBack.color = new Color(HudStyle.Panel.r, HudStyle.Panel.g, HudStyle.Panel.b, .94f * a);
+                bannerBack.color = new Color(HudStyle.Panel.r, HudStyle.Panel.g, HudStyle.Panel.b, .86f * a);
                 var edgeColor = dangerBanner ? HudStyle.Danger : HudStyle.Amber; edgeColor.a = a; bannerEdge.color = edgeColor;
                 if (bossGlow != null)
                     bossGlow.color = new Color(0.65f, 0.005f, 0.005f, dangerBanner ? a * (0.38f + 0.08f * Mathf.Sin((Time.unscaledTime - bannerStart) * 5f)) : 0f);
@@ -383,6 +445,13 @@ namespace Outpost.Enemy
             {
                 if (PlayerDeathView.Instance != null && PlayerDeathView.Instance.IsActive && !PlayerDeathView.Instance.Settled) return;
                 var kb = Keyboard.current;
+                if (Survival != null && !Survival.ReportVisible) return;
+                if (Survival != null && kb != null && kb.bKey.wasPressedThisFrame)
+                {
+                    Time.timeScale = 1f;
+                    SceneManager.LoadScene(GameMenu.MenuScene);
+                    return;
+                }
                 if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                 {
                     Time.timeScale = 1f;

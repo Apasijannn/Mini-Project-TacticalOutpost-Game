@@ -523,14 +523,16 @@ namespace Outpost.Dungeon
             hud = cg.GetComponent<Canvas>(); hud.renderMode = RenderMode.ScreenSpaceOverlay; hud.sortingOrder = 60;
             hudGroup = cg.AddComponent<CanvasGroup>();
             var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
-            var top = new Vector2(0.5f, 1f);
-            HudStyle.Box("Dungeon status panel", cg.transform, top, new Vector2(0, -28), new Vector2(720, 106), HudStyle.Panel);
-            HudStyle.Box("Dungeon status top edge", cg.transform, top, new Vector2(0, -28), new Vector2(720, 2), HudStyle.Amber);
-            title = HudStyle.Text("DungeonTitle", cg.transform, 30, TextAnchor.UpperCenter, top, new Vector2(0, -40), new Vector2(690, 45));
-            status = HudStyle.Text("DungeonStatus", cg.transform, 18, TextAnchor.UpperCenter, top, new Vector2(0, -92), new Vector2(690, 28), true);
-            status.color = HudStyle.Muted;
-
-            prompt = HudStyle.Text("DungeonPrompt", cg.transform, 26, TextAnchor.MiddleCenter, new Vector2(.5f, .3f), Vector2.zero, new Vector2(1000, 50));
+            var right = Vector2.one;
+            var objective = HudStyle.Fade("Objective", cg.transform, right, new Vector2(-42,-44), new Vector2(493,144)).transform;
+            HudStyle.Box("Accent", objective, right, Vector2.zero, new Vector2(4,144), HudStyle.Amber);
+            title = HudStyle.Text("DungeonTitle", objective, 20, TextAnchor.MiddleRight, right, new Vector2(-22,-9), new Vector2(400, 29), true);
+            title.color = HudStyle.Amber;
+            status = HudStyle.Text("DungeonStatus", objective, 26, TextAnchor.MiddleRight, right, new Vector2(-22,-39), new Vector2(401,99));
+            status.enableAutoSizing = true;
+            status.fontSizeMin = 19;
+            status.fontSizeMax = 26;
+            prompt = HudStyle.Text("DungeonPrompt", cg.transform, 26, TextAnchor.MiddleCenter, new Vector2(.5f, .23f), Vector2.zero, new Vector2(1000, 50));
             prompt.color = new Color(1f, .82f, .35f);
 
             var pgo = new GameObject("EndPanel", typeof(RectTransform), typeof(Image));
@@ -556,11 +558,11 @@ namespace Outpost.Dungeon
         {
             if (title == null) return;
             hudGroup.alpha = MinimapController.Instance != null && MinimapController.Instance.IsLarge ? 0f : 1f;
-            title.text = "PROCEDURAL DUNGEON  //  SEED " + Seed;
+            title.text = "DUNGEON   /   SEED " + Seed;
             var hp = PlayerHealth.Instance;
             if (GoalReached) status.text = "GOAL REACHED  //  " + FormatTime(ElapsedTime);
             else if (hp != null && hp.IsDead) status.text = "KIA  //  ENTER retries seed " + Seed;
-            else status.text = (Objectives != null ? Objectives.ObjectiveText() : "REACH THE GENERATOR") + "  //  " + Mathf.RoundToInt(RemainingCells * World.tile) + " m  //  CONTACTS " + EnemiesAlive + "/" + PlannedEnemies + "  //  " + FormatTime(ElapsedTime);
+            else status.text = (Objectives != null ? Objectives.ObjectiveText() : "REACH THE GENERATOR") + "\n<size=19><color=#D7E0E6>" + Mathf.RoundToInt(RemainingCells * World.tile) + " m  //  CONTACTS " + EnemiesAlive + "/" + PlannedEnemies + "  //  " + FormatTime(ElapsedTime) + "</color></size>";
             prompt.text = !GoalReached && Objectives != null && !string.IsNullOrEmpty(Objectives.Prompt) ? Objectives.Prompt : "";
         }
 

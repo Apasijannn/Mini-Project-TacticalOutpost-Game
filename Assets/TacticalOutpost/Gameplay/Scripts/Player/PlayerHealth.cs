@@ -30,7 +30,8 @@ namespace Outpost.Player
         public void TakeDamage(float amount, Vector3 hitPoint, Vector3 hitDirection)
         {
             if (IsDead || amount <= 0f) return;
-            Health = Mathf.Max(0f, Health - amount);
+            bool rescued = amount >= Health && Outpost.Enemy.WaveDirector.Instance?.Survival?.Survive() == true;
+            Health = rescued ? Mathf.Max(1f, maxHealth * .4f) : Mathf.Max(0f, Health - amount);
             if (OnHealthChanged != null) OnHealthChanged(Health, maxHealth);
             if (OnDamaged != null) OnDamaged(hitDirection);
             if (Health <= 0f && OnDied != null) OnDied();
