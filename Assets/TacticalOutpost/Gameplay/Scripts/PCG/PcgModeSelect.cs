@@ -92,25 +92,25 @@ namespace Outpost.PCG
             modeRow = menu.At("Modes", frame, 192, 250, 1536, 530).gameObject;
             mapRow = menu.At("Maps", frame, 192, 250, 1536, 530).gameObject;
 
-            var artwork = Resources.Load<Texture2D>("BlackoutOperations");
+
             MakeCard(cards, 0, "MODE MINI PROJECT", "MINI PROJECT", "OUTPOST DEFENSE",
                 "Defend the generator for three waves. Watch the three approach lanes and keep the power on.",
-                artwork, () => Launch(0));
+                HudStyle.SceneView(0), () => Launch(0));
             MakeCard(cards, 1, "MODE PCG", "PROCEDURAL ARENA", "RANDOM LAYOUT",
                 "Survive three waves in a new layout. Scout the gates, cover and supply caches before the first attack.",
-                artwork, () => Launch(1));
+                HudStyle.SceneView(1), () => Launch(1));
             MakeCard(cards, 2, "MODE DUNGEON", "PROCEDURAL DUNGEON", "RESTORE POWER",
                 "Find a path through the shifting compound. Reach the generator to restore power.",
-                artwork, () => Launch(2));
+                HudStyle.SceneView(2), () => Launch(2));
             MakeCard(cards, 3, "MODE FINAL", "FINAL OPERATION", "ENDLESS SURVIVAL",
                 "Survive adaptive waves with VIPER. Extract after wave 3 or stay and chase your best score.",
-                artwork, () => { menu.PlayClick(); ShowRow(true, 0); });
+                HudStyle.SceneView(3), () => { menu.PlayClick(); ShowRow(true, 0); });
             MakeCard(maps, 0, "MAP INDUSTRIAL", "INDUSTRIAL OUTPOST", "FIXED LAYOUT",
                 "Hold three lanes with VIPER. Choose a perk between waves. Extraction unlocks after wave 3.",
-                Resources.Load<Texture2D>("PCG/Preview_MiniProject"), () => Launch(3));
+                Resources.Load<Texture2D>("SceneViews/IndustrialMap"), () => Launch(3));
             MakeCard(maps, 1, "MAP PROCEDURAL", "PROCEDURAL ARENA", "GENERATED LAYOUT",
                 "A different arena every run. Survive endless waves with VIPER or extract after wave 3.",
-                Resources.Load<Texture2D>("PCG/Preview_PCG"), () => Launch(3, FinalMode.Map.Procedural));
+                Resources.Load<Texture2D>("SceneViews/ProceduralMap"), () => Launch(3, FinalMode.Map.Procedural));
             Connect(cards);
             Connect(maps);
             menu.BuildPrompts(frame, "A / D", "NAVIGATE");
@@ -150,19 +150,21 @@ namespace Outpost.PCG
             var cover = menu.At("Artwork", border.transform, 2, 2, width - 4, CoverHeight - 4).gameObject.AddComponent<RawImage>();
             cover.texture = texture;
             cover.raycastTarget = false;
+            cover.uvRect = HudStyle.Cover(texture,width-4,CoverHeight-4);
             if (!isMap)
             {
-                // Crop a portrait from one quadrant, inset from adjacent tiles.
-                float crop = .49f * (width - 4) / (CoverHeight - 4);
-                cover.uvRect = new Rect(.25f + index % 2 * .5f - crop / 2, index < 2 ? .505f : .005f, crop, .49f);
                 var tag = menu.Box("Index", border.transform, 14, 14, 99, 34, new Color(.01f, .02f, .03f, .86f));
                 menu.Label("Number", tag.transform, "MODE 0" + (index + 1), 0, 0, 99, 34, 17, GameMenu.Paper, menu.monoFont, TextAlignmentOptions.Center);
             }
+            var reveal = slot.gameObject.AddComponent<HudReveal>();
+            reveal.delay = .045f*index;
+            reveal.offset = new Vector2(0,-25);
             var ribbon = menu.Box("Ribbon", border.transform, 2, CoverHeight - 59, width - 4, 57, new Color(.01f, .016f, .02f, .81f));
             var header = menu.Label("Type", ribbon.transform, subtitle, 0, 0, width - 4, 57, 20, GameMenu.Paper, menu.monoFont, TextAlignmentOptions.Midline);
             header.characterSpacing = 5;
             var plate = menu.Box("Nameplate", slot.transform, 0, 438, width, 72, Color.white);
             var caption = menu.Box("Inset", plate.transform, 1, 1, width - 2, 70, GameMenu.Ink);
+            var glow = HudStyle.Glow(caption.transform);
             var label = menu.Label("Title", caption.transform, title, 0, 0, width - 2, 70, 29, GameMenu.Paper, menu.headingFont, TextAlignmentOptions.Midline);
             label.characterSpacing = 3;
             var corners = menu.At("Focus", border.transform, -7, -7, width + 14, CoverHeight + 14);
@@ -176,10 +178,16 @@ namespace Outpost.PCG
             {
                 corners.gameObject.SetActive(active);
                 border.color = plate.color = active ? GameMenu.Signal : new Color(.75f, .8f, .84f, .45f);
-                cover.color = active ? Color.white : new Color(.72f, .75f, .8f);
-                caption.color = active ? new Color(.19f, .095f, .04f) : GameMenu.Ink;
-                label.color = active ? GameMenu.Amber : GameMenu.Paper;
-                if (active) objective.text = description;
+                cover.color = active ? Color.white : new Color(.87f, .9f, .93f);
+                caption.color = active ? GameMenu.Signal : GameMenu.Ink;
+                glow.gameObject.SetActive(active);
+                label.color = active ? GameMenu.Ink : GameMenu.Paper;
+                if (active)
+                {
+                    // Draw the halo behind adjacent plates. Navigation uses the explicit row order.
+                    slot.transform.SetAsFirstSibling();
+                    objective.text = description;
+                }
             };
             button.ShowFocus(false);
             button.onClick.AddListener(action);

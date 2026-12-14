@@ -36,9 +36,9 @@ namespace Outpost.Final
             director.OnIntermission += IssueFuse;
 
             var bottom = new Vector2(0.5f, 0f);
-            panel = HudStyle.Fade("Fuse panel", hud, bottom, new Vector2(0f, 33f), new Vector2(654f, 68f));
+            panel = HudStyle.Fade("Fuse panel", hud, bottom, new Vector2(0f, 33f), new Vector2(770f, 68f));
             status = HudStyle.Text("Fuse stock", hud, 20, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 63f), new Vector2(560f, 25f), true);
-            actions = HudStyle.Text("Fuse actions", hud, 17, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 38f), new Vector2(560f, 25f), true);
+            actions = HudStyle.Text("Fuse actions", hud, 20, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 38f), new Vector2(630f, 25f));
             status.color = HudStyle.Amber;
             actions.color = HudStyle.Ivory;
         }
@@ -51,7 +51,7 @@ namespace Outpost.Final
         void IssueFuse()
         {
             Spares++;
-            HudEvents.ShowToast("SPARE FUSE ISSUED  //  USE AT GENERATOR", HudStyle.Amber);
+            // Stock is shown by the persistent circuit readout below the upgrade cards.
         }
 
         void Update()
@@ -142,7 +142,7 @@ namespace Outpost.Final
                 : remaining == 0 ? $"SPARE FUSES  {Spares}    |    {LaneLabel(circuit)} FUSE ON STANDBY"
                 : $"SPARE FUSES  {Spares}    |    {LaneLabel(circuit)} POWER  {remaining}s";
             if (Spares == 0) actions.text = "ONE FUSE ISSUED BETWEEN WAVES";
-            else if (!nearby) actions.text = "MOVE TO THE GENERATOR TO USE A FUSE";
+            else if (!nearby) actions.text = "RETURN TO THE GENERATOR TO USE A FUSE";
             else
             {
                 string repair = full ? "GENERATOR FULL" : $"[E] REPAIR +{session.Profile.fuseRepairAmount * session.RepairBonus:0} HP";

@@ -7,7 +7,7 @@ using Outpost.Player;
 namespace Outpost.PCG
 {
     /// <summary>
-    /// Panel mode PCG. Ringkas selalu tampil (seed + status). F10 = panel detail + titik kandidat di dunia
+    /// Panel mode PCG. Ringkas di panel F10 (seed + status). F10 = panel detail + titik kandidat di dunia
     /// (hijau diterima, merah ditolak). F5 reroll supply, F6 seed baru, F7 ulangi seed, F9 eksperimen otomatis.
     /// </summary>
     public sealed class PcgDebugView : MonoBehaviour
@@ -46,11 +46,7 @@ namespace Outpost.PCG
             if (label == null) label = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = false };
             var a = s.Arena;
 
-            if (!details)
-            {
-                Panel(new List<string> { "PCG MODE   SEED " + s.Seed, "F10 details | F6 new seed | F7 replay" }, 300f);
-                return;
-            }
+            if (!details) return;
 
             var cam = Camera.main;
             if (cam != null)

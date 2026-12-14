@@ -7,7 +7,7 @@ using Outpost.Player;
 namespace Outpost.Dungeon
 {
     /// <summary>
-    /// Panel mode Dungeon. Ringkas selalu tampil (seed + algoritma + hotkey). F10 = status runtime + peta grid
+    /// Panel mode Dungeon. Ringkas di panel F10 (seed + algoritma + hotkey). F10 = status runtime + peta grid
     /// (room, corridor, route, start, goal, zombie hidup, boss, supply, relay, posisi player).
     /// F5 path guide, F6 seed baru, F7 ulangi seed, F9 eksperimen otomatis, F11 demo teleport dekat goal, F12 ganti BSP ↔ Random Walk.
     /// </summary>
@@ -50,11 +50,7 @@ namespace Outpost.Dungeon
             var view = PlayerDeathView.Instance;
             if (view != null && view.IsActive) return;
             if (label == null) label = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = false };
-            if (!details)
-            {
-                Panel(new List<string> { "DUNGEON  //  SEED " + s.Seed + "  //  " + s.Algorithm, "F10 map & status  |  F5 route  |  F6 new seed  |  F7 replay" }, 420f);
-                return;
-            }
+            if (!details) return;
 
             DrawMap(s);
             var w = s.World;

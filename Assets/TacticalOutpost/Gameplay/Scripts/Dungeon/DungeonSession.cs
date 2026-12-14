@@ -524,10 +524,13 @@ namespace Outpost.Dungeon
             hudGroup = cg.AddComponent<CanvasGroup>();
             var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
             var right = Vector2.one;
-            var objective = HudStyle.Fade("Objective", cg.transform, right, new Vector2(-42,-44), new Vector2(493,144)).transform;
+            var objective = HudStyle.Fade("Objective", cg.transform, right, new Vector2(-48,-42), new Vector2(493,144)).transform;
+            objective.localRotation = Quaternion.Euler(0,0,1.55f);
+            HudStyle.Box("Rule",objective,right,new Vector2(-22,-42),new Vector2(340,1),HudStyle.Rule);
             HudStyle.Box("Accent", objective, right, Vector2.zero, new Vector2(4,144), HudStyle.Amber);
             title = HudStyle.Text("DungeonTitle", objective, 20, TextAnchor.MiddleRight, right, new Vector2(-22,-9), new Vector2(400, 29), true);
             title.color = HudStyle.Amber;
+            title.characterSpacing = 5;
             status = HudStyle.Text("DungeonStatus", objective, 26, TextAnchor.MiddleRight, right, new Vector2(-22,-39), new Vector2(401,99));
             status.enableAutoSizing = true;
             status.fontSizeMin = 19;
@@ -558,11 +561,11 @@ namespace Outpost.Dungeon
         {
             if (title == null) return;
             hudGroup.alpha = MinimapController.Instance != null && MinimapController.Instance.IsLarge ? 0f : 1f;
-            title.text = "DUNGEON   /   SEED " + Seed;
+            title.text = "DUNGEON    /    SEED " + Seed;
             var hp = PlayerHealth.Instance;
             if (GoalReached) status.text = "GOAL REACHED  //  " + FormatTime(ElapsedTime);
             else if (hp != null && hp.IsDead) status.text = "KIA  //  ENTER retries seed " + Seed;
-            else status.text = (Objectives != null ? Objectives.ObjectiveText() : "REACH THE GENERATOR") + "\n<size=19><color=#D7E0E6>" + Mathf.RoundToInt(RemainingCells * World.tile) + " m  //  CONTACTS " + EnemiesAlive + "/" + PlannedEnemies + "  //  " + FormatTime(ElapsedTime) + "</color></size>";
+            else status.text = (Objectives != null ? Objectives.ObjectiveText() : "REACH THE GENERATOR") + "\n<size=19><color=#D7E0E6>" + Mathf.RoundToInt(RemainingCells * World.tile) + " M    /    CONTACTS " + EnemiesAlive + "/" + PlannedEnemies + "  //  " + FormatTime(ElapsedTime) + "</color></size>";
             prompt.text = !GoalReached && Objectives != null && !string.IsNullOrEmpty(Objectives.Prompt) ? Objectives.Prompt : "";
         }
 

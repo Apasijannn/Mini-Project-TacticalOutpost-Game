@@ -121,9 +121,10 @@ namespace Outpost.UI
             if (ms != null && ms.AngleTextG != null) ms.AngleTextG.SetActive(false);
             if (mp != null) mp.AngleText = 0;
             var mid = new Vector2(.5f,.5f);
-            var hint = HudStyle.Fade("Map shortcut", map, mid, new Vector2(0,-155), new Vector2(194,31));
+            var hint = HudStyle.Fade("Map shortcut", map, mid, new Vector2(0,-155), new Vector2(214,33));
             mapHint = HudStyle.Text("Map hint", hint.transform, 18, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(174,31));
-            mapHint.characterSpacing = 6;
+            mapHint.characterSpacing = 5;
+            HudStyle.Box("Map tick",hint.transform,new Vector2(.5f,0),Vector2.zero,new Vector2(54,2),HudStyle.Amber);
             var title = HudStyle.Fade("Tactical map", map, mid, new Vector2(0,155), new Vector2(194,26));
             heading = HudStyle.Text("Map bearing", title.transform, 15, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(170,25));
             sun = RenderSettings.sun;
@@ -153,7 +154,7 @@ namespace Outpost.UI
                 if (force || heading.transform.parent.gameObject.activeSelf != IsLarge)
                 {
                     heading.transform.parent.gameObject.SetActive(IsLarge);
-                    mapHint.text = IsLarge ? "<color=#FF943F>[M]</color>  CLOSE MAP" : "<color=#FF943F>[M]</color>  TAC MAP";
+                    mapHint.text = IsLarge ? "<color=#FF943F>M</color>   /   CLOSE MAP" : "<color=#FF943F>M</color>   /   TAC MAP";
                     mapHint.fontSize = IsLarge ? 12 : 18;
                 }
                 if (IsLarge && player != null)

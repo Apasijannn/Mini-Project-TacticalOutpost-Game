@@ -24,9 +24,9 @@ namespace Outpost.UI
         public Vector3[] previewSpawns, previewTargets;
         public bool IsPaused { get; private set; }
         public Page CurrentPage { get; private set; }
-        public static readonly Color Ivory = new Color(.91f, .91f, .84f);
-        public static readonly Color Muted = new Color(.61f, .65f, .61f);
-        public static readonly Color Amber = new Color(.96f, .67f, .25f);
+        public static readonly Color Ivory = new Color(.95f, .955f, .94f);
+        public static readonly Color Muted = new Color(.72f, .77f, .81f);
+        public static readonly Color Amber = new Color(1f, .49f, .12f);
         public static readonly Color Panel = new Color(.035f, .05f, .052f, .96f);
         GameObject overlay, home, settings, controls, manual, loadingScreen;
         RectTransform frame;
@@ -137,12 +137,14 @@ namespace Outpost.UI
             home.SetActive(page == Page.Home); settings.SetActive(page == Page.Settings);
             controls.SetActive(page == Page.Controls); manual.SetActive(page == Page.FieldManual);
             if (page == Page.Settings) RefreshSettings();
-            if (mainMenu) SetSection(page);
+            SetSection(page);
             if (EventSystem.current != null)
             {
                 var selected = page == Page.Home ? (UnityEngine.UI.Selectable)(returnButton ?? firstButton) :
                     page == Page.Settings ? volumeSlider : (page == Page.Controls ? controls : manual).GetComponentInChildren<UnityEngine.UI.Selectable>();
                 EventSystem.current.SetSelectedGameObject(selected.gameObject);
+                // Reopening pause can retain the same selection without dispatching OnSelect.
+                if (page == Page.Home && selected is MenuChoice choice) choice.ShowFocus(true);
             }
         }
 
@@ -170,12 +172,13 @@ namespace Outpost.UI
             var image = Box(name, parent, x, y, width, height, Color.white); image.raycastTarget = true;
             var button = image.gameObject.AddComponent<UnityEngine.UI.Button>(); button.targetGraphic = image;
             var colors = button.colors;
-            var accent = mainMenu ? Signal : Amber;
-            colors.normalColor = primary ? accent : new Color(.085f, .11f, .11f, .92f);
-            colors.highlightedColor = primary ? new Color(1f, .79f, .42f) : new Color(.20f, .25f, .24f);
+            var accent = Signal;
+            colors.normalColor = primary ? accent : new Color(.105f, .13f, .16f, .92f);
+            colors.highlightedColor = primary ? new Color(1f, .79f, .42f) : new Color(.35f, .17f, .075f);
             colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = primary ? new Color(.75f, .46f, .14f) : new Color(.29f, .34f, .31f);
+            colors.pressedColor = primary ? new Color(.75f, .46f, .14f) : new Color(.46f, .19f, .055f);
             colors.fadeDuration = .12f; button.colors = colors;
+            if (primary) HudStyle.Glow(image.transform);
             Box("Edge", image.transform, 0, 0, primary ? 5 : 2, height, primary ? Ivory : accent);
             Label("Label", image.transform, text, 24, 0, width - 42, height, height > 60 ? 29 : 22,
                 primary ? new Color(.055f, .07f, .065f) : Ivory, headingFont, TextAlignmentOptions.MidlineLeft);
@@ -200,7 +203,7 @@ namespace Outpost.UI
             for (int i = 0; i < 256; i++)
             {
                 float t = i / 255f;
-                float alpha = mainMenu ? Mathf.Lerp(.86f, 0, Mathf.SmoothStep(0, 1, (t - .1f) * 2.1f)) : .86f;
+                float alpha = mainMenu ? Mathf.Lerp(.86f, 0, Mathf.SmoothStep(0, 1, (t - .1f) * 2.1f)) : .989f;
                 gradient.SetPixel(i, 0, new Color(.015f, .025f, .027f, alpha));
             }
             gradient.Apply(); background.texture = gradient; background.raycastTarget = false;
@@ -215,9 +218,8 @@ namespace Outpost.UI
             loadRect.offsetMin = loadRect.offsetMax = Vector2.zero;
             var loadingFrame = At("Loading content", loadingScreen.transform, 0, 0, 900, 180);
             loadingFrame.anchorMin = loadingFrame.anchorMax = loadingFrame.pivot = new Vector2(.5f, .5f); loadingFrame.anchoredPosition = Vector2.zero;
-            if (mainMenu) AddWordmark(loadingFrame, 213, -54, 474);
-            else Label("Loading title", loadingFrame, "OPERATION BLACKOUT", 0, 0, 900, 100, 68, Ivory, headingFont, TextAlignmentOptions.Center);
-            loadingLabel = Label("Loading status", loadingFrame, "DEPLOYING...", 0, 110, 900, 50, 20, mainMenu ? Signal : Amber, monoFont, TextAlignmentOptions.Center);
+            AddWordmark(loadingFrame, 213, -54, 474);
+            loadingLabel = Label("Loading status", loadingFrame, "DEPLOYING...", 0, 110, 900, 50, 20, Signal, monoFont, TextAlignmentOptions.Center);
             loadingScreen.SetActive(false);
             uiAudio = gameObject.AddComponent<AudioSource>(); uiAudio.playOnAwake = false; uiAudio.ignoreListenerPause = true;
             click = AudioClip.Create("Command confirm", 1600, 1, 22050, false); var samples = new float[1600];
@@ -226,72 +228,83 @@ namespace Outpost.UI
         }
         void BuildPauseMenu()
         {
-            Label("Operation", frame, "OUTPOST COMMAND  /  OPERATIONS", 76, 68, 720, 30, 17, Amber, monoFont);
-            Box("Header rule", frame, 76, 114, 1768, 1, new Color(.7f, .75f, .7f, .23f));
-            Box("Link light", frame, 1480, 76, 7, 7, new Color(.4f, .75f, .58f));
-            Label("Sector", frame, "INDUSTRIAL SECTOR / SOLO DEFENSE", 1500, 69, 344, 25, 14, Muted, monoFont, TextAlignmentOptions.TopRight);
-            Label("Title top", frame, "MISSION", 76, 165, 510, 66, 40, Ivory, headingFont);
-            Label("Title", frame, "PAUSED", 70, 232, 550, 140, 112, Ivory, headingFont);
-            Box("Title accent", frame, 76, 375, 54, 4, Amber);
-            Label("Subtitle", frame, "Take a breath.\nThe outpost needs you.", 76, 397, 480, 75, 27, Muted);
-            float y = 505;
-            firstButton = Button("RESUME", frame, "RESUME OPERATION", 76, y, 455, 76,
-                Resume, true);
-            Button("SETTINGS", frame, "SETTINGS", 76, y + 94, 455, 64, () => ShowPage(Page.Settings));
-            Button("CONTROLS", frame, "CONTROLS", 76, y + 170, 455, 64, () => ShowPage(Page.Controls));
-            Button("FIELD MANUAL", frame, "FIELD MANUAL", 76, y + 246, 455, 64, () => ShowPage(Page.FieldManual));
-            Button("EXIT", frame, "MAIN MENU", 76, y + 322, 455, 64, Exit);
-            Label("Footer", frame, "TACTICAL OUTPOST / INTELLIGENT ASSAULT AI", 76, 1000, 950, 30, 14, Muted, monoFont);
-            Label("Build", frame, "BUILD " + Application.version + "   //   STAND YOUR GROUND", 1130, 1000, 714, 30, 14, Muted, monoFont, TextAlignmentOptions.TopRight);
-            home = At("Home", frame, 0, 0, 1920, 1080).gameObject;
-            var card = Box("Operation brief", home.transform, 1280, 760, 564, 190, new Color(.025f, .04f, .044f, .88f));
-            Box("Brief accent", card.transform, 0, 0, 564, 2, Amber);
-            Label("Brief category", card.transform, "OPERATION BRIEF  /  SOLO DEFENSE", 28, 24, 510, 28, 15, Amber, monoFont);
-            Label("Brief title", card.transform, "THE FIGHT IS ON HOLD.", 28, 60, 510, 48, 32, Ivory, headingFont);
-            Label("Brief body", card.transform, "Review your controls or adjust your settings.\nResume when you're ready.", 28, 111, 510, 60, 23, Muted);
+            wordmark = At("Brand", frame, 104, 183, 608, 215);
+            wordmark.localRotation = Quaternion.Euler(0,0,-2.8f);
+            var tag = Label("Status",wordmark,"OPERATION PAUSED",5,0,590,36,21,Signal,monoFont);
+            tag.characterSpacing = 18;
+            AddWordmark(wordmark,0,7,608);
+            options = new[]
+            {
+                MakeOption("RESUME","RESUME OPERATION",436,Resume),
+                MakeOption("SETTINGS","SETTINGS",506,()=>ShowPage(Page.Settings)),
+                MakeOption("CONTROLS","CONTROLS",576,()=>ShowPage(Page.Controls)),
+                MakeOption("FIELD MANUAL","FIELD MANUAL",646,()=>ShowPage(Page.FieldManual)),
+                MakeOption("EXIT","MAIN MENU",744,Exit)
+            };
+            firstButton = options[0];
+            PositionOptions(1);
+            home = At("Home",frame,0,0,1920,1080).gameObject;
+            BuildPrompts(home.transform,"W / S","NAVIGATE");
+            KeyHint(home.transform,1602,"ESC","RESUME");
+            int art = Final.FinalMode.Active ? 3 : Dungeon.DungeonMode.Active ? 2 : PCG.PcgMode.Active ? 1 : 0;
+            HudStyle.Artwork(home.transform,art,400,0,960,790);
+            home.transform.SetAsFirstSibling();
+            Box("Art edge",home.transform,880,145,960,2,Signal);
+            Box("Art caption",home.transform,880,841,960,94,new Color(.02f,.026f,.038f,.88f));
+            Label("Operation",home.transform,"TACTICAL OUTPOST   /   BLACKOUT",912,855,850,60,23,Paper,monoFont);
         }
         RectTransform PagePanel(string name, string category, string title, string summary)
         {
-            var panel = Box(name, frame, 620, 174, 1224, 776, mainMenu ? new Color(.028f, .043f, .057f, .97f) : Panel).rectTransform;
-            Box("Top edge", panel, 0, 0, 1224, 2, mainMenu ? Signal : Amber);
-            Label("Category", panel, category, 40, 30, 850, 25, 15, Amber, monoFont);
-            Label("Heading", panel, title, 38, 66, 1020, 66, 52, Ivory, headingFont);
-            Label("Summary", panel, summary, 40, 140, 1130, 42, 24, Muted);
-            Button("BACK", panel, "BACK / ESC", 1010, 30, 174, 45, () => ShowPage(Page.Home)); return panel;
+            var panel = Box(name,frame,610,138,1224,806,new Color(.018f,.027f,.046f,.96f)).rectTransform;
+            panel.gameObject.AddComponent<HudReveal>();
+            HudStyle.Corners(panel,Signal,22);
+            Box("Edge",panel,0,0,1224,2,HudStyle.Rule);
+            Box("Header rule",panel,40,177,1144,1,HudStyle.Rule);
+            var number = Box("Page index",panel,40,31,48,28,Signal);
+            HudStyle.Glow(number.transform, .8f);
+            Label("Index",number.transform,name=="Settings"?"01":name=="Controls"?"02":"03",0,0,48,28,19,Ink,headingFont,TextAlignmentOptions.Center);
+            Label("Category",panel,"BLACKOUT   /   "+category,103,30,810,32,18,Signal,monoFont,TextAlignmentOptions.MidlineLeft).characterSpacing=5;
+            Label("Heading",panel,title,37,62,940,76,62,Paper,headingFont,TextAlignmentOptions.MidlineLeft);
+            Label("Summary",panel,summary,40,135,1140,36,21,Muted,bodyFont);
+            Button("BACK",panel,"ESC    BACK",1008,32,176,46,()=>ShowPage(Page.Home));
+            return panel;
         }
         void BuildSettings()
         {
-            var panel = PagePanel("Settings", "OPTIONS", "SETTINGS", "Select Apply to save your changes. Back discards unsaved changes."); settings = panel.gameObject;
-            volumeSlider = SettingSlider(panel, "MASTER VOLUME", 215, 0, 1, value => (value * 100).ToString("F0") + "%");
-            sensitivitySlider = SettingSlider(panel, "MOUSE SENSITIVITY", 335, .04f, .3f, value => (value / .11f).ToString("F2") + "x");
-            fovSlider = SettingSlider(panel, "FIELD OF VIEW", 455, 60, 100, value => value.ToString("F0") + " deg");
+            var panel = PagePanel("Settings", "OPTIONS", "SETTINGS", "Apply to save changes. Back restores your previous settings."); settings = panel.gameObject;
+            Label("Tuning",panel,"AUDIO   /   INPUT",40,210,620,38,20,Signal,monoFont);
+            Label("Visual",panel,"DISPLAY",735,210,420,38,20,Signal,monoFont);
+            Box("Divider",panel,695,210,1,406,HudStyle.Rule);
+            Box("Footer rule",panel,40,656,1144,1,HudStyle.Rule);
+            volumeSlider = SettingSlider(panel, "MASTER VOLUME", 260, 0, 1, value => (value * 100).ToString("F0") + "%");
+            sensitivitySlider = SettingSlider(panel, "MOUSE SENSITIVITY", 386, .04f, .3f, value => (value / .11f).ToString("F2") + "x");
+            fovSlider = SettingSlider(panel, "FIELD OF VIEW", 512, 60, 100, value => value.ToString("F0") + " deg");
             fovSlider.wholeNumbers = true; volumeSlider.onValueChanged.AddListener(value => AudioListener.volume = value);
-            var display = Box("Display options", panel, 720, 214, 464, 348, new Color(.08f, .11f, .11f, .7f));
-            Label("Display category", display.transform, "DISPLAY", 24, 24, 420, 30, 17, Amber, monoFont);
-            bobToggle = SettingToggle(display.transform, "HEAD BOB", 75);
-            fullscreenToggle = SettingToggle(display.transform, "FULLSCREEN", 155);
-            var quality = Button("QUALITY", display.transform, "", 24, 253, 416, 64, () => {
+            var display = Box("Display options",panel,722,260,462,358,Color.clear);
+            bobToggle = SettingToggle(display.transform, "HEAD BOB", 0);
+            fullscreenToggle = SettingToggle(display.transform, "FULLSCREEN", 126);
+            var quality = Button("QUALITY", display.transform, "", 12, 252, 450, 82, () => {
                 selectedQuality = (selectedQuality + 1) % QualitySettings.names.Length; UpdateQuality();
             }); qualityLabel = quality.GetComponentInChildren<TMP_Text>();
-            Button("RESET DEFAULTS", panel, "RESTORE DEFAULTS", 40, 677, 286, 58, ResetSettings);
-            Button("APPLY SETTINGS", panel, "APPLY", 870, 677, 314, 58, ApplySettings, true);
-            settingsFeedback = Label("Settings status", panel, "", 350, 685, 495, 44, 21, Muted, bodyFont, TextAlignmentOptions.MidlineRight);
+            Button("RESET DEFAULTS", panel, "RESTORE DEFAULTS", 40, 690, 305, 72, ResetSettings);
+            Button("APPLY SETTINGS", panel, "APPLY CHANGES    >", 860, 690, 324, 72, ApplySettings, true);
+            settingsFeedback = Label("Settings status", panel, "", 350, 705, 482, 44, 21, Muted, bodyFont, TextAlignmentOptions.MidlineRight);
         }
         UnityEngine.UI.Slider SettingSlider(Transform parent, string title, float y, float min, float max, System.Func<float, string> format)
         {
-            Label(title, parent, title, 40, y, 560, 32, 22, Ivory, headingFont);
-            var value = Label(title + " value", parent, "", 550, y, 110, 35, 22, Amber, monoFont, TextAlignmentOptions.TopRight);
-            var rect = At(title + " slider", parent, 40, y + 45, 620, 24);
+            Box(title + " row",parent,40,y,620,102,new Color(.066f,.083f,.11f,.84f));
+            Label(title,parent,title,60,y+14,444,38,26,Paper,headingFont);
+            var value = Label(title + " value", parent, "", 509, y+14, 130, 36, 23, Signal, monoFont, TextAlignmentOptions.TopRight);
+            var rect = At(title + " slider", parent, 60, y + 55, 578, 32);
             var hit = rect.gameObject.AddComponent<UnityEngine.UI.Image>(); hit.color = Color.clear;
             var slider = rect.gameObject.AddComponent<UnityEngine.UI.Slider>(); slider.minValue = min; slider.maxValue = max;
-            Box("Track", rect, 0, 9, 620, 5, new Color(.25f, .3f, .28f));
-            var fillArea = At("Fill area", rect, 0, 9, 620, 5); var fill = Box("Fill", fillArea, 0, 0, 620, 5, mainMenu ? Signal : Amber);
+            Box("Track", rect, 0, 12, 578, 7, new Color(.19f,.23f,.28f));
+            var fillArea = At("Fill area", rect, 0, 12, 578, 7); var fill = Box("Fill", fillArea, 0, 0, 578, 7, Signal);
             fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one;
             fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
-            var handleArea = At("Handle area", rect, 7, 0, 606, 24); var handle = Box("Handle", handleArea, 0, 0, 14, 24, Ivory);
+            var handleArea = At("Handle area", rect, 7, 1, 564, 29); var handle = Box("Handle", handleArea, 0, 0, 14, 24, Ivory);
             handle.raycastTarget = true; handle.rectTransform.pivot = new Vector2(.5f, .5f); handle.rectTransform.sizeDelta = new Vector2(14, 0);
             slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
-            if (mainMenu)
             {
                 var colors = slider.colors;
                 colors.selectedColor = colors.highlightedColor = Signal;
@@ -301,21 +314,32 @@ namespace Outpost.UI
         }
         UnityEngine.UI.Toggle SettingToggle(Transform parent, string title, float y)
         {
-            var row = At(title, parent, 24, y, 416, 62); var hit = row.gameObject.AddComponent<UnityEngine.UI.Image>(); hit.color = Color.clear;
-            var box = Box("Checkbox", row, 0, 5, 28, 28, new Color(.19f, .24f, .22f)); box.raycastTarget = true;
-            var mark = Box("Check", box.transform, 6, 6, 16, 16, mainMenu ? Signal : Amber);
-            var toggle = row.gameObject.AddComponent<UnityEngine.UI.Toggle>(); toggle.targetGraphic = box; toggle.graphic = mark;
-            if (mainMenu)
+            var row = Box(title,parent,12,y,450,102,Color.white);
+            row.raycastTarget=true;
+            var toggle = row.gameObject.AddComponent<UnityEngine.UI.Toggle>();
+            var track = Box("Track",row.transform,315,30,110,42,Ink);
+            var mark = Box("Check",track.transform,0,0,110,42,Signal);
+            var light = HudStyle.Glow(mark.transform);
+            toggle.targetGraphic = row;
+            toggle.graphic = mark;
+            toggle.toggleTransition=UnityEngine.UI.Toggle.ToggleTransition.None;
+            var colors=toggle.colors;
+            colors.normalColor=new Color(.066f,.083f,.11f,.84f);
+            colors.selectedColor=colors.highlightedColor=new Color(.24f,.15f,.09f);
+            toggle.colors=colors;
+            Label("Title",row.transform,title,22,0,271,102,26,Paper,headingFont,TextAlignmentOptions.MidlineLeft);
+            var value=Label("State",track.transform,"",0,0,110,42,22,Paper,headingFont,TextAlignmentOptions.Center);
+            void Sync(bool on)
             {
-                box.color = Color.white;
-                var colors = toggle.colors;
-                colors.normalColor = new Color(.19f, .24f, .22f);
-                colors.selectedColor = colors.highlightedColor = Paper;
-                toggle.colors = colors;
+                value.text = on ? "ON" : "OFF";
+                value.color = on ? Ink : Muted;
+                light.gameObject.SetActive(on);
             }
-            Label("Title", row, title, 45, 0, 370, 30, 22, Ivory, headingFont); return toggle;
+            toggle.onValueChanged.AddListener(Sync);
+            Sync(toggle.isOn);
+            return toggle;
         }
-        void UpdateQuality() { qualityLabel.text = "QUALITY / " + QualitySettings.names[selectedQuality].ToUpperInvariant(); }
+        void UpdateQuality() { qualityLabel.text = "QUALITY     <color=#FF913D>" + QualitySettings.names[selectedQuality].ToUpperInvariant() + "   ></color>"; }
         void RefreshSettings()
         {
             volumeSlider.value = GameOptions.Volume; sensitivitySlider.value = GameOptions.Sensitivity; fovSlider.value = GameOptions.FieldOfView;
@@ -334,7 +358,7 @@ namespace Outpost.UI
         }
         void BuildControls()
         {
-            var panel = PagePanel("Controls", "OPERATOR CONTROLS", "KNOW YOUR EQUIPMENT", "Your controls at a glance. Highlighted keys are active bindings."); controls = panel.gameObject;
+            var panel = PagePanel("Controls", "OPERATOR CONTROLS", "CONTROLS", "Keyboard and mouse bindings. Orange keys are active in gameplay."); controls = panel.gameObject;
             var keyboard = At("Keyboard diagram", panel, 40, 224, 860, 300);
             KeyRow(keyboard, 0, "ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12", 55);
             KeyRow(keyboard, 54, "~ 1 2 3 4 5 6 7 8 9 0 - = BKSP", 52);
@@ -352,7 +376,7 @@ namespace Outpost.UI
             for (int i = 0; i < arrowNames.Length; i++)
             {
                 float x = i == 0 ? 61 : (i - 1) * 61, y = i == 0 ? 0 : 38;
-                var key = Box(arrowNames[i], arrows, x, y, 57, 34, new Color(.28f, .23f, .14f));
+                var key = Box(arrowNames[i], arrows, x, y, 57, 34, new Color(.28f,.125f,.043f));
                 Label("Key label", key.transform, arrowNames[i], 0, 0, 57, 34, 13, Amber, monoFont, TextAlignmentOptions.Center);
             }
             string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R / I", "1 / 2 / Q", "M", "ESC" };
@@ -363,7 +387,7 @@ namespace Outpost.UI
                 Label("Binding " + keys[i], panel, keys[i], x, y, 170, 35, 17, Amber, monoFont);
                 Label("Action " + keys[i], panel, actions[i], x + 174, y - 1, 210, 40, 22, Ivory);
             }
-            Label("Debug hint", panel, "F8 toggles AI diagnostics. F1-F4 are available while debug is on.", 40, 727, 1140, 30, 16, Muted, monoFont);
+            Label("Debug hint", panel, "SURVIVAL    3 / 4 / 5  UPGRADE     G / H / J / K  VIPER     V  REVIVE     T  RELAY     X  EXTRACT     F10  DIRECTOR", 40, 744, 1140, 32, 16, Signal, monoFont);
         }
         void KeyRow(Transform parent, float y, string row, float width)
         {
@@ -371,34 +395,34 @@ namespace Outpost.UI
             foreach (string key in row.Split(' '))
             {
                 float w = key == "SPACE" ? 320 : key == "LSHIFT" || key == "RSHIFT" ? 94 : key == "ENTER" || key == "BKSP" ? 82 : key == "TAB" || key == "CAPS" || key == "LCTRL" || key == "RCTRL" ? 76 : width;
-                bool bound = " ESC 1 2 Q W A S D LSHIFT LCTRL C SPACE R I M F8 ".Contains(" " + key + " ");
-                var box = Box("Key " + key, parent, x, y, w - 4, 42, bound ? new Color(.28f, .23f, .14f) : new Color(.10f, .14f, .14f));
+                bool bound = " ESC 1 2 3 4 5 Q W A S D LSHIFT LCTRL C SPACE R I M F8 F10 G H J K E F V T X ".Contains(" " + key + " ");
+                var box = Box("Key " + key, parent, x, y, w - 4, 42, bound ? new Color(.28f,.125f,.043f) : new Color(.072f,.095f,.123f));
                 Box("Key edge", box.transform, 0, 40, w - 4, 2, bound ? Amber : new Color(.23f, .29f, .27f));
                 Label("Key label", box.transform, key, 0, 0, w - 4, 40, key.Length > 3 ? 15 : 18, bound ? Amber : Muted, monoFont, TextAlignmentOptions.Center); x += w;
             }
         }
         void BuildManual()
         {
-            var panel = PagePanel("Field manual", "FIELD MANUAL", "SURVIVE. ADAPT. HOLD.", "You are the last defender of an industrial outpost. Keep its power alive."); manual = panel.gameObject;
+            var panel = PagePanel("Field manual", "INTELLIGENCE", "FIELD MANUAL", "Review the mission, inspect hostiles and browse your equipment."); manual = panel.gameObject;
             Button("BRIEFING", panel, "BRIEFING", 40, 195, 350, 46, () => { briefing.SetActive(true); dossier.SetActive(false); });
             Button("HOSTILES", panel, "HOSTILES", 420, 195, 350, 46, () => OpenDossier(false));
             Button("ARSENAL", panel, "ARSENAL", 800, 195, 384, 46, () => OpenDossier(true));
             briefing = At("Briefing", panel, 0, 48, 1224, 728).gameObject;
-            string[] titles = { "PROTECT THE STATION", "KEEP MOVING", "PREPARE FOR HEAVIES" };
+            string[] titles = { "PROTECT THE GRID", "READ THE MAP", "ENDLESS SURVIVAL" };
             string[] copy = {
-                "Keep yourself and the power station alive. Zombies can target either one.\n\nWatch the station's health and intercept attackers before they reach the generator.",
-                "Use cover, switch lanes and check the minimap. Yellow contacts are zombies; red contacts are bosses.\n\nManage your ammo. Pick up supplies and reload between engagements.",
-                "Waves advance when cleared or when the timer expires. Unfinished waves can overlap.\n\nThe final assault brings bosses. Eliminate every remaining hostile to secure the outpost."
+                "Keep the generator online. In Survival, use E to repair it or F to arm a lane before a blackout.",
+                "Press M for the tactical map. Yellow marks regular contacts. Red marks a boss.",
+                "Pick an upgrade after each wave. Defeat the third wave's boss to unlock optional extraction."
             };
-            for (int i = 0; i < 3; i++)
+            for(int i=0;i<3;i++)
             {
-                var card = Box("Briefing " + (i + 1), briefing.transform, 40 + i * 390, 220, 366, 370, new Color(.075f, .105f, .105f));
-                Label("Step", card.transform, "0" + (i + 1) + " / FIELD ORDERS", 24, 24, 318, 28, 16, Amber, monoFont);
-                Label("Title", card.transform, titles[i], 24, 70, 318, 85, 33, Ivory, headingFont); Label("Body", card.transform, copy[i], 24, 160, 318, 200, 23, new Color(.74f, .77f, .71f));
+                var card=Box("Briefing "+i,briefing.transform,40+i*390,222,364,407,new Color(.064f,.079f,.108f));
+                HudStyle.Artwork(card.transform,i==2?3:i,0,111,364,185);
+                Box("Edge",card.transform,0,184,364,2,Signal);
+                Label("Title",card.transform,titles[i],20,205,326,50,30,Paper,headingFont);
+                Label("Body",card.transform,copy[i],20,258,325,141,21,Muted,bodyFont);
             }
-            Box("Manual rule", briefing.transform, 40, 600, 1144, 1, new Color(.6f, .65f, .6f, .2f));
-            Label("Tactical advice", briefing.transform, "A clear lane buys time. A full magazine buys options.", 40, 625, 1144, 45, 30, Ivory, headingFont);
-            Label("Manual footer", briefing.transform, "STAY AWARE. WATCH THE FLANKS. MAKE EVERY SHOT COUNT.", 40, 680, 1144, 30, 16, Amber, monoFont);
+            Label("Manual footer",briefing.transform,"VIPER     /     G   HOLD        H   REPAIR        J   AUTO        K   FOLLOW",40,674,1144,38,20,Signal,monoFont);
             dossier = At("Dossier", panel, 0, 260, 1224, 500).gameObject;
             var image = At("360 inspection", dossier.transform, 40, 0, 550, 440).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             image.raycastTarget = true; manualViewer = image.gameObject.AddComponent<FieldManualViewer>();

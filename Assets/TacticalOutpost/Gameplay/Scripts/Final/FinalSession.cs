@@ -329,7 +329,7 @@ namespace Outpost.Final
                 description = danger ? "Stabilize the marked relay to bring the lights back." : "Watch the perimeter through the storm.";
             }
             if (plan.assistSupply && plan.primary != WaveEvent.SupplyDrop) description += " Command sent extra supplies.";
-            ShowEvent(title, description, danger);
+            if (title != "CLEAR NIGHT" || plan.assistSupply) ShowEvent(title, description, danger);
         }
 
         void ClearEventEffects()
@@ -499,16 +499,18 @@ namespace Outpost.Final
             var cg = new GameObject("Final HUD", typeof(Canvas), typeof(CanvasScaler));
             cg.transform.SetParent(transform, false);
             canvas = cg.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 61;
-            var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
+            var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             var anchor = Vector2.one;
-            eventPanel = HudStyle.Fade("Event", cg.transform, anchor, new Vector2(-42,-200), new Vector2(540,114));
+            eventPanel = HudStyle.Fade("Event", cg.transform, anchor, new Vector2(-44,-198), new Vector2(490,100));
             eventPanel.color = Color.clear;
-            eventEdge = HudStyle.Box("Event edge", eventPanel.transform, anchor, Vector2.zero, new Vector2(4,114), Color.clear);
+            eventEdge = HudStyle.Box("Event edge", eventPanel.transform, anchor, Vector2.zero, new Vector2(3,100), Color.clear);
             eventTitle = HudStyle.Text("Event title", eventPanel.transform, 28, TextAnchor.MiddleRight, anchor, new Vector2(-23,-6), new Vector2(440,38));
-            eventSub = HudStyle.Text("Event sub", eventPanel.transform, 18, TextAnchor.UpperRight, anchor, new Vector2(-23,-46), new Vector2(425,66), true);
+            eventSub = HudStyle.Text("Event sub", eventPanel.transform, 18, TextAnchor.UpperRight, anchor, new Vector2(-23,-46), new Vector2(384,54), false);
             eventSub.enableAutoSizing = true;
             eventSub.fontSizeMin = 15;
-            eventSub.fontSizeMax = 18;
+            eventSub.fontSizeMax = 21;
+            eventPanel.transform.localRotation = Quaternion.Euler(0,0,1.55f);
+            eventTitle.characterSpacing = 4;
             eventTyping = eventTitle.gameObject.AddComponent<MilitaryText>();
             eventTitle.color = Color.clear; eventSub.color = Color.clear;
         }

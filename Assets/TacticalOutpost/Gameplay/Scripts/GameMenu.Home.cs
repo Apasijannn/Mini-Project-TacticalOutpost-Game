@@ -18,6 +18,7 @@ namespace Outpost.UI
         RectTransform portrait;
         RectTransform wordmark;
         Texture2D selectionGlow;
+        internal Texture2D SelectionGlow => selectionGlow != null ? selectionGlow : (selectionGlow = MakeGlow());
         MenuChoice[] options;
         MenuChoice returnButton;
         bool choosingMode;
@@ -56,7 +57,6 @@ namespace Outpost.UI
         {
             wordmark = At("Brand", frame, 104, 183, 608, 215);
             wordmark.localRotation = Quaternion.Euler(0, 0, -2.8f);
-            selectionGlow = MakeGlow();
             var series = Label("Operation", wordmark, "TACTICAL OUTPOST", 5, 0, 590, 36, 21, Signal, monoFont);
             series.characterSpacing = 18;
             AddWordmark(wordmark, 0, 7, 608);
@@ -132,9 +132,7 @@ namespace Outpost.UI
             label.characterSpacing = 3;
             float width = Mathf.Ceil(label.preferredWidth) + 48;
             var bar = Box("Selection", hit.transform, 0, 3, width, 58, Signal);
-            var glow = At("Glow", bar.transform, -width * .2f, -30, width * 1.4f, 118).gameObject.AddComponent<RawImage>();
-            glow.texture = selectionGlow;
-            glow.raycastTarget = false;
+            var glow = HudStyle.Glow(bar.transform);
             var marker = Label("Cursor", bar.transform, ">", -34, 0, 26, 58, 26, Signal, monoFont, TextAlignmentOptions.Midline);
             label.transform.SetAsLastSibling();
             button.ShowFocus = focused =>

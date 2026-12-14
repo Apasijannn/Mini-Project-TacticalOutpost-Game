@@ -56,7 +56,7 @@ namespace Outpost.Player
         float hitUntil, flashAlpha, toastUntil;
         float spreadVis;
 
-        class Slot { public Image bg, accent, icon; public TMP_Text num; public float t; }
+        class Slot { public Image bg, accent, icon; public RawImage glow; public TMP_Text num; public float t; }
         Slot[] slots;
 
         void Awake()
@@ -133,7 +133,7 @@ namespace Outpost.Player
             var cg = new GameObject("PlayerHUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             cg.transform.SetParent(transform, false);
             canvas = cg.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 50;
-            var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
+            var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             visibility = cg.AddComponent<CanvasGroup>();
             var root = cg.transform;
             var mid = new Vector2(0.5f, 0.5f);
@@ -163,10 +163,10 @@ namespace Outpost.Player
 
             compass = new HudCompass(root);
             promptPanel = HudStyle.Fade("Prompt panel", root, new Vector2(.5f, .39f), Vector2.zero, new Vector2(480, 45));
-            toastPanel = HudStyle.Fade("Message panel", root, new Vector2(.5f, .32f), Vector2.zero, new Vector2(680, 46));
+            toastPanel = HudStyle.Fade("Message panel", root, new Vector2(.5f, .365f), Vector2.zero, new Vector2(850, 40));
             promptPanel.enabled = toastPanel.enabled = false;
             msgText = MakeText("Msg", promptPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(455, 44), true);
-            toastText = MakeText("Toast", toastPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(650, 44), true);
+            toastText = MakeText("Toast", toastPanel.transform, 21, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(700, 40), false);
             promptTyping = msgText.gameObject.AddComponent<MilitaryText>();
             toastTyping = toastText.gameObject.AddComponent<MilitaryText>();
 
@@ -174,16 +174,20 @@ namespace Outpost.Player
             int n = manager != null && manager.weapons != null ? manager.weapons.Length : 0;
             slots = new Slot[n];
             var br = Vector2.right;
-            var loadout = HudStyle.Fade("Loadout", root, br, new Vector2(-42, 42), new Vector2(526, 108)).transform;
+            var loadout = HudStyle.Fade("Loadout", root, br, new Vector2(-48, 44), new Vector2(530, 108)).transform;
+            loadout.localRotation = Quaternion.Euler(0,0,-1.55f);
+            HudStyle.Box("Loadout seam",loadout,br,new Vector2(-191,18),new Vector2(1,72),HudStyle.Rule);
             HudStyle.Box("Weapon panel orange edge", loadout, br, Vector2.zero, new Vector2(4, 108), HudStyle.Amber);
             nameText = MakeText("WeaponName", loadout, 23, TextAnchor.MiddleRight, br, new Vector2(-24, 8), new Vector2(220,32));
-            nameText.characterSpacing = 5;
+            nameText.characterSpacing = 8;
             ammoText = MakeText("Ammo", loadout, 58, TextAnchor.MiddleRight, br, new Vector2(-22,37), new Vector2(240,68), true);
             for (int i = 0; i < n; i++)
             {
                 var s = slots[i] = new Slot();
                 float x = -205 - (n - i - 1) * 118;
                 s.bg = HudStyle.Box("Slot" + (i + 1), loadout, br, new Vector2(x, 17), new Vector2(112, 75), Color.clear);
+                s.glow = HudStyle.Glow(s.bg.transform, .85f);
+                s.glow.canvasRenderer.SetAlpha(0);
                 s.accent = HudStyle.Box("Selection", s.bg.transform, br, Vector2.zero, new Vector2(112, 3), HudStyle.Amber);
                 s.num = MakeText("Num", s.bg.transform, 17, TextAnchor.MiddleCenter, br, new Vector2(-3, 4), new Vector2(22, 20), true);
                 s.num.text = (i + 1).ToString();
@@ -194,22 +198,23 @@ namespace Outpost.Player
             }
 
             var bl = Vector2.zero;
-            var vitals = HudStyle.Fade("Vitals", root, bl, new Vector2(42,42), new Vector2(435, 108)).transform;
+            var vitals = HudStyle.Fade("Vitals", root, bl, new Vector2(48,44), new Vector2(435, 108)).transform;
+            vitals.localRotation = Quaternion.Euler(0,0,1.55f);
             HudStyle.Box("Health accent", vitals, bl, Vector2.zero, new Vector2(4, 108), HudStyle.Amber);
             HudStyle.Box("Cross horizontal", vitals, bl, new Vector2(25, 63), new Vector2(26, 8), HudStyle.Ivory);
             HudStyle.Box("Cross vertical", vitals, bl, new Vector2(34, 54), new Vector2(8, 26), HudStyle.Ivory);
-            healthText = MakeText("HP", vitals, 45, TextAnchor.MiddleLeft, bl, new Vector2(66, 39), new Vector2(265, 58));
+            healthText = MakeText("HP", vitals, 49, TextAnchor.MiddleLeft, bl, new Vector2(66, 30), new Vector2(284, 76));
             var track = HudStyle.Box("Health track", vitals, bl, new Vector2(25, 20), new Vector2(305, 12), new Color(1,1,1,.23f));
             healthTrail = HudStyle.Box("Recent damage", track.transform, bl, Vector2.zero, new Vector2(305,12), HudStyle.Amber);
             healthFill = HudStyle.Box("HealthFill", track.transform, bl, Vector2.zero, new Vector2(305,12), HudStyle.Ivory);
             for (int i = 1; i < 5; i++)
                 HudStyle.Box("Division", track.transform, bl, new Vector2(61 * i - 2, 0), new Vector2(4,12), GameMenu.Ink);
 
-            var squad = HudStyle.Fade("Squad", root, bl, new Vector2(42, 157), new Vector2(380, 44));
+            var squad = HudStyle.Fade("Squad", root, bl, new Vector2(45, 158), new Vector2(393, 45));
+            squad.transform.localRotation = Quaternion.Euler(0,0,1.55f);
             viper = squad.gameObject;
-            var badge = HudStyle.Box("Ally", squad.transform, bl, new Vector2(15, 15), new Vector2(14,14), HudStyle.Ally);
-            badge.transform.localRotation = Quaternion.Euler(0,0,45);
-            viperText = MakeText("Ally status", squad.transform, 21, TextAnchor.MiddleLeft, bl, new Vector2(42, 3), new Vector2(324,40));
+            HudStyle.Patch(squad.transform,new Vector2(-167,0),35,HudStyle.Ally,5);
+            viperText = MakeText("Ally status", squad.transform, 21, TextAnchor.MiddleLeft, bl, new Vector2(57, 3), new Vector2(314,40));
             viperText.color = HudStyle.Ally;
             viper.SetActive(false);
 
@@ -229,10 +234,11 @@ namespace Outpost.Player
                 var s = slots[i]; if (s == null) continue;
                 bool on = i == manager.CurrentIndex;
                 s.t = Mathf.MoveTowards(s.t, on ? 1f : 0f, 8f * Time.deltaTime);
-                s.bg.color = Color.Lerp(new Color(0,0,0,.25f), new Color(.76f,.29f,.055f,.23f), s.t);
+                s.glow.canvasRenderer.SetAlpha(s.t);
+                s.bg.color = Color.Lerp(new Color(0,0,0,.25f), new Color(1f,.49f,.12f,.95f), s.t);
                 s.accent.color = new Color(HudStyle.Amber.r, HudStyle.Amber.g, HudStyle.Amber.b, Mathf.Lerp(.3f, 1, s.t));
-                s.icon.color = Color.Lerp(new Color(1f, 1f, 1f, 0.6f), Color.white, s.t);
-                s.num.color = Color.Lerp(HudStyle.Muted, HudStyle.Amber, s.t);
+                s.icon.color = Color.Lerp(new Color(1f, 1f, 1f, 0.8f), GameMenu.Ink, s.t);
+                s.num.color = Color.Lerp(HudStyle.Muted, GameMenu.Ink, s.t);
                 var w = manager.weapons[i];
                 // slot yang kehabisan amunisi total diredupkan merah
                 if (w != null && w.Ammo == 0 && w.Reserve == 0) s.icon.color = Color.Lerp(s.icon.color, new Color(1f, 0.3f, 0.3f, 0.7f), 0.7f);
@@ -251,8 +257,8 @@ namespace Outpost.Player
                 if (viper.activeSelf != (ally != null)) viper.SetActive(ally != null);
                 if (ally != null)
                 {
-                    var action = ally.Order == Outpost.Final.ViperOrder.Hold && ally.IsTargetable
-                        ? "HOLD" : Outpost.Final.AllyBrain.ActionNames[(int)ally.Action];
+                    var action = ally.Order != Outpost.Final.ViperOrder.Auto && ally.IsTargetable
+                        ? ally.Order.ToString().ToUpperInvariant() : Outpost.Final.AllyBrain.ActionNames[(int)ally.Action];
                     int hp = Mathf.CeilToInt(ally.Health);
                     if (lastAction != action || hp != lastAllyHp)
                     {

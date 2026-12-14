@@ -17,7 +17,8 @@ namespace Outpost.UI
         public HudCompass(Transform root)
         {
             var top = new Vector2(.5f, 1);
-            var band = HudStyle.Fade("Compass", root, top, new Vector2(0, -18), new Vector2(760, 64));
+            var band = HudStyle.Fade("Compass", root, top, new Vector2(0, -18), new Vector2(812, 62));
+            band.color = new Color(.015f,.021f,.034f,.71f);
             for (int i = 0; i < marks.Length; i++)
             {
                 var tick = marks[i] = HudStyle.Box("Tick", band.transform, top, Vector2.zero, Vector2.zero, Color.white);
@@ -29,9 +30,10 @@ namespace Outpost.UI
             marker.rectTransform.pivot = new Vector2(.5f, .5f);
             marker.rectTransform.anchoredPosition = new Vector2(0,-8);
             marker.transform.localRotation = Quaternion.Euler(0,0,45);
-            var plate = HudStyle.Box("Heading", band.transform, top, new Vector2(0,-19), new Vector2(68, 38), GameMenu.Ink);
+            var plate = HudStyle.Box("Heading", band.transform, top, new Vector2(0,-19), new Vector2(68, 35), HudStyle.Amber);
+            HudStyle.Glow(plate.transform, .75f);
             bearing = HudStyle.Text("Bearing", plate.transform, 26, TextAnchor.MiddleCenter, top, Vector2.zero, new Vector2(68,38), true);
-            bearing.color = HudStyle.Amber;
+            bearing.color = GameMenu.Ink;
             HudStyle.Box("Index", plate.transform, top, Vector2.zero, new Vector2(68, 2), HudStyle.Amber);
         }
 

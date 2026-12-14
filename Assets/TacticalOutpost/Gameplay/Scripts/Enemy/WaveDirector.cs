@@ -321,7 +321,7 @@ namespace Outpost.Enemy
         {
             if (bannerText == null) return;
             dangerBanner = danger;
-            bannerText.color = danger ? new Color(1f, 0.18f, 0.12f, 0f) : new Color(1f, .61f, .22f, 0f);
+            bannerText.color = danger ? new Color(1f, 0.18f, 0.12f, 0f) : new Color(.98f, .975f, .94f, 0f);
             subText.color = danger ? new Color(1f, 0.85f, 0.8f, 0f) : new Color(1f, 1f, 1f, 0f);
             if (title != bannerTitle)
             {
@@ -352,11 +352,13 @@ namespace Outpost.Enemy
             cg.transform.SetParent(transform, false);
             canvas = cg.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 60;
             hudVisibility = cg.AddComponent<CanvasGroup>();
-            var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
+            var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             var right = Vector2.one;
-            var objective = HudStyle.Fade("Defense", cg.transform, right, new Vector2(-42,-44), new Vector2(426, 146)).transform;
+            var objective = HudStyle.Fade("Defense", cg.transform, right, new Vector2(-48,-42), new Vector2(435, 146)).transform;
+            objective.localRotation = Quaternion.Euler(0,0,1.55f);
+            HudStyle.Box("Wave seam",objective,right,new Vector2(-24,-82),new Vector2(286,1),HudStyle.Rule);
             HudStyle.Box("Accent", objective, right, Vector2.zero, new Vector2(4,146), HudStyle.Amber);
-            waveText = MakeText("WaveText", objective, 36, TextAnchor.MiddleRight, right, new Vector2(-23,-5), new Vector2(350,46));
+            waveText = MakeText("WaveText", objective, 40, TextAnchor.MiddleRight, right, new Vector2(-23,-5), new Vector2(370,49));
             waveText.characterSpacing = 4;
             countText = MakeText("CountText", objective, 19, TextAnchor.MiddleRight, right, new Vector2(-24,-52), new Vector2(355,27), true);
             var track = HudStyle.Box("Grid track", objective, right, new Vector2(-24,-122), new Vector2(286,7), new Color(1,1,1,.24f));
@@ -380,14 +382,15 @@ namespace Outpost.Enemy
             bossGlow = glow.GetComponent<Image>(); bossGlow.sprite = bossGlowSprite;
             bossGlow.raycastTarget = false; bossGlow.color = Color.clear;
             var bannerAnchor = new Vector2(.5f, .72f);
-            bannerBack = HudStyle.Fade("Transmission", cg.transform, bannerAnchor, Vector2.zero, new Vector2(790, 108));
+            bannerBack = HudStyle.Fade("Transmission", cg.transform, bannerAnchor, Vector2.zero, new Vector2(880, 115));
             bannerBack.color = Color.clear;
-            bannerEdge = HudStyle.Box("Transmission edge", bannerBack.transform, new Vector2(.5f,1), Vector2.zero, new Vector2(122, 3), Color.clear);
-            bannerText = MakeText("Banner", cg.transform, 45, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, 15), new Vector2(710, 58));
+            bannerEdge = HudStyle.Box("Transmission edge", bannerBack.transform, new Vector2(.5f,1), Vector2.zero, new Vector2(200, 3), Color.clear);
+            bannerText = MakeText("Banner", cg.transform, 56, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, 19), new Vector2(766, 70));
             bannerText.characterSpacing = 7;
-            subText = MakeText("BannerSub", cg.transform, 20, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, -26), new Vector2(710, 34), true);
+            subText = MakeText("BannerSub", cg.transform, 24, TextAnchor.MiddleCenter, bannerAnchor, new Vector2(0, -31), new Vector2(750, 37), false);
+            bannerText.transform.localRotation = Quaternion.Euler(0,0,-1.5f);
             bannerTyping = bannerText.gameObject.AddComponent<MilitaryText>(); subTyping = subText.gameObject.AddComponent<MilitaryText>();
-            bannerText.color = new Color(1f, .61f, .22f, 0f); subText.color = new Color(1f, 1f, 1f, 0f);
+            bannerText.color = new Color(.98f, .975f, .94f, 0f); subText.color = new Color(1f, 1f, 1f, 0f);
 
             var pgo = new GameObject("EndPanel", typeof(RectTransform), typeof(Image));
             pgo.transform.SetParent(cg.transform, false);
@@ -410,8 +413,9 @@ namespace Outpost.Enemy
                 shownAlive = alive;
                 shownSeconds = seconds;
                 waveText.text = CurrentWave > 0 ? $"WAVE  <color=#FF913D>{CurrentWave:00}</color><size=23> / {TotalWaves:00}</size>" : "OUTPOST DEFENSE";
-                if (Survival != null && CurrentWave > 0)
-                    waveText.text = $"<size=22>ENDLESS    /    </size>WAVE  <color=#FF913D>{CurrentWave:00}</color>";
+                if (Survival != null)
+                    waveText.text = CurrentWave == 0 ? "ENDLESS SURVIVAL" :
+                        $"<size=22>ENDLESS    /    </size>WAVE  <color=#FF913D>{CurrentWave:00}</color>";
                 countText.text = CurrentWave == 0 ? "PROTECT THE GENERATOR" :
                     $"CONTACTS {alive:00}   /   " + (seconds >= 0 ? $"NEXT {seconds / 60:00}:{seconds % 60:00}" : "FINAL WAVE");
                 if (Survival != null && CurrentPhase == Phase.Spawning && seconds == 0)
@@ -436,7 +440,8 @@ namespace Outpost.Enemy
                 float a = left <= 0f ? 0f : Mathf.Clamp01(Mathf.Min(left / 0.4f, (Time.unscaledTime - bannerStart) / 0.25f));
                 var c = bannerText.color; c.a = a; bannerText.color = c;
                 var c2 = subText.color; c2.a = a; subText.color = c2;
-                bannerBack.color = new Color(HudStyle.Panel.r, HudStyle.Panel.g, HudStyle.Panel.b, .86f * a);
+                bannerBack.color = new Color(HudStyle.Panel.r, HudStyle.Panel.g, HudStyle.Panel.b, .78f * a);
+                bannerEdge.rectTransform.sizeDelta = new Vector2(Mathf.Lerp(62,240,Mathf.SmoothStep(0,1,(Time.unscaledTime-bannerStart)*3)),3);
                 var edgeColor = dangerBanner ? HudStyle.Danger : HudStyle.Amber; edgeColor.a = a; bannerEdge.color = edgeColor;
                 if (bossGlow != null)
                     bossGlow.color = new Color(0.65f, 0.005f, 0.005f, dangerBanner ? a * (0.38f + 0.08f * Mathf.Sin((Time.unscaledTime - bannerStart) * 5f)) : 0f);
