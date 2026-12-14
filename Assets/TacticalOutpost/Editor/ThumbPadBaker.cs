@@ -18,6 +18,8 @@ namespace Outpost.EditorTools
             int right = Array.FindIndex(bones, b => b.name == "ThumbFinger1_R");
             int leftWrist = Array.IndexOf(bones, bones[left].parent);
             int rightWrist = Array.IndexOf(bones, bones[right].parent);
+            int leftCuff = Array.FindIndex(bones, b => b.name == "Cuff_L");
+            int rightCuff = Array.FindIndex(bones, b => b.name == "Cuff_R");
             Vector3 l = bind[left].inverse.MultiplyPoint3x4(Vector3.zero);
             Vector3 r = bind[right].inverse.MultiplyPoint3x4(Vector3.zero);
             var edges = Split(glove, vertices, l, r);
@@ -62,13 +64,19 @@ namespace Outpost.EditorTools
                 {
                     int thumb = isLeft ? left : right;
                     int wrist = isLeft ? leftWrist : rightWrist;
-                    float along = bind[thumb].MultiplyVector(offset).x * (isLeft ? 1f : -1f);
-                    float share = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.018f, .022f, along));
+                    Vector3 local = bind[thumb].MultiplyVector(offset) * (isLeft ? 1f : -1f);
+                    float share = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.018f, .022f, local.x));
                     mix.Clear();
                     Accumulate(mix, weights[i]);
                     float total = mix[wrist] + mix[thumb];
                     mix[thumb] = Mathf.Lerp(mix[thumb], total * share, falloff);
                     mix[wrist] = total - mix[thumb];
+
+                    // Carry the cuff's twist into the outer heel, fading to zero on the palm.
+                    // Pack normalizes the sum, so this blends the whole mix toward the cuff.
+                    float outer = Mathf.InverseLerp(.016f, -.003f, local.z);
+                    float support = .55f * outer * falloff * (1f - share);
+                    mix[isLeft ? leftCuff : rightCuff] += support / (1f - support);
                     weights[i] = Pack(mix);
                     // A rounded pad with zero slope at the boundary. Tilt the normal
                     // by the height gradient so the fabric follows the new contour.
