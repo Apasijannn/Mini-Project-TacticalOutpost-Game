@@ -1,6 +1,6 @@
 # Mode Final Project — Tactical Outpost: BLACKOUT (MODE 04)
 
-Kartu keempat di layar **CHOOSE YOUR OPERATION**: **MODE 04 — FINAL OPERATION**. Map tetap map industrial statis Mini Project (tidak ada objek yang di-spawn acak). Di atas map dan wave asli ditambahkan tiga sistem yang saling terhubung:
+Di **SELECT MODE**, pilih **MODE 04 — FINAL OPERATION**, lalu **Industrial Outpost** atau **Procedural Arena**. Kedua map memakai tiga sistem yang saling terhubung:
 
 ```text
 Player Performance ──► Dynamic Difficulty Adjustment ──► PCG (event wave) + parameter wave/zombie + bobot Utility AI sekutu ──► Perubahan gameplay
@@ -15,6 +15,7 @@ Mini Project, PCG, dan Procedural Dungeon tetap jalan seperti sebelumnya. File l
 1. Play → **START OPERATION** → **MODE 04 FINAL OPERATION**.
 2. Panel kanan atas: seed, DDA, event aktif/berikutnya, status sekutu. **F10** = detail.
 3. Tag biru di atas sekutu: callsign + aksi Utility AI + HP.
+4. Di **Industrial Outpost**, tong yang terbakar meledak setelah tiga hit. Kilatan dan bola api diikuti percikan serta asap. Makin dekat ke tong, makin kuat getaran kamera dan makin keras suaranya. Matikan **Head Bob** di Settings untuk mengurangi getaran.
 
 | Tombol | Fungsi |
 |---|---|

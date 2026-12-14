@@ -64,6 +64,8 @@ namespace Outpost.Player
         float bobTimer;
         float eyeHeight;
         float fovCurrent;
+        const float ShakeDuration = .55f;
+        float shakeStart, shakeStrength;
 
         void Awake()
         {
@@ -196,6 +198,36 @@ namespace Outpost.Player
             }
         }
 
+        internal void ShakeCamera(Vector3 source, float range)
+        {
+            float near = 1f - Vector3.Distance(playerCamera.transform.position, source) / range;
+            if (near <= 0f) return;
+            float strength = near * near * (headBob ? 1f : .3f);
+            // A distant blast must not restart or weaken an existing close impulse.
+            if (strength <= ShakeAt(Time.time - shakeStart)) return;
+            shakeStart = Time.time;
+            shakeStrength = strength;
+        }
+
+        float ShakeAt(float age)
+        {
+            float fade = Mathf.Max(0f, 1f - age / ShakeDuration);
+            return shakeStrength * fade * fade;
+        }
+
+        void LateUpdate()
+        {
+            if (shakeStrength == 0f) return;
+            float age = Time.time - shakeStart;
+            if (age >= ShakeDuration) { shakeStrength = 0f; return; }
+
+            // Update rebuilds the base pose each frame. Shake only the rendered view,
+            // after input and recoil, without accumulating a change in look direction.
+            var kick = new Vector3(-2.7f * Mathf.Cos(58f * age), 1.15f * Mathf.Sin(83f * age),
+                1.5f * Mathf.Sin(43f * age));
+            cameraRoot.localRotation *= Quaternion.Euler(kick * ShakeAt(age));
+        }
+
         public void SetRecoil(float vertical, float horizontal)
         {
             recoilPitch = vertical; recoilYaw = horizontal;
@@ -210,6 +242,7 @@ namespace Outpost.Player
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             velocity = Vector3.zero; pitch = 0f;
+            shakeStrength = 0f;
             cc.enabled = true;
         }
     }

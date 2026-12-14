@@ -37,6 +37,8 @@ namespace Outpost.Final
 
             var player = PlayerHealth.Instance;
             if (player == null || player.IsDead) return;
+            // The rumble travels farther than the gameplay damage radius.
+            player.GetComponent<FpsController>().ShakeCamera(center, 26f);
             Vector3 chest = player.transform.position + Vector3.up;
             Vector3 delta = chest - center;
             float strengthAtPlayer = StrengthAt(center, delta);
