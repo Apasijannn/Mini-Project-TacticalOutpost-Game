@@ -22,6 +22,7 @@ namespace Outpost.Enemy
         public bool IsDead { get; private set; }
         /// <summary>Waktu (Time.time) tembakan kepala terakhir mengenai musuh mana pun. Dipakai HUD untuk umpan balik headshot.</summary>
         public static float LastHeadshotTime = -10f;
+        internal float LastPlayerDamage { get; private set; } = -100f;
         public Vector3 LastHitDirection { get; private set; }
         public bool LastHitWasHeadshot { get; private set; }
         internal Vector3 BlastDeathVelocity { get; private set; }
@@ -63,6 +64,7 @@ namespace Outpost.Enemy
 
         void ApplyDamage(float amount, Vector3 hitDirection)
         {
+            if (EnemyBrain.DamageSource == null && amount > 0) LastPlayerDamage = Time.time;
             LastHitDirection = hitDirection.sqrMagnitude > 0.0001f ? hitDirection.normalized : transform.forward;
             Health = Mathf.Max(0f, Health - amount);
             if (OnDamaged != null) OnDamaged(amount, LastHitDirection);

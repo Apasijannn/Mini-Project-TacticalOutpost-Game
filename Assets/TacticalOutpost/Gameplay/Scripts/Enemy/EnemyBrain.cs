@@ -18,6 +18,11 @@ namespace Outpost.Enemy
         enum TargetType { None, Player, Generator, Ally }
 
         public EnemyConfig config;
+        internal float PursuitBias;
+        internal bool Screamer;
+        internal bool Siege;
+        bool called;
+        internal string Role => Screamer ? "SCREAMER" : Siege ? "BREACHER" : config.kind == EnemyKind.Boss ? "BOSS" : "HUNTER";
         public Animator animator;
 
         public State CurrentState { get { return state; } }
@@ -273,7 +278,9 @@ namespace Outpost.Enemy
                 int distance = a.playerDistance.CompareTo(b.playerDistance);
                 return distance != 0 ? distance : a.GetInstanceID().CompareTo(b.GetInstanceID());
             });
-            int slots = Mathf.CeilToInt(active.Count * .5f);
+            var session = Outpost.Final.FinalSession.Instance;
+            float quota = session != null ? Mathf.Lerp(.32f, .72f, session.Pressure) : .5f;
+            int slots = Mathf.CeilToInt(active.Count * quota);
             foreach (var brain in playerCandidates) if (brain.closeThreat) slots--;
             for (int i = 0; i < playerCandidates.Count; i++)
             {
@@ -329,6 +336,19 @@ namespace Outpost.Enemy
             }
 
             bool playerKnown = playerAlive && (playerVisible || mem || dPlayer < 5f);
+            if (Screamer && !called && playerVisible && playerAlive)
+            {
+                called = true;
+                foreach (var other in active)
+                {
+                    if (other == null || other == this || (transform.position - other.transform.position).sqrMagnitude > 225f) continue;
+                    other.lastSeen = Time.time;
+                    other.lastKnownPos = playerTr.position;
+                    other.nextThink = 0;
+                }
+                WaveDirector.Instance?.Survival?.Alert("SCREAMER   /   Nearby hostiles alerted.");
+            }
+            if (playerKnown) playerScore += PursuitBias;
             if (state == State.Chase && targetType == TargetType.Player) playerScore += 0.08f;
             if (committedGenerator != null && !committedGenerator.IsAlive) committedGenerator = null;
             if (committedGenerator != null) bestGen = committedGenerator;
@@ -570,6 +590,7 @@ namespace Outpost.Enemy
 
             if (config.kind == EnemyKind.Boss && !enraged && health.Fraction <= config.enrageHealthFraction)
             {
+                WaveDirector.Instance?.Survival?.Alert("BOSS   /   Phase two. Keep moving.");
                 enraged = true; speedMul = config.enrageSpeedMultiplier; cooldownMul = config.enrageCooldownMultiplier;
                 if (animator != null) animator.speed = config.animSpeed * 1.15f;
                 pendingHit = false;

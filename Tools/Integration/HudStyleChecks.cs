@@ -70,6 +70,9 @@ public static class HudStyleChecks
             var manager=hp.GetComponentInChildren<WeaponManager>(true);
             Check(Text(hud.transform,"Ammo").font==GameMenu.Instance.monoFont,"Ammo typography does not match menu.");
             Check(Text(director.transform,"Banner").font==GameMenu.Instance.headingFont,"Banner typography does not match menu.");
+            var bearing=Text(hud.transform,"Bearing");
+            Check(bearing.text.Length==3&&int.TryParse(bearing.text,out var heading)&&heading>=0&&heading<360,"Invalid compass heading.");
+            Check(Text(director.transform,"Grid").text.Contains("100%"),"Generator integrity is missing from the HUD.");
             var edge=hud.GetComponentsInChildren<UnityEngine.UI.Image>().Single(i=>i.name=="Weapon panel orange edge");
             Check(edge.rectTransform.anchorMin.x==1&&edge.color==HudStyle.Amber,"Weapon orange line is not on the right.");
             manager.Select(0);await Task.Delay(150);Check(Text(hud.transform,"Ammo").text.Contains("30"),"Rifle ammo missing.");
@@ -97,6 +100,7 @@ public static class HudStyleChecks
             var bar=GeneratorHealth.All[0].GetComponent<GeneratorHealthBar>();
             var worldCanvas=(Canvas)typeof(GeneratorHealthBar).GetField("canvas",Hidden).GetValue(bar);
             Check(Text(worldCanvas.transform,"HP").text=="950 / 1000","Generator health display did not update.");
+            Check(Text(director.transform,"Grid").text.Contains("95%"),"HUD generator percentage is stale.");
             var bossVariant=director.catalog.variants.First(v=>v.id==director.bossVariantId);
             var boss=EnemyDebugSpawner.SpawnAt(bossVariant.prefab,hp.transform.position+hp.transform.forward*5);
             Check(boss!=null,"Could not spawn boss for health bar preview.");
@@ -108,6 +112,7 @@ public static class HudStyleChecks
             await Task.Delay(100);await Capture("HudBossTyping");await Task.Delay(700);await Capture("HudBossWarning");
             Check(Text(director.transform,"Banner").maxVisibleCharacters>=14,"Boss alert did not finish typing.");
             await Press(kb,Key.M);Check(MinimapController.Instance.IsLarge,"M did not open tactical map.");await Task.Delay(350);await Capture("HudLargeMap");
+            Check(bearing.GetComponentInParent<CanvasGroup>().alpha==0f,"The player HUD should yield to the tactical map.");
             await Press(kb,Key.Escape);Check(!MinimapController.Instance.IsLarge&&!GameMenu.Instance.IsPaused,"Escape map priority broke.");
             await LoadGame();await Task.Delay(650);await Capture("HudStyle");
             var result=new{passed=true,sharedMenuFonts=true,rectangularWeaponPanels=true,rightOrangeAccent=true,themedMinimapBorder=true,smallAndLargeMapInViewport=true,progressiveTyping=true,repeatedMessageDoesNotRestart=true,typingPausesWithMenu=true,electronicSound=true,masterVolumeAndPauseRespected=true,instantHealthAndAmmo=true,bossWarningRed=true,generatorHealthUpdated=true,weaponSwitchUpdated=true,noClippedHudText=true,viewport=new[]{Screen.width,Screen.height}};

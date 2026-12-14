@@ -102,14 +102,14 @@ namespace Outpost.PCG
             MakeCard(cards, 2, "MODE DUNGEON", "PROCEDURAL DUNGEON", "RESTORE POWER",
                 "Find a path through the shifting compound. Reach the generator to restore power.",
                 artwork, () => Launch(2));
-            MakeCard(cards, 3, "MODE FINAL", "FINAL OPERATION", "ADAPTIVE DEFENSE",
-                "Choose a map and defend the generator with VIPER. Each wave adapts to your performance.",
+            MakeCard(cards, 3, "MODE FINAL", "FINAL OPERATION", "ENDLESS SURVIVAL",
+                "Survive adaptive waves with VIPER. Extract after wave 3 or stay and chase your best score.",
                 artwork, () => { menu.PlayClick(); ShowRow(true, 0); });
             MakeCard(maps, 0, "MAP INDUSTRIAL", "INDUSTRIAL OUTPOST", "FIXED LAYOUT",
-                "Hold the original industrial complex with VIPER. Defend three lanes through three adaptive waves.",
+                "Hold three lanes with VIPER. Choose a perk between waves. Extraction unlocks after wave 3.",
                 Resources.Load<Texture2D>("PCG/Preview_MiniProject"), () => Launch(3));
             MakeCard(maps, 1, "MAP PROCEDURAL", "PROCEDURAL ARENA", "GENERATED LAYOUT",
-                "Deploy with VIPER to a newly generated arena. Defend the generator through three adaptive waves.",
+                "A different arena every run. Survive endless waves with VIPER or extract after wave 3.",
                 Resources.Load<Texture2D>("PCG/Preview_PCG"), () => Launch(3, FinalMode.Map.Procedural));
             Connect(cards);
             Connect(maps);

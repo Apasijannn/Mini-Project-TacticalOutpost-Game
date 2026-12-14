@@ -10,7 +10,7 @@ namespace Outpost.Final
 {
     /// <summary>
     /// Panel mode Final. Ringkas selalu tampil (seed, DDA, event, sekutu) + tag nama sekutu di dunia.
-    /// F10 detail (indikator performa, skor, output DDA, skor utility sekutu, titik taktis di dunia, log).
+    /// F11 detail (indikator performa, skor, output DDA, skor utility sekutu, titik taktis di dunia, log).
     /// F5 DDA on/off · F6/F7 difficulty +/- 0,2 (demo) · F9 eksperimen → Docs/Final/ExperimentResults.md.
     /// </summary>
     public sealed class FinalDebugView : MonoBehaviour
@@ -23,9 +23,9 @@ namespace Outpost.Final
             var s = FinalSession.Instance;
             var kb = Keyboard.current;
             if (s == null || kb == null || s.Profile == null) return;
-            if (kb.f10Key.wasPressedThisFrame) details = !details;
+            if (kb.f11Key.wasPressedThisFrame) details = !details;
             if (Time.timeScale <= 0f) return;
-            if (kb.f5Key.wasPressedThisFrame) { s.DdaEnabled = !s.DdaEnabled; s.Log("DDA " + (s.DdaEnabled ? "ON" : "OFF (baseline Mini Project values)")); }
+            if (kb.f5Key.wasPressedThisFrame) { s.ToggleDda(); s.Log("DDA " + (s.DdaEnabled ? "ON" : "OFF (baseline Mini Project values)")); }
             if (kb.f6Key.wasPressedThisFrame) s.ForceDifficulty(+0.2f);
             if (kb.f7Key.wasPressedThisFrame) s.ForceDifficulty(-0.2f);
             if (kb.f9Key.wasPressedThisFrame)
@@ -50,6 +50,7 @@ namespace Outpost.Final
             var cam = Camera.main;
             if (cam != null) { AllyTags(cam); if (details) TacticalMarkers(cam, s); }
 
+            if (!details || !s.Running) return;
             var blk = DynamicBlackoutSystem.Instance;
             string gridLine = blk != null
                 ? string.Format("Grid: {0}  light {1:0%}  (DDA flicker ×{2:0.00}  off ×{3:0.00}  thr {4:0%}/{5:0%}/{6:0%})",
@@ -75,7 +76,6 @@ namespace Outpost.Final
                     + "  HP " + a.Health.ToString("0") + "/" + a.MaxHealth.ToString("0") + "  kills " + a.Kills);
             }
             if (FinalViperOrders.FindViper() != null) lines.Add("[G] Hold  |  [H] Repair  |  [J] Auto  |  [K] Follow");
-            if (!details) { lines.Add("F10 details | F5 DDA on/off | F6/F7 difficulty +/-"); Panel(lines, 470f); return; }
 
             var w = s.Tracker.Current;
             var sc = s.PreviewScore;
@@ -103,7 +103,7 @@ namespace Outpost.Final
             lines.Add("LOG");
             foreach (var m in s.Messages.Take(6)) lines.Add("  " + m);
             lines.Add("Green = tactical point (cyan = occupied), red = rejected candidate");
-            lines.Add("F10 hide | F5 DDA on/off | F6/F7 difficulty +/- 0.2 | F9 experiments");
+            lines.Add("F11 hide | F5 DDA on/off | F6/F7 difficulty +/- 0.2 | F9 experiments");
             Panel(lines, 640f);
         }
 

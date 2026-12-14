@@ -76,13 +76,16 @@ namespace Outpost.Enemy
         void LateUpdate()
         {
             if (generator == null || canvas == null) return;
+            canvas.enabled = MinimapController.Instance == null || !MinimapController.Instance.IsLarge;
+            if (!canvas.enabled) return;
             if (cam == null) cam = Camera.main;
             if (cam == null) return;
 
             // posisi: tepat di atas sisi atas collider generator
             Vector3 c = generator.transform.position; float top = c.y + 2f;
             if (generator.Body != null) { var b = generator.Body.bounds; c = b.center; top = b.max.y; }
-            canvas.transform.position = new Vector3(c.x, top + heightAboveTop, c.z);
+            // Lift the full readout above the roofline when seen from street level.
+            canvas.transform.position = new Vector3(c.x, top + heightAboveTop + width * .15f, c.z);
             canvas.transform.rotation = cam.transform.rotation;
 
             float f = generator.Fraction;

@@ -38,16 +38,25 @@ namespace Outpost.Player
         Canvas canvas;
         Image[] cross = new Image[4];
         Image[] hitMark = new Image[4];
-        Image damageFlash, healthFill, healthBg, deathPanel, dot, crossImg, hitImg, headImg;
+        Image healthFill, healthTrail, deathPanel, dot, crossImg, hitImg, headImg;
+        HudFade damageFlash;
         float headUntil;
         TMP_Text ammoText, healthText, msgText, deathText, nameText, toastText;
         MilitaryText promptTyping, toastTyping, deathTyping;
-        Image toastPanel, promptPanel;
+        HudFade toastPanel, promptPanel;
+        HudCompass compass;
+        CanvasGroup visibility;
+        GameObject viper;
+        TMP_Text viperText;
+        string lastAction;
+        int lastAllyHp, lastHealth = -1, lastMax = -1, lastAmmo = -1, lastReserve = -1;
+        FpsWeapon lastWeapon;
+        float trail = 1f;
         bool deathShown;
         float hitUntil, flashAlpha, toastUntil;
         float spreadVis;
 
-        class Slot { public Image bg, accent, icon; public TMP_Text num; public RectTransform rt; public float t; }
+        class Slot { public Image bg, accent, icon; public TMP_Text num; public float t; }
         Slot[] slots;
 
         void Awake()
@@ -125,10 +134,13 @@ namespace Outpost.Player
             cg.transform.SetParent(transform, false);
             canvas = cg.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 50;
             var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
+            visibility = cg.AddComponent<CanvasGroup>();
             var root = cg.transform;
             var mid = new Vector2(0.5f, 0.5f);
 
-            damageFlash = MakeImage("DamageFlash", root, new Color(0.8f, 0f, 0f, 0f), Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
+            damageFlash = HudStyle.Fade("DamageFlash", root, mid, Vector2.zero, Vector2.zero);
+            damageFlash.edgeOnly = true;
+            damageFlash.color = Color.clear;
             var fr = (RectTransform)damageFlash.transform; fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one; fr.offsetMin = fr.offsetMax = Vector2.zero;
 
             Color cc = new Color(1f, 1f, 1f, 0.9f);
@@ -149,47 +161,57 @@ namespace Outpost.Player
             if (sprHitCross != null) { hitImg = MakeImage("HitSprite", root, new Color(1f, 1f, 1f, 0f), new Vector2(64, 64), Vector2.zero, mid); hitImg.sprite = sprHitCross; for (int i = 0; i < 4; i++) hitMark[i].enabled = false; }
             if (sprHeadCross != null) { headImg = MakeImage("HeadSprite", root, new Color(1f, 1f, 1f, 0f), new Vector2(84, 84), Vector2.zero, mid); headImg.sprite = sprHeadCross; }
 
-            promptPanel = MakeImage("Prompt panel", root, HudStyle.Panel, new Vector2(680, 58), Vector2.zero, new Vector2(.5f, .3f));
-            toastPanel = MakeImage("Message panel", root, HudStyle.Panel, new Vector2(680, 58), Vector2.zero, new Vector2(.5f, .36f));
+            compass = new HudCompass(root);
+            promptPanel = HudStyle.Fade("Prompt panel", root, new Vector2(.5f, .39f), Vector2.zero, new Vector2(480, 45));
+            toastPanel = HudStyle.Fade("Message panel", root, new Vector2(.5f, .32f), Vector2.zero, new Vector2(680, 46));
             promptPanel.enabled = toastPanel.enabled = false;
-            msgText = MakeText("Msg", root, 25, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.3f), Vector2.zero, new Vector2(650, 58), true);
-            toastText = MakeText("Toast", root, 25, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.36f), Vector2.zero, new Vector2(650, 58), true);
-            toastText.text = "";
-            promptTyping = msgText.gameObject.AddComponent<MilitaryText>(); toastTyping = toastText.gameObject.AddComponent<MilitaryText>();
+            msgText = MakeText("Msg", promptPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(455, 44), true);
+            toastText = MakeText("Toast", toastPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(650, 44), true);
+            promptTyping = msgText.gameObject.AddComponent<MilitaryText>();
+            toastTyping = toastText.gameObject.AddComponent<MilitaryText>();
 
-            // ----- kanan bawah: daftar slot senjata (slot 1 paling bawah, seperti HUD loadout game FPS) -----
+            // A single horizontal strip keeps the lower right clear above the readout.
             int n = manager != null && manager.weapons != null ? manager.weapons.Length : 0;
             slots = new Slot[n];
-            Vector2 br = new Vector2(1, 0);
-            MakeImage("Weapon panel", root, HudStyle.Panel, new Vector2(320, 132), new Vector2(-40, 40), br);
-            MakeImage("Weapon panel orange edge", root, HudStyle.Amber, new Vector2(3, 132), new Vector2(-40, 40), br);
-            var loadoutLabel = MakeText("Loadout label", root, 16, TextAnchor.LowerRight, br, new Vector2(-40, 336), new Vector2(320, 24), true); loadoutLabel.text = "LOADOUT"; loadoutLabel.color = HudStyle.Muted;
+            var br = Vector2.right;
+            var loadout = HudStyle.Fade("Loadout", root, br, new Vector2(-42, 42), new Vector2(526, 108)).transform;
+            HudStyle.Box("Weapon panel orange edge", loadout, br, Vector2.zero, new Vector2(4, 108), HudStyle.Amber);
+            nameText = MakeText("WeaponName", loadout, 23, TextAnchor.MiddleRight, br, new Vector2(-24, 8), new Vector2(220,32));
+            nameText.characterSpacing = 5;
+            ammoText = MakeText("Ammo", loadout, 58, TextAnchor.MiddleRight, br, new Vector2(-22,37), new Vector2(240,68), true);
             for (int i = 0; i < n; i++)
             {
-                var s = new Slot();
-                float y = 190f + i * 68f;
-                s.bg = MakeImage("Slot" + (i + 1), root, HudStyle.Panel, new Vector2(320, 58), new Vector2(-40, y), br);
-                s.rt = (RectTransform)s.bg.transform;
-                s.accent = MakeImage("Right orange edge", s.bg.transform, HudStyle.Amber, new Vector2(3, 58), Vector2.zero, new Vector2(1, 0));
-                s.num = MakeText("Num", s.bg.transform, 22, TextAnchor.MiddleLeft, new Vector2(0, 0.5f), new Vector2(16, 0), new Vector2(40, 40), true);
+                var s = slots[i] = new Slot();
+                float x = -205 - (n - i - 1) * 118;
+                s.bg = HudStyle.Box("Slot" + (i + 1), loadout, br, new Vector2(x, 17), new Vector2(112, 75), Color.clear);
+                s.accent = HudStyle.Box("Selection", s.bg.transform, br, Vector2.zero, new Vector2(112, 3), HudStyle.Amber);
+                s.num = MakeText("Num", s.bg.transform, 17, TextAnchor.MiddleCenter, br, new Vector2(-3, 4), new Vector2(22, 20), true);
                 s.num.text = (i + 1).ToString();
-                s.icon = MakeImage("Icon", s.bg.transform, HudStyle.Ivory, new Vector2(220, 52), new Vector2(-16, 0), new Vector2(1, 0.5f));
+                s.icon = HudStyle.Box("Icon", s.bg.transform, mid, new Vector2(0, 7), new Vector2(102, 44), HudStyle.Ivory);
                 s.icon.preserveAspect = true;
                 var w = manager.weapons[i];
                 if (w != null && w.icon != null) s.icon.sprite = w.icon; else s.icon.enabled = false;
-                slots[i] = s;
             }
-            nameText = MakeText("WeaponName", root, 26, TextAnchor.LowerRight, br, new Vector2(-60, 136), new Vector2(280, 36));
-            ammoText = MakeText("Ammo", root, 48, TextAnchor.LowerRight, br, new Vector2(-60, 78), new Vector2(280, 58), true);
-            var ammoLabel = MakeText("Ammo label", root, 14, TextAnchor.LowerRight, br, new Vector2(-60, 55), new Vector2(280, 22), true); ammoLabel.text = "MAG / RESERVE"; ammoLabel.color = HudStyle.Muted;
 
             var bl = Vector2.zero;
-            MakeImage("Vitals panel", root, HudStyle.Panel, new Vector2(320, 132), new Vector2(40, 40), bl);
-            MakeImage("Vitals orange edge", root, HudStyle.Amber, new Vector2(3, 132), new Vector2(40, 40), bl);
-            var vitals = MakeText("Vitals label", root, 16, TextAnchor.LowerLeft, bl, new Vector2(60, 140), new Vector2(280, 24), true); vitals.text = "VITALS"; vitals.color = HudStyle.Muted;
-            healthBg = MakeImage("HealthBg", root, new Color(.23f, .27f, .24f), new Vector2(280, 6), new Vector2(60, 62), bl);
-            healthFill = MakeImage("HealthFill", root, HudStyle.Amber, new Vector2(280, 6), new Vector2(60, 62), bl);
-            healthText = MakeText("HP", root, 44, TextAnchor.LowerLeft, bl, new Vector2(60, 82), new Vector2(280, 52), true);
+            var vitals = HudStyle.Fade("Vitals", root, bl, new Vector2(42,42), new Vector2(435, 108)).transform;
+            HudStyle.Box("Health accent", vitals, bl, Vector2.zero, new Vector2(4, 108), HudStyle.Amber);
+            HudStyle.Box("Cross horizontal", vitals, bl, new Vector2(25, 63), new Vector2(26, 8), HudStyle.Ivory);
+            HudStyle.Box("Cross vertical", vitals, bl, new Vector2(34, 54), new Vector2(8, 26), HudStyle.Ivory);
+            healthText = MakeText("HP", vitals, 45, TextAnchor.MiddleLeft, bl, new Vector2(66, 39), new Vector2(265, 58));
+            var track = HudStyle.Box("Health track", vitals, bl, new Vector2(25, 20), new Vector2(305, 12), new Color(1,1,1,.23f));
+            healthTrail = HudStyle.Box("Recent damage", track.transform, bl, Vector2.zero, new Vector2(305,12), HudStyle.Amber);
+            healthFill = HudStyle.Box("HealthFill", track.transform, bl, Vector2.zero, new Vector2(305,12), HudStyle.Ivory);
+            for (int i = 1; i < 5; i++)
+                HudStyle.Box("Division", track.transform, bl, new Vector2(61 * i - 2, 0), new Vector2(4,12), GameMenu.Ink);
+
+            var squad = HudStyle.Fade("Squad", root, bl, new Vector2(42, 157), new Vector2(380, 44));
+            viper = squad.gameObject;
+            var badge = HudStyle.Box("Ally", squad.transform, bl, new Vector2(15, 15), new Vector2(14,14), HudStyle.Ally);
+            badge.transform.localRotation = Quaternion.Euler(0,0,45);
+            viperText = MakeText("Ally status", squad.transform, 21, TextAnchor.MiddleLeft, bl, new Vector2(42, 3), new Vector2(324,40));
+            viperText.color = HudStyle.Ally;
+            viper.SetActive(false);
 
             deathPanel = MakeImage("DeathPanel", root, new Color(0.1f, 0f, 0f, 0.65f), Vector2.zero, Vector2.zero, mid);
             var dr = (RectTransform)deathPanel.transform; dr.anchorMin = Vector2.zero; dr.anchorMax = Vector2.one; dr.offsetMin = dr.offsetMax = Vector2.zero;
@@ -207,7 +229,7 @@ namespace Outpost.Player
                 var s = slots[i]; if (s == null) continue;
                 bool on = i == manager.CurrentIndex;
                 s.t = Mathf.MoveTowards(s.t, on ? 1f : 0f, 8f * Time.deltaTime);
-                s.bg.color = Color.Lerp(HudStyle.Panel, new Color(.18f, .15f, .09f, .96f), s.t);
+                s.bg.color = Color.Lerp(new Color(0,0,0,.25f), new Color(.76f,.29f,.055f,.23f), s.t);
                 s.accent.color = new Color(HudStyle.Amber.r, HudStyle.Amber.g, HudStyle.Amber.b, Mathf.Lerp(.3f, 1, s.t));
                 s.icon.color = Color.Lerp(new Color(1f, 1f, 1f, 0.6f), Color.white, s.t);
                 s.num.color = Color.Lerp(HudStyle.Muted, HudStyle.Amber, s.t);
@@ -219,17 +241,44 @@ namespace Outpost.Player
 
         void Update()
         {
+            bool mapOpen = MinimapController.Instance != null && MinimapController.Instance.IsLarge;
+            visibility.alpha = mapOpen && !deathShown ? 0 : 1;
+            if (controller != null && controller.playerCamera != null && !mapOpen)
+                compass.SetHeading(controller.playerCamera.transform.eulerAngles.y);
+            if (health != null && !health.IsDead)
+            {
+                var ally = Outpost.Final.FinalViperOrders.FindViper();
+                if (viper.activeSelf != (ally != null)) viper.SetActive(ally != null);
+                if (ally != null)
+                {
+                    var action = ally.Order == Outpost.Final.ViperOrder.Hold && ally.IsTargetable
+                        ? "HOLD" : Outpost.Final.AllyBrain.ActionNames[(int)ally.Action];
+                    int hp = Mathf.CeilToInt(ally.Health);
+                    if (lastAction != action || hp != lastAllyHp)
+                    {
+                        viperText.text = $"VIPER    <color=#FFFFFF>{hp} HP</color>     {action}";
+                        viperText.color = ally.IsTargetable ? HudStyle.Ally : HudStyle.Danger;
+                        lastAction = action;
+                        lastAllyHp = hp;
+                    }
+                }
+            }
             UpdateSlots();
             var wp = weapon;
             if (wp != null)
             {
-                nameText.text = wp.displayName.ToUpper();
+                if (wp != lastWeapon || wp.Ammo != lastAmmo || wp.Reserve != lastReserve)
                 {
-                    ammoText.text = wp.Ammo + "  <size=28>| " + wp.Reserve + "</size>";
-                    promptTyping.Speak((!wp.IsReloading && wp.Ammo == 0 && wp.Reserve > 0) ? "Press R to reload" :
-                                   (!wp.IsReloading && wp.Ammo == 0 && wp.Reserve == 0) ? "Out of ammo. Find a resupply." : "");
-                    promptPanel.enabled = msgText.text.Length > 0;
+                    if (wp != lastWeapon) nameText.text = wp.displayName.ToUpperInvariant();
+                    lastWeapon = wp;
+                    lastAmmo = wp.Ammo;
+                    lastReserve = wp.Reserve;
+                    ammoText.text = lastAmmo + "<size=26><color=#FFA14A> / </color><color=#E1E7EB>" + lastReserve + "</color></size>";
+                    ammoText.color = lastAmmo == 0 ? HudStyle.Danger : lastAmmo <= wp.magazineSize * .2f ? HudStyle.Amber : HudStyle.Ivory;
                 }
+                promptTyping.Speak((!wp.IsReloading && wp.Ammo == 0 && wp.Reserve > 0) ? "Press R to reload" :
+                               (!wp.IsReloading && wp.Ammo == 0 && wp.Reserve == 0) ? "Out of ammo. Find a resupply." : "");
+                promptPanel.enabled = msgText.text.Length > 0;
 
                 // crosshair melebar saat bergerak/menembak
                 float target = 8f;
@@ -266,13 +315,22 @@ namespace Outpost.Player
                 float left = toastUntil - Time.time;
                 var c = toastText.color; c.a = Mathf.Clamp01(left / 0.5f); toastText.color = c;
                 toastPanel.enabled = left > 0;
+                toastPanel.color = new Color(.018f, .026f, .04f, .85f * c.a);
             }
             if (health != null)
             {
-                float f = health.Health / health.maxHealth;
-                healthFill.rectTransform.sizeDelta = new Vector2(280f * f, 6);
-                healthFill.color = f < .3f ? HudStyle.Danger : HudStyle.Amber;
-                healthText.text = Mathf.CeilToInt(health.Health) + " <size=20>/ " + Mathf.CeilToInt(health.maxHealth) + " HP</size>";
+                float f = Mathf.Clamp01(health.Health / Mathf.Max(1, health.maxHealth));
+                trail = Mathf.MoveTowards(Mathf.Max(trail, f), f, Time.deltaTime * .54f);
+                healthTrail.rectTransform.sizeDelta = new Vector2(305 * trail, 12);
+                healthFill.rectTransform.sizeDelta = new Vector2(305 * f, 12);
+                healthText.color = healthFill.color = f < .3f ? HudStyle.Danger : HudStyle.Ivory;
+                int hp = Mathf.CeilToInt(health.Health), max = Mathf.CeilToInt(health.maxHealth);
+                if (lastHealth != hp || lastMax != max)
+                {
+                    lastHealth = hp;
+                    lastMax = max;
+                    healthText.text = hp + " <size=21><color=#D7E0E6>/ " + max + " HP</color></size>";
+                }
                 if (health.IsDead)
                 {
                     var view = GetComponent<PlayerDeathView>();
@@ -283,7 +341,8 @@ namespace Outpost.Player
                 }
             }
             flashAlpha = Mathf.MoveTowards(flashAlpha, 0f, 0.8f * Time.deltaTime);
-            damageFlash.color = new Color(0.75f, 0f, 0f, flashAlpha);
+            float critical = health != null && health.Health < health.maxHealth * .3f ? .22f : 0;
+            damageFlash.color = new Color(.85f, .012f, 0, Mathf.Max(critical, flashAlpha * 1.5f));
         }
     }
 }

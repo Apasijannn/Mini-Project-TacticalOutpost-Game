@@ -1,6 +1,6 @@
 # Mode Final Project — Tactical Outpost: BLACKOUT (MODE 04)
 
-Kartu keempat di layar **CHOOSE YOUR OPERATION**: **MODE 04 — FINAL OPERATION**. Map tetap map industrial statis Mini Project (tidak ada objek yang di-spawn acak). Di atas map dan wave asli ditambahkan tiga sistem yang saling terhubung:
+Panduan Mode 4 terbaru ada di [Endless Survival dan demo EAS](Survival.md). Pemain bisa memilih Industrial Outpost atau Procedural Arena. Siklus wave berulang sampai kalah atau berhasil evakuasi.
 
 ```text
 Player Performance ──► Dynamic Difficulty Adjustment ──► PCG (event wave) + parameter wave/zombie + bobot Utility AI sekutu ──► Perubahan gameplay
@@ -8,18 +8,18 @@ Player Performance ──► Dynamic Difficulty Adjustment ──► PCG (event 
   HP generator hilang, kill)    difficulty, maxStep 0,2)         bobot varian, drop chance, event, perilaku sekutu)
 ```
 
-Mini Project, PCG, dan Procedural Dungeon tetap jalan seperti sebelumnya. File lama yang disentuh: `EnemyBrain.cs` (hook sekutu, kosong di mode lain) dan `PcgModeSelect.cs` (kartu ke-4). Backup asli: `Docs/Final/Backup/*.orig`.
+Rincian di bawah mendokumentasikan sistem dasar Mode 4. Perubahan survival, model ML, kontrol, dan batas uji ada di panduan terbaru.
 
 ## Cara mencoba
 
 1. Play → **START OPERATION** → **MODE 04 FINAL OPERATION**.
-2. Panel kanan atas: seed, DDA, event aktif/berikutnya, status sekutu. **F10** = detail.
+2. Pilih map lalu tekan **F10** untuk melihat AI Director.
 3. Tag biru di atas sekutu: callsign + aksi Utility AI + HP.
 
 | Tombol | Fungsi |
 |---|---|
-| F10 | Panel detail: indikator performa live, skor DDA, output DDA, skor utility sekutu, titik taktis di dunia, log |
-| F5 | DDA on/off (off = nilai asli Mini Project, untuk pembanding) |
+| F10 / F11 / F12 | AI Director, detail titik dan log, aktifkan atau nonaktifkan model |
+| F5 | DDA on/off (off = tekanan netral, event dan eskalasi siklus tetap aktif) |
 | F6 / F7 | Paksa difficulty +0,2 / −0,2 (demo) |
 | F9 | Eksperimen otomatis → `Docs/Final/ExperimentResults.md` |
 | F8 → F1..F4 | Debug bawaan game (spawn / kill-all) |
@@ -53,7 +53,7 @@ Parameter: **Tactical Outpost → Final → Create or Select Profile** (`Resourc
 | Bobot Utility AI sekutu | support/repair naik | intercept naik | `AllyBrain` |
 | Budget event PCG | kecil | besar | `WaveEventPlanner` |
 
-## 2. PCG (tanpa spawn objek map)
+## 2. PCG event dan titik taktis
 
 **a. Event wave** (`WaveEventPlanner`): weighted random (bobot bergeser oleh difficulty) + budget + generate-and-test, seeded `System.Random` per wave.
 
@@ -88,9 +88,9 @@ Model Insurgent dan AK-47 diambil dari player (clone), pose dihitung dengan IK d
 
 Dievaluasi tiap 0,3 detik, hysteresis +0,1. Lapisan tembak paralel: target = zombie dengan skor ancaman tertinggi yang terlihat (dekat generator, dekat player, boss, bela diri). Tembakan sekutu membuat zombie menoleh (`EnemyBrain.AllyNoise`, `DamageSource`), zombie bisa menyerang sekutu. HP 0 → DOWN 15 detik → kembali di generator.
 
-Perintah manual: **G** jaga titik yang dibidik, **H** perbaiki generator, **J** kembali ke Auto, atau **K** ikuti pemain. VIPER berhenti beberapa meter dari pemain saat Follow. Perintah lain menggantikan Follow; setelah selesai repair atau tumbang, VIPER kembali ke Auto.
+Gunakan **G** untuk menjaga titik yang dibidik, **H** untuk memperbaiki generator, **J** untuk kembali ke Auto, atau **K** untuk mengikuti pemain. Saat Follow aktif, VIPER berhenti beberapa meter dari pemain. Perintah lain menggantikan Follow. Setelah selesai memperbaiki generator atau tumbang, VIPER kembali ke Auto.
 
-## Verifikasi
+## Verifikasi versi awal sebelum Endless Survival
 
 - Compile Unity 6000.3.23f1: 0 error.
 - Smoke test Play Mode otomatis (`Tactical Outpost → Final → Smoke Test`): mode Final berjalan 3 wave sampai selesai, difficulty 0,50 → 0,70 → 0,79, zombie 24 → 40 → 56, event terpilih tiap wave, sekutu menembak dan pindah aksi; Mini Project tetap 24 zombie wave 1, `Allies = 0`.

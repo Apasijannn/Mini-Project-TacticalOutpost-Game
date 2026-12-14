@@ -66,7 +66,20 @@ namespace Outpost.Final
         float nextPlan;
         WaveEvent? previousEvent;
         readonly List<string> messages = new List<string>();
-        readonly List<ScriptableObject> clones = new List<ScriptableObject>();
+        float[] originalWeights;
+        internal SurvivalForest Forest { get; private set; }
+        internal PerformanceWindow LastWindow { get; private set; }
+        internal float PreviousDifficulty { get; private set; }
+        internal float DropRate => drops != null ? drops.normalDropChance : 0;
+        internal float Pressure => DdaEnabled ? Difficulty : .5f;
+        internal float RepairBonus => wave.Survival != null ? wave.Survival.RepairBonus : 1f;
+        public void ToggleDda()
+        {
+            DdaEnabled = !DdaEnabled;
+            DdaOut = DdaModel.Output(Profile, Pressure);
+            ApplyOutputs();
+            PlanNextWave();
+        }
         readonly Dictionary<Light, float> lightBackup = new Dictionary<Light, float>();
         bool fogBackupSet, fogWas; float fogDensityWas; Color fogColorWas; FogMode fogModeWas; float ambientWas;
         float eventSight = 1f, eventSpeed = 1f, eventCooldown = 1f;
@@ -74,7 +87,7 @@ namespace Outpost.Final
         static readonly FieldInfo MaxHealthField = typeof(EnemyHealth).GetField("<MaxHealth>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
         static readonly FieldInfo HealthField = typeof(EnemyHealth).GetField("<Health>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        Canvas canvas; TMP_Text eventTitle, eventSub; Image eventPanel, eventEdge; MilitaryText eventTyping; float eventUntil;
+        Canvas canvas; TMP_Text eventTitle, eventSub; HudFade eventPanel; Image eventEdge; MilitaryText eventTyping; float eventUntil;
 
         void Awake() { Instance = this; }
 
@@ -92,7 +105,7 @@ namespace Outpost.Final
             Seed = FinalMode.SelectedMap == FinalMode.Map.Procedural
                 ? PCG.PcgSession.Instance.Seed : FinalMode.NextSeed(Profile);
             Difficulty = Skill = FinalMode.CarriedDifficulty ?? Profile.startDifficulty;
-            DdaOut = DdaModel.Output(Profile, Difficulty);
+            DdaOut = DdaModel.Output(Profile, Pressure);
             PreviewDifficulty = Difficulty;
             drops = FindAnyObjectByType<DropManager>();
             baseDrop = drops != null ? drops.normalDropChance : 0.3f;
@@ -104,6 +117,7 @@ namespace Outpost.Final
                 runtimeCatalog = Instantiate(wave.catalog); runtimeCatalog.name = "EnemyCatalog (Final runtime)";
                 runtimeCatalog.variants = wave.catalog.variants.Select(v => new EnemyVariant { id = v.id, prefab = v.prefab, kind = v.kind, minWave = v.minWave, maxWave = v.maxWave, weight = v.weight }).ToList();
                 wave.catalog = runtimeCatalog;
+                originalWeights = runtimeCatalog.variants.Select(v => v.weight).ToArray();
                 var normal = runtimeCatalog.variants.FirstOrDefault(v => v.prefab != null && v.kind == EnemyKind.Normal);
                 var na = normal != null ? normal.prefab.GetComponent<NavMeshAgent>() : null;
                 AgentTypeId = na != null ? na.agentTypeID : 0;
@@ -112,7 +126,9 @@ namespace Outpost.Final
             Tracker = gameObject.AddComponent<PerformanceTracker>();
             Tracker.Begin(PlayerHealth.Instance);
             EnemyHealth.AnySpawned += OnEnemySpawned;
-            wave.OnWaveStarted += OnWaveStarted;
+            Forest = new SurvivalForest();
+            wave.OnWavePreparing += PrepareWave;
+            wave.OnWaveStarted += StartEvent;
             wave.OnDefeat += OnDefeat;
             wave.OnVictory += OnVictory;
 
@@ -128,6 +144,8 @@ namespace Outpost.Final
             if (FinalMode.SelectedMap == FinalMode.Map.Industrial)
                 gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave.GetComponent<GeneratorDestruction>());
             gameObject.AddComponent<FinalDebugView>();
+            wave.Survival = gameObject.AddComponent<SurvivalRun>();
+            wave.Survival.Bind(this, wave);
             ApplyOutputs();
             ready = true;
             PlanNextWave();
@@ -138,9 +156,8 @@ namespace Outpost.Final
         {
             if (Instance == this) Instance = null;
             EnemyHealth.AnySpawned -= OnEnemySpawned;
-            if (wave != null) { wave.OnWaveStarted -= OnWaveStarted; wave.OnDefeat -= OnDefeat; wave.OnVictory -= OnVictory; }
+            if (wave != null) { wave.OnWavePreparing -= PrepareWave; wave.OnWaveStarted -= StartEvent; wave.OnDefeat -= OnDefeat; wave.OnVictory -= OnVictory; }
             ClearEventEffects();
-            foreach (var c in clones) if (c != null) Destroy(c);
             if (runtimeCatalog != null) Destroy(runtimeCatalog);
         }
 
@@ -156,73 +173,91 @@ namespace Outpost.Final
         /// <summary>Pratinjau bergulir: difficulty sementara dari performa wave berjalan → isi definisi wave berikutnya sebelum banner muncul.</summary>
         void PlanNextWave()
         {
-            if (!Running || wave.CurrentPhase == WaveDirector.Phase.Banner || wave.CurrentPhase == WaveDirector.Phase.Spawning) return;
+            if (!Running) return;
             int next = wave.CurrentWave + 1;
-            if (next > wave.TotalWaves) return;
-            float d = Difficulty, s = Skill;
+            float d = Pressure, s = Skill;
             if (wave.CurrentWave > 0 && DdaEnabled)
             {
                 PreviewScore = DdaModel.Score(Profile, Tracker.Current);
-                DdaModel.Step(Profile, PreviewScore.score, ref s, ref d);
+                DdaModel.Step(Profile, Forest.Blend(PreviewScore, Tracker.Current), ref s, ref d);
             }
             PreviewDifficulty = d;
-            NextEvent = WaveEventPlanner.Plan(Profile, Seed, next, wave.TotalWaves, d, previousEvent);
-            wave.waves[next - 1].perSide = PlannedPerSide(next, DdaModel.Output(Profile, d), NextEvent);
+            NextEvent = WaveEventPlanner.Plan(Profile, Seed, next, wave.Definition(next).boss ? next : -1, d, previousEvent);
+            wave.Definition(next).perSide = PlannedPerSide(next, DdaModel.Output(Profile, d), NextEvent);
         }
 
         int PlannedPerSide(int waveNumber, DdaOutput o, WaveEventPlan plan)
         {
             float f = (DdaEnabled ? o.countMultiplier : 1f) * (plan != null && plan.Has(WaveEvent.Horde) ? Profile.hordeCountFactor : 1f);
-            return Mathf.Max(2, Mathf.RoundToInt(basePerSide[waveNumber - 1] * f));
+            int cycle = (waveNumber - 1) / basePerSide.Length;
+            int baseline = basePerSide[(waveNumber - 1) % basePerSide.Length];
+            return Mathf.Clamp(Mathf.RoundToInt((baseline + Mathf.Min(12, cycle * 2)) * f), 2, 32);
         }
 
-        void OnWaveStarted(int n)
+        void StartEvent(int n)
+        {
+            ApplyEvent(CurrentEvent);
+            wave.Survival.MissionBriefing();
+        }
+
+        void PrepareWave(int n)
         {
             // 1) DDA: evaluasi performa wave sebelumnya (wave 1 memakai difficulty awal)
-            var window = Tracker.Cut();
+            var window = LastWindow = Tracker.Cut();
+            PreviousDifficulty = Pressure;
+            LastScore = DdaModel.Score(Profile, window);
             if (n > 1 && DdaEnabled)
             {
-                LastScore = DdaModel.Score(Profile, window);
-                float d = Difficulty, s = Skill;
-                DdaModel.Step(Profile, LastScore.score, ref s, ref d);
+                float d = Pressure, s = Skill;
+                DdaModel.Step(Profile, Forest.Blend(LastScore, window), ref s, ref d);
                 Log(string.Format("DDA wave {0} → acc {1:0%} ({2:0.00}) · dmg {3:0} ({4:0.00}) · gen -{5:0} ({6:0.00}) · kills {7} ({8:0.00}) → perf {9:0.00} · skill {10:0.00} · difficulty {11:0.00} → {12:0.00}",
                     n - 1, window.Accuracy, LastScore.accuracy, window.damageTaken, LastScore.damage, window.generatorLoss, LastScore.generator,
                     window.kills, LastScore.killRate, LastScore.score, s, Difficulty, d));
                 Skill = s; Difficulty = d;
             }
-            DdaOut = DdaModel.Output(Profile, Difficulty);
+            DdaOut = DdaModel.Output(Profile, Pressure);
 
             // 2) PCG: event wave (seed + difficulty yang sudah dikunci)
-            CurrentEvent = WaveEventPlanner.Plan(Profile, Seed, n, wave.TotalWaves, Difficulty, previousEvent);
+            CurrentEvent = WaveEventPlanner.Plan(Profile, Seed, n, wave.Definition(n).boss ? n : -1, Pressure, previousEvent);
             previousEvent = CurrentEvent.primary;
-            wave.waves[n - 1].perSide = PlannedPerSide(n, DdaOut, CurrentEvent);   // dibaca ulang SpawnWave tiap iterasi
+            wave.Definition(n).perSide = PlannedPerSide(n, DdaOut, CurrentEvent);   // dibaca ulang SpawnWave tiap iterasi
             ApplyOutputs();
-            ApplyEvent(CurrentEvent);
+            PlanNextWave();
 
-            string line = "W" + n + "  D " + Difficulty.ToString("0.00") + " " + DdaModel.Label(Difficulty) + "  " + CurrentEvent.Title + "  zombies " + wave.waves[n - 1].perSide * 2;
+            string line = "W" + n + "  D " + Difficulty.ToString("0.00") + " " + DdaModel.Label(Difficulty) + "  " + CurrentEvent.Title + "  zombies " + wave.Definition(n).perSide * 2;
             History.Add(line);
+            if (History.Count > 5) History.RemoveAt(0);
             Log("Wave " + n + ": " + CurrentEvent.Title + " (budget " + CurrentEvent.budget.ToString("0.0") + ", attempts " + CurrentEvent.attempts
-                + ", rejected " + CurrentEvent.RejectionText + ") · zombies " + wave.waves[n - 1].perSide * 2);
+                + ", rejected " + CurrentEvent.RejectionText + ") · zombies " + wave.Definition(n).perSide * 2);
             WriteCsv(n - 1, window);
         }
 
         /// <summary>Terapkan output DDA ke parameter runtime (interval spawn, bobot varian, drop chance).</summary>
+        internal void RefreshDrops()
+        {
+            if (drops != null) drops.normalDropChance = Mathf.Clamp01((DdaEnabled ? DdaOut.dropChance : baseDrop) + (wave.Survival != null ? wave.Survival.SupplyBonus : 0));
+        }
+
         void ApplyOutputs()
         {
             var o = DdaOut;
             bool horde = CurrentEvent != null && CurrentEvent.Has(WaveEvent.Horde);
             wave.spawnInterval = (DdaEnabled ? o.spawnInterval : baseInterval) * (horde ? Profile.hordeIntervalFactor : 1f);
-            if (drops != null) drops.normalDropChance = DdaEnabled ? o.dropChance : baseDrop;
-            if (runtimeCatalog != null && DdaEnabled)
-                foreach (var v in runtimeCatalog.variants)
-                    if (v.kind == EnemyKind.Normal) v.weight = DdaModel.VariantWeight(Profile, v.id, Difficulty, v.weight);
+            RefreshDrops();
+            if (runtimeCatalog != null)
+                for (int i = 0; i < runtimeCatalog.variants.Count; i++)
+                {
+                    var v = runtimeCatalog.variants[i];
+                    if (v.kind == EnemyKind.Normal)
+                        v.weight = DdaEnabled ? DdaModel.VariantWeight(Profile, v.id, Difficulty, originalWeights[i]) : originalWeights[i];
+                }
         }
 
         /// <summary>Demo/debug: paksa difficulty naik/turun (F6/F7).</summary>
         public void ForceDifficulty(float delta)
         {
             Difficulty = Skill = Mathf.Clamp01(Difficulty + delta);
-            DdaOut = DdaModel.Output(Profile, Difficulty);
+            DdaOut = DdaModel.Output(Profile, Pressure);
             ApplyOutputs();
             Log("Difficulty forced to " + Difficulty.ToString("0.00") + " (" + DdaModel.Label(Difficulty) + ")");
         }
@@ -240,10 +275,15 @@ namespace Outpost.Final
             c.runSpeed = src.runSpeed * spd * eventSpeed;
             c.attackCooldown = src.attackCooldown * eventCooldown;
             c.sightRadius = src.sightRadius * eventSight;
-            clones.Add(c);
+            c.memoryTime *= Mathf.Lerp(.72f, 1.4f, Pressure);
+            e.gameObject.AddComponent<RuntimeEnemyConfig>().owned = c;
             e.config = c;
             var brain = e.GetComponent<EnemyBrain>();
-            if (brain != null) brain.config = c;
+            if (brain != null)
+            {
+                brain.config = c;
+                wave.Survival.AssignRole(brain);
+            }
             if (MaxHealthField != null && HealthField != null) { MaxHealthField.SetValue(e, c.maxHealth); HealthField.SetValue(e, c.maxHealth); }
         }
 
@@ -281,7 +321,15 @@ namespace Outpost.Final
             if (plan.Has(WaveEvent.SupplyDrop)) DropSupplies(plan.wave);
             var info = WaveEventPlanner.Info(plan.primary);
             bool danger = info.cost >= 1.5f;
-            ShowEvent(plan.Title, plan.assistSupply && plan.primary != WaveEvent.SupplyDrop ? info.subtitle + " Command sent extra supplies." : info.subtitle, danger);
+            string title = plan.Title, description = info.subtitle;
+            if (plan.primary == WaveEvent.ClearNight && wave.Survival.Modifier.Length > 0)
+            {
+                title = wave.Survival.Modifier;
+                danger = title == "GRID OVERLOAD";
+                description = danger ? "Stabilize the marked relay to bring the lights back." : "Watch the perimeter through the storm.";
+            }
+            if (plan.assistSupply && plan.primary != WaveEvent.SupplyDrop) description += " Command sent extra supplies.";
+            ShowEvent(title, description, danger);
         }
 
         void ClearEventEffects()
@@ -421,7 +469,8 @@ namespace Outpost.Final
         {
             try
             {
-                string dir = Application.isEditor ? Path.Combine(Application.dataPath, "../Docs/Final") : Application.persistentDataPath;
+                string dir = Application.isBatchMode ? Path.Combine(Application.dataPath, "../Library/SurvivalQA")
+                    : Application.isEditor ? Path.Combine(Application.dataPath, "../Docs/Final") : Application.persistentDataPath;
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, "SessionLog.csv");
                 bool header = !File.Exists(path);
@@ -429,7 +478,7 @@ namespace Outpost.Final
                 {
                     if (header) sw.WriteLine("time,seed,dda,wave,shots,hits,accuracy,damage_taken,generator_loss,kills,ally_kills,seconds,performance,skill,difficulty,event,zombies_next,result");
                     var s = DdaModel.Score(Profile, w);
-                    int nextIndex = Mathf.Clamp(evaluatedWave, 0, wave.waves.Length - 1);
+                    int nextIndex = evaluatedWave % wave.waves.Length;
                     sw.WriteLine(string.Join(",", new[] {
                         System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), Seed.ToString(), DdaEnabled ? "on" : "off", evaluatedWave.ToString(),
                         w.shots.ToString(), w.hits.ToString(), w.Accuracy.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture),
@@ -451,11 +500,15 @@ namespace Outpost.Final
             cg.transform.SetParent(transform, false);
             canvas = cg.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 61;
             var sc = cg.GetComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
-            var anchor = new Vector2(.5f, .56f);
-            eventPanel = HudStyle.Box("Event panel", cg.transform, anchor, Vector2.zero, new Vector2(760, 110), Color.clear);
-            eventEdge = HudStyle.Box("Event edge", cg.transform, anchor, new Vector2(-380, 0), new Vector2(3, 110), Color.clear);
-            eventTitle = HudStyle.Text("Event title", cg.transform, 44, TextAnchor.MiddleCenter, anchor, new Vector2(0, 16), new Vector2(720, 56));
-            eventSub = HudStyle.Text("Event sub", cg.transform, 20, TextAnchor.MiddleCenter, anchor, new Vector2(0, -32), new Vector2(720, 30), true);
+            var anchor = Vector2.one;
+            eventPanel = HudStyle.Fade("Event", cg.transform, anchor, new Vector2(-42,-200), new Vector2(540,114));
+            eventPanel.color = Color.clear;
+            eventEdge = HudStyle.Box("Event edge", eventPanel.transform, anchor, Vector2.zero, new Vector2(4,114), Color.clear);
+            eventTitle = HudStyle.Text("Event title", eventPanel.transform, 28, TextAnchor.MiddleRight, anchor, new Vector2(-23,-6), new Vector2(440,38));
+            eventSub = HudStyle.Text("Event sub", eventPanel.transform, 18, TextAnchor.UpperRight, anchor, new Vector2(-23,-46), new Vector2(425,66), true);
+            eventSub.enableAutoSizing = true;
+            eventSub.fontSizeMin = 15;
+            eventSub.fontSizeMax = 18;
             eventTyping = eventTitle.gameObject.AddComponent<MilitaryText>();
             eventTitle.color = Color.clear; eventSub.color = Color.clear;
         }
@@ -465,7 +518,7 @@ namespace Outpost.Final
             if (eventTitle == null) return;
             eventTitle.color = danger ? HudStyle.Danger : HudStyle.Amber;
             eventSub.color = HudStyle.Ivory;
-            eventTyping.Speak("// " + title);
+            eventTyping.Speak(title);
             eventSub.text = sub;
             eventEdge.color = danger ? HudStyle.Danger : HudStyle.Amber;
             eventPanel.color = new Color(HudStyle.Panel.r, HudStyle.Panel.g, HudStyle.Panel.b, .9f);
@@ -475,6 +528,7 @@ namespace Outpost.Final
         void UpdateEventBanner()
         {
             if (eventTitle == null) return;
+            if (GameMenu.Instance != null && GameMenu.Instance.IsPaused) eventUntil += Time.unscaledDeltaTime;
             float a = Mathf.Clamp01((eventUntil - Time.unscaledTime) / 0.5f);
             if (MinimapController.Instance != null && MinimapController.Instance.IsLarge) a = 0f;
             var c = eventTitle.color; c.a = a; eventTitle.color = c;

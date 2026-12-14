@@ -95,13 +95,9 @@ namespace Outpost.UI
 
         static Sprite SvgSprite(string name)
         {
-            var texture = Resources.Load<Texture2D>("Dungeon/Icons/minimap-" + name);
-            if (texture == null)
-            {
-                Debug.LogError("Could not load Dungeon minimap SVG texture: " + name);
-                return null;
-            }
-            return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
+            var sprite = Resources.Load<Sprite>("Dungeon/Icons/" + name);
+            if (sprite == null) Debug.LogError("Missing Dungeon minimap icon: " + name);
+            return sprite;
         }
 
         void OnDied(EnemyHealth h) { Hide(); }

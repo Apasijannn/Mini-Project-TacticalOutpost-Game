@@ -42,6 +42,7 @@ namespace Outpost.UI
         Light sun; float prevSun;
         Texture2D borderTexture;
         Sprite borderSprite;
+        TMPro.TMP_Text mapHint, heading;
         const float BaseRT = 256f;   // ukuran RT asli aset (dasar kalibrasi ikon)
 
         void Awake() { Instance = this; }
@@ -109,10 +110,6 @@ namespace Outpost.UI
                     image.raycastTarget = false;
                 }
                 else if (image.name == "Fund") image.color = HudStyle.Panel;
-                else if (image.name == "AngleTextG")
-                {
-                    image.color = HudStyle.Panel; image.rectTransform.anchoredPosition = new Vector2(0, 150);
-                }
                 else if (image.name == "Radar") image.color = new Color(HudStyle.Amber.r, HudStyle.Amber.g, HudStyle.Amber.b, .15f);
             }
             foreach (var label in map.GetComponentsInChildren<Text>(true))
@@ -120,6 +117,15 @@ namespace Outpost.UI
                 if (GameMenu.Instance != null && GameMenu.Instance.font != null) label.font = GameMenu.Instance.font;
                 label.color = HudStyle.Ivory;
             }
+            // Replace the upscaled legacy angle sprite with a crisp bearing on the expanded map.
+            if (ms != null && ms.AngleTextG != null) ms.AngleTextG.SetActive(false);
+            if (mp != null) mp.AngleText = 0;
+            var mid = new Vector2(.5f,.5f);
+            var hint = HudStyle.Fade("Map shortcut", map, mid, new Vector2(0,-155), new Vector2(194,31));
+            mapHint = HudStyle.Text("Map hint", hint.transform, 18, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(174,31));
+            mapHint.characterSpacing = 6;
+            var title = HudStyle.Fade("Tactical map", map, mid, new Vector2(0,155), new Vector2(194,26));
+            heading = HudStyle.Text("Map bearing", title.transform, 15, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(170,25));
             sun = RenderSettings.sun;
             if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
             if (mapCam != null) mapCam.enabled = false;   // dirender manual (~20x per detik) supaya hemat
@@ -141,14 +147,25 @@ namespace Outpost.UI
         void Apply(float e, bool force)
         {
             if (map == null || holder == null) return;
-            float s = Mathf.Lerp(smallScale, largeScale, e);
+            float s = Mathf.Lerp(smallScale, Mathf.Min(largeScale, holder.rect.height / 350f), e);
+            if (heading != null)
+            {
+                if (force || heading.transform.parent.gameObject.activeSelf != IsLarge)
+                {
+                    heading.transform.parent.gameObject.SetActive(IsLarge);
+                    mapHint.text = IsLarge ? "<color=#FF943F>[M]</color>  CLOSE MAP" : "<color=#FF943F>[M]</color>  TAC MAP";
+                    mapHint.fontSize = IsLarge ? 12 : 18;
+                }
+                if (IsLarge && player != null)
+                    heading.SetText("TAC MAP    <color=#FF943F>{0:000}</color>", Mathf.RoundToInt(player.eulerAngles.y) % 360);
+            }
             map.localScale = new Vector3(s, s, 1f);
 
             Vector2 size = holder.rect.size;
             Vector2 smallPos = new Vector2(-size.x * 0.5f + margin + 153f * s, size.y * 0.5f - margin - 175f * s);
             map.anchoredPosition = Vector2.Lerp(smallPos, Vector2.zero, e);
 
-            if (dim != null) dim.color = new Color(0f, 0f, 0f, 0.42f * e);
+            if (dim != null) dim.color = new Color(.008f, .014f, .022f, .71f * e);
 
             if (mapCam != null && mp != null)
             {

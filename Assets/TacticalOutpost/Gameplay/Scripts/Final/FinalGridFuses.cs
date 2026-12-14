@@ -18,7 +18,7 @@ namespace Outpost.Final
         FinalSession session;
         WaveDirector director;
         DynamicBlackoutSystem grid;
-        Image panel;
+        HudFade panel;
         TMP_Text status, actions;
         int shownSpares = -1, shownSeconds = -1;
         LaneId shownCircuit, shownAim;
@@ -36,10 +36,11 @@ namespace Outpost.Final
             director.OnIntermission += IssueFuse;
 
             var bottom = new Vector2(0.5f, 0f);
-            panel = HudStyle.Box("Fuse panel", hud, bottom, new Vector2(0f, 32f), new Vector2(590f, 62f), HudStyle.Panel);
+            panel = HudStyle.Fade("Fuse panel", hud, bottom, new Vector2(0f, 33f), new Vector2(654f, 68f));
             status = HudStyle.Text("Fuse stock", hud, 20, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 63f), new Vector2(560f, 25f), true);
             actions = HudStyle.Text("Fuse actions", hud, 17, TextAnchor.MiddleCenter, bottom, new Vector2(0f, 38f), new Vector2(560f, 25f), true);
-            actions.color = HudStyle.Muted;
+            status.color = HudStyle.Amber;
+            actions.color = HudStyle.Ivory;
         }
 
         void OnDestroy()
@@ -59,8 +60,7 @@ namespace Outpost.Final
             if (session == null || panel == null) return;
             bool visible = session.Running && player != null && !player.IsDead
                 && (MinimapController.Instance == null || !MinimapController.Instance.IsLarge);
-            if (panel.enabled != visible) panel.enabled = status.enabled = actions.enabled = visible;
-            if (!visible) return;
+            if (!visible) { panel.enabled = status.enabled = actions.enabled = false; return; }
 
             var gen = session.Generator;
             Vector3 center = player.transform.position + Vector3.up;
@@ -81,6 +81,7 @@ namespace Outpost.Final
                 full = gen.Health >= gen.maxHealth;
             }
 
+            panel.enabled = status.enabled = actions.enabled = nearby || Spares > 0 || grid.FuseLane != LaneId.None;
             Refresh(nearby, full, aimed, grid.FuseLane, Mathf.CeilToInt(grid.PowerSecondsRemaining));
         }
 
@@ -93,7 +94,7 @@ namespace Outpost.Final
                 return;
             }
             float before = gen.Health;
-            gen.Repair(session.Profile.fuseRepairAmount);
+            gen.Repair(session.Profile.fuseRepairAmount * session.RepairBonus);
             Spares--;
             HudEvents.ShowToast($"FUSE USED  //  GENERATOR +{gen.Health - before:0} HP", Success);
         }
@@ -144,7 +145,7 @@ namespace Outpost.Final
             else if (!nearby) actions.text = "MOVE TO THE GENERATOR TO USE A FUSE";
             else
             {
-                string repair = full ? "GENERATOR FULL" : $"[E] REPAIR +{session.Profile.fuseRepairAmount:0} HP";
+                string repair = full ? "GENERATOR FULL" : $"[E] REPAIR +{session.Profile.fuseRepairAmount * session.RepairBonus:0} HP";
                 string power = circuit != LaneId.None ? "LANE FUSE INSTALLED"
                     : aimed == LaneId.None ? "FACE AN APPROACH TO ARM IT" : $"[F] ARM {LaneLabel(aimed)}  {session.Profile.fusePowerSeconds:0}s";
                 actions.text = repair + "    |    " + power;

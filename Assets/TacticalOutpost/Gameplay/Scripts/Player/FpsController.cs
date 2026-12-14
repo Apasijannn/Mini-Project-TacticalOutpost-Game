@@ -64,6 +64,46 @@ namespace Outpost.Player
         float bobTimer;
         float eyeHeight;
         float fovCurrent;
+        float lastSprint = -5f, burstEnd, burstReady, slideEnd, slideReady, landing, surfaceCheck;
+        float surfacePitch = 1;
+        Vector3 slideDir, mantleStart, mantleEnd;
+        bool climbing;
+        float mantleTime;
+        internal bool Sliding => Time.time < slideEnd;
+        bool Burst => IsSprinting && Time.time < burstEnd;
+        int SolidMask => ~LayerMask.GetMask("Player","Enemy","Marker","Ignore Raycast","UI");
+
+        bool StartMantle()
+        {
+            Vector3 p = transform.position;
+            if (!Physics.Raycast(p + Vector3.up * .48f, transform.forward, out var face,
+                    1.15f, SolidMask, QueryTriggerInteraction.Ignore) || Mathf.Abs(face.normal.y) > .35f) return false;
+            Vector3 probe = p + transform.forward * (face.distance + cc.radius + .18f) + Vector3.up * 1.6f;
+            if (!Physics.Raycast(probe,Vector3.down,out var top,1.14f,SolidMask,QueryTriggerInteraction.Ignore)
+                || top.normal.y < .8f || top.point.y - p.y > 1.38f) return false;
+            float radius = cc.radius * .96f;
+            Vector3 end = top.point + Vector3.up * .065f;
+            Vector3 raised = new Vector3(p.x,end.y+.12f,p.z);
+            Vector3 low = Vector3.up * radius, high = Vector3.up * (standHeight-radius);
+            if (Physics.CheckCapsule(end+low,end+high,radius,SolidMask,QueryTriggerInteraction.Ignore)
+                || Physics.CapsuleCast(raised+low,raised+high,radius,transform.forward,Vector3.Distance(raised,end),SolidMask,QueryTriggerInteraction.Ignore)
+                || Physics.SphereCast(p+high,radius,Vector3.up,out _,raised.y-p.y,SolidMask,QueryTriggerInteraction.Ignore)) return false;
+            mantleStart = p;
+            mantleEnd = end;
+            velocity = Vector3.zero;
+            mantleTime = 0;
+            climbing = true;
+            return true;
+        }
+
+        void Mantle()
+        {
+            mantleTime = Mathf.Min(1,mantleTime + Time.deltaTime / .46f);
+            var target = Vector3.Lerp(mantleStart,mantleEnd,Mathf.SmoothStep(0,1,(mantleTime-.47f)/.53f));
+            target.y = Mathf.Lerp(mantleStart.y,mantleEnd.y+.12f,Mathf.SmoothStep(0,1,mantleTime/.47f));
+            var collision = cc.Move(target-transform.position);
+            if (mantleTime >= 1 || (collision & CollisionFlags.Above) != 0) climbing = false;
+        }
 
         void Awake()
         {
@@ -127,6 +167,33 @@ namespace Outpost.Player
             }
             input = Vector2.ClampMagnitude(input, 1f);
 
+            if (Outpost.Final.FinalMode.Active)
+            {
+                if (Time.timeScale <= 0) return;
+                if (climbing) { Mantle(); return; }
+                if (wantSprint && kb.leftShiftKey.wasPressedThisFrame)
+                {
+                    if (Time.time-lastSprint < .33f && Time.time >= burstReady && input.y > 0)
+                    {
+                        burstEnd = Time.time + 1.65f;
+                        burstReady = Time.time + 4;
+                    }
+                    lastSprint = Time.time;
+                }
+                if (!wantSprint || input.y <= 0) burstEnd = 0;
+                if (cc.isGrounded && IsSprinting && !IsCrouching && wantCrouch &&
+                    Time.time >= slideReady && HorizontalVelocity.magnitude > 4.5f)
+                {
+                    slideDir = HorizontalVelocity.normalized;
+                    slideEnd = Time.time + .55f;
+                    slideReady = Time.time + 1.4f;
+                    burstEnd = 0;
+                }
+                if (Sliding) wantCrouch = true;
+                if (jump && cc.isGrounded && input.y > 0 && !wantCrouch && !IsCrouching && StartMantle()) return;
+                if (cc.isGrounded && velocity.y < -5f) landing = Mathf.Min(.115f,-velocity.y*.01f);
+            }
+
             // jongkok (tidak boleh berdiri bila ada langit-langit)
             if (wantCrouch) IsCrouching = true;
             else if (IsCrouching && CanStand()) IsCrouching = false;
@@ -135,6 +202,8 @@ namespace Outpost.Player
             float target = IsCrouching ? crouchSpeed : (IsSprinting ? sprintSpeed : walkSpeed);
 
             Vector3 wish = (transform.right * input.x + transform.forward * input.y) * target;
+            if (Burst) wish *= 1.23f;
+            if (Sliding) wish = slideDir * Mathf.Lerp(3.4f, sprintSpeed * 1.22f, (slideEnd-Time.time)/.55f);
             Vector3 h = Vector3.MoveTowards(new Vector3(velocity.x, 0, velocity.z), wish, acceleration * Time.deltaTime);
             velocity.x = h.x; velocity.z = h.z;
 
@@ -159,7 +228,18 @@ namespace Outpost.Player
             if (stepSrc.clip != want) { stepSrc.clip = want; stepSrc.Play(); }
             else if (!stepSrc.isPlaying) stepSrc.Play();
             stepSrc.volume = IsCrouching ? crouchVolume : (IsSprinting ? runVolume : walkVolume);
-            stepSrc.pitch = IsCrouching ? 0.85f : 1f;
+            if (Outpost.Final.FinalMode.Active && Time.time >= surfaceCheck)
+            {
+                surfaceCheck = Time.time + .25f;
+                surfacePitch = 1;
+                if (Physics.Raycast(transform.position + Vector3.up*.2f,Vector3.down,out var hit,.6f,SolidMask,QueryTriggerInteraction.Ignore))
+                {
+                    var material = hit.collider.sharedMaterial;
+                    string surface = (material != null ? material.name : hit.collider.name).ToLowerInvariant();
+                    surfacePitch = surface.Contains("metal") ? 1.14f : surface.Contains("grass") || surface.Contains("dirt") ? .89f : 1;
+                }
+            }
+            stepSrc.pitch = surfacePitch * (Sliding ? .65f : Burst ? 1.12f : IsCrouching ? .85f : 1f);
         }
 
         bool CanStand()
@@ -177,7 +257,7 @@ namespace Outpost.Player
 
             Vector3 bob = Vector3.zero;
             float speed = HorizontalVelocity.magnitude;
-            if (headBob && cc.isGrounded && speed > 0.2f)
+            if (headBob && !Sliding && cc.isGrounded && speed > 0.2f)
             {
                 bobTimer += Time.deltaTime * (IsSprinting ? 11f : IsCrouching ? 6f : 8f);
                 float amp = IsSprinting ? 0.045f : 0.025f;
@@ -185,12 +265,14 @@ namespace Outpost.Player
             }
             else bobTimer = 0f;
 
+            landing = Mathf.MoveTowards(landing,0,Time.deltaTime*.69f);
+            if (headBob) bob.y -= landing;
             cameraRoot.localPosition = new Vector3(0f, eyeHeight, 0f) + bob;
             SetRecoil(recoilPitch, recoilYaw);
 
             if (playerCamera != null)
             {
-                float f = baseFov * fovMultiplier * (IsSprinting ? 1.06f : 1f);
+                float f = baseFov * fovMultiplier * (Burst ? 1.12f : Sliding ? 1.08f : IsSprinting ? 1.06f : 1f);
                 fovCurrent = Mathf.Lerp(fovCurrent, f, 10f * Time.deltaTime);
                 playerCamera.fieldOfView = fovCurrent;
             }
@@ -206,6 +288,8 @@ namespace Outpost.Player
         /// <summary>Pindahkan player ke posisi/arah tertentu (dipakai respawn).</summary>
         public void Teleport(Vector3 pos, float yaw)
         {
+            climbing = false;
+            slideEnd = burstEnd = landing = 0;
             cc.enabled = false;
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
