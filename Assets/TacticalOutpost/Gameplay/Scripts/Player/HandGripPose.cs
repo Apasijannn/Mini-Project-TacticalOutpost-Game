@@ -21,15 +21,6 @@ namespace Outpost.Player
             middle = Quaternion.Euler(middleAngles);
             distal = Quaternion.Euler(tipAngles);
         }
-
-        // The thumb base opposes the palm. The two remaining bones share a local
-        // hinge in the Insurgent bind pose, so their curls form one continuous arc.
-        public FingerPose(Vector3 baseAngles, Vector3 curlAxis, float middleCurl, float tipCurl)
-        {
-            proximal = Quaternion.Euler(baseAngles);
-            middle = Quaternion.AngleAxis(middleCurl, curlAxis);
-            distal = Quaternion.AngleAxis(tipCurl, curlAxis);
-        }
     }
 
     /// <summary>Immutable grip-space calibration shared by the player and VIPER.</summary>
@@ -83,7 +74,8 @@ namespace Outpost.Player
             middle: new FingerPose(10.5f, 33.2f, 33.7f, -12.4f),
             ring: new FingerPose(-7.2f, 36.1f, 31.7f, -3.1f),
             pinky: new FingerPose(-27.9f, 29.4f, 41.4f, 24.7f),
-            thumb: new FingerPose(new Vector3(-2.2f, -14.6f, -4.7f), new Vector3(0, 1, -.102f), middleCurl: 15.8f, tipCurl: 9.3f),
+            // The last joint turns toward the grip, not along the middle joint's local axis.
+            thumb: new FingerPose(new Vector3(-4.2f, -12.7f, -11.3f), new Vector3(-0.8f, 12.9f, 6.9f), new Vector3(0.2f, -1.5f, 13.3f)),
             thumbOpposition: 8f);
 
         public static readonly HandGripPose PistolRight = new HandGripPose(

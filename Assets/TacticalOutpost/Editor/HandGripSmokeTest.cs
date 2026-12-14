@@ -121,8 +121,14 @@ namespace Outpost.EditorTools
                 for (int i = 1; i < joints.Length - 1; ++i)
                     CheckArc(joints[i], requireCurl: true);
 
-                var thumbMiddle = joints[joints.Length - 1].parent.parent;
+                var tip = joints[joints.Length - 1];
+                var distal = tip.parent;
+                var thumbMiddle = distal.parent;
                 var thumbBase = thumbMiddle.parent;
+                // Test the bend relative to a straight continuation, not just the tip position.
+                Vector3 curl = Vector3.ProjectOnPlane(tip.position - distal.position, distal.position - thumbMiddle.position);
+                if (Vector3.Dot(curl, grip.right) <= 0f)
+                    throw new InvalidOperationException("Left thumb tip must curl inward toward the rifle.");
                 float bend = Vector3.Angle(thumbBase.position - wrist.position, thumbMiddle.position - thumbBase.position);
                 if (bend > 45f)
                     throw new InvalidOperationException($"Support thumb folds {bend:F1} degrees at the wrist.");
