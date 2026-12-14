@@ -184,6 +184,7 @@ public static class SetupCinematicMenu
                 var controller = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<GameMenu>(true)).Single();
                 Undo.RecordObject(controller, "Style cinematic menu");
                 controller.headingFont = heading; controller.bodyFont = body; controller.monoFont = mono;
+                if (controller.mainMenu) controller.playerPrefab = player;
                 controller.manualEntries=entries.ToArray(); controller.previewSpawns=spawns; controller.previewTargets=targets;
                 EditorSceneManager.MarkSceneDirty(scene);
                 if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Could not save menu fonts.");

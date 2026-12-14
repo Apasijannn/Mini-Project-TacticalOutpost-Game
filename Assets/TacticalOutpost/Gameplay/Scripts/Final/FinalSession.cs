@@ -89,7 +89,8 @@ namespace Outpost.Final
 
             Profile = FinalProfile.Load();
             DdaEnabled = Profile.ddaEnabled;
-            Seed = FinalMode.NextSeed(Profile);
+            Seed = FinalMode.SelectedMap == FinalMode.Map.Procedural
+                ? PCG.PcgSession.Instance.Seed : FinalMode.NextSeed(Profile);
             Difficulty = Skill = FinalMode.CarriedDifficulty ?? Profile.startDifficulty;
             DdaOut = DdaModel.Output(Profile, Difficulty);
             PreviewDifficulty = Difficulty;
@@ -124,7 +125,8 @@ namespace Outpost.Final
             BuildUi();
             var blackout = DynamicBlackoutSystem.EnsureInstalled();
             gameObject.AddComponent<FinalGridFuses>().Bind(this, wave, blackout, canvas.transform);
-            gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave.GetComponent<GeneratorDestruction>());
+            if (FinalMode.SelectedMap == FinalMode.Map.Industrial)
+                gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave.GetComponent<GeneratorDestruction>());
             gameObject.AddComponent<FinalDebugView>();
             ApplyOutputs();
             ready = true;

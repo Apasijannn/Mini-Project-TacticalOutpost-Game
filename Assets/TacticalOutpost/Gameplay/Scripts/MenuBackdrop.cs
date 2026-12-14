@@ -1,5 +1,5 @@
 using System.Collections;
-using Unity.AI.Navigation;
+using UnityEngine.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.AI;
@@ -21,8 +21,13 @@ namespace Outpost.UI
 
         IEnumerator Start()
         {
+            // The operator is rendered by a separate camera nested under the menu.
             foreach (var root in gameObject.scene.GetRootGameObjects())
-                if (View == null) View = root.GetComponentInChildren<Camera>(true);
+                if (root.TryGetComponent(out Camera camera) && camera.targetTexture == null)
+                {
+                    View = camera;
+                    break;
+                }
             if (View == null) yield break;
             var listener = View.GetComponent<AudioListener>();
             if (listener != null) listener.enabled = false;
@@ -42,18 +47,42 @@ namespace Outpost.UI
             }
             SceneManager.SetActiveScene(environment);
             View.tag = "MainCamera";
-            View.cullingMask = ~((1 << 8) | (1 << 14) | (1 << 30));
+            View.cullingMask = ~((1 << 8) | (1 << 14) | (1 << MenuOperator.Layer) | (1 << 30));
             View.clearFlags = CameraClearFlags.Skybox;
-            View.fieldOfView = 54f;
+            var cameraData = View.GetUniversalAdditionalCameraData();
+            cameraData.renderPostProcessing = true;
+            cameraData.requiresDepthTexture = true;
+            var volume = View.gameObject.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 100;
+            var focus = volume.profile.Add<DepthOfField>();
+            focus.mode.Override(DepthOfFieldMode.Gaussian);
+            focus.gaussianStart.Override(1f);
+            focus.gaussianEnd.Override(11f);
+            focus.gaussianMaxRadius.Override(1.25f);
+            var grade = volume.profile.Add<ColorAdjustments>();
+            grade.postExposure.Override(-.65f);
+            grade.saturation.Override(-19f);
+            var vignette = volume.profile.Add<Vignette>();
+            vignette.intensity.Override(.4f);
+            vignette.smoothness.Override(.6f);
+            SetOverview(false);
             View.nearClipPlane = .2f;
             View.farClipPlane = 500f;
             View.allowHDR = true;
-            View.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             View.enabled = true;
             if (listener != null) listener.enabled = true;
             startedAt = Time.unscaledTime;
             SpawnPreview();
             Ready = true;
+            AnimateView();
+        }
+
+        bool overview;
+        public void SetOverview(bool enabled)
+        {
+            overview = enabled;
+            View.fieldOfView = overview ? 54f : 38f;
             AnimateView();
         }
 
@@ -97,6 +126,11 @@ namespace Outpost.UI
             Vector3 position = new Vector3(-67f + Mathf.Sin(t * .055f) * 3f,
                 33f + Mathf.Sin(t * .11f) * .55f, -73f + Mathf.Sin(t * .075f) * 2f);
             Vector3 target = new Vector3(-10f + Mathf.Sin(t * .06f) * 1.5f, 5.5f, 5f);
+            if (!overview)
+            {
+                position = new Vector3(-19f + .65f * Mathf.Sin(t * .15f), 7.7f, 11f);
+                target = new Vector3(-5f, 4f + .09f * Mathf.Sin(t * .21f), -23f);
+            }
             View.transform.SetPositionAndRotation(position, Quaternion.LookRotation(target - position));
         }
     }

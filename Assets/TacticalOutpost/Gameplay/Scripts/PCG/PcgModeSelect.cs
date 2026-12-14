@@ -1,203 +1,188 @@
-using System.Collections;
+using Outpost.Dungeon;
+using Outpost.Final;
+using Outpost.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using Outpost.UI;
-using Outpost.Dungeon;
-using Outpost.Final;
 
 namespace Outpost.PCG
 {
-    /// <summary>
-    /// Pemilih mode setelah START OPERATION: Mini Project (game asli), Procedural Content Generation (Modul 09),
-    /// atau Procedural Dungeon (Modul 10, kartu ketiga; lihat Outpost.Dungeon.DungeonMode).
-    /// Ditempel otomatis ke GameMenu di scene menu oleh PcgMode; GameMenu sendiri tidak diubah.
-    /// Dua kartu berdampingan (kiri-kanan): gambar preview map, judul, dan deskripsi.
-    /// Gambar preview = render map asli, dibuat lewat menu Tactical Outpost → PCG → Capture Mode Previews
-    /// dan disimpan di Resources/PCG/Preview_MiniProject.png dan Preview_PCG.png.
-    /// </summary>
     public sealed class PcgModeSelect : MonoBehaviour
     {
-        public const string MiniPreviewPath = "PCG/Preview_MiniProject";
-        public const string PcgPreviewPath = "PCG/Preview_PCG";
-        public const string DungeonPreviewPath = "Dungeon/Preview_Dungeon";
-
+        const float Gap = 32, CoverHeight = 420;
         GameMenu menu;
-        GameObject chooser;
+        GameObject chooser, modeRow, mapRow;
         CanvasGroup group;
-        Button firstChoice;
+        readonly MenuChoice[] cards = new MenuChoice[4], maps = new MenuChoice[2];
+        TMP_Text category, heading, objective;
 
-        IEnumerator Start()
+        public void Open()
         {
-            menu = GetComponent<GameMenu>();
-            Button start = null;
-            for (int frame = 0; frame < 60 && start == null; frame++)
-            {
-                yield return null;                                   // tunggu GameMenu selesai membangun UI
-                foreach (var b in GetComponentsInChildren<Button>(true))
-                    if (b.name == "START") { start = b; break; }
-            }
-            if (start == null) { Debug.LogWarning("[PCG] Tombol START OPERATION tidak ditemukan; pemilih mode tidak dipasang.", this); yield break; }
-            start.onClick.RemoveAllListeners();
-            start.onClick.AddListener(Open);
-            BuildUi();
-            chooser.SetActive(false);
+            if (chooser == null) BuildUi();
+            menu.ShowOperations(true);
+            chooser.SetActive(true);
+            ShowRow(false, 0);
+        }
+
+        void ShowRow(bool pickMap, int index)
+        {
+            modeRow.SetActive(!pickMap);
+            mapRow.SetActive(pickMap);
+            category.text = pickMap ? "BLACKOUT   /   FINAL OPERATION" : "BLACKOUT   /   OPERATIONS";
+            heading.text = pickMap ? "SELECT MAP" : "SELECT MODE";
+            group.alpha = 0;
+            EventSystem.current.SetSelectedGameObject((pickMap ? maps : cards)[index].gameObject);
         }
 
         void Update()
         {
             if (chooser == null || !chooser.activeSelf) return;
-            group.alpha = Mathf.MoveTowards(group.alpha, 1f, Time.unscaledDeltaTime * 5f);
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) Close();
+            group.alpha = Mathf.MoveTowards(group.alpha, 1, Time.unscaledDeltaTime * 7f);
+            if (GameMenu.BackPressed) Close();
         }
 
-        void Open()
+        void Close()
         {
-            chooser.SetActive(true); group.alpha = 0f;
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(firstChoice.gameObject);
+            if (mapRow.activeSelf)
+            {
+                ShowRow(false, 3);
+                return;
+            }
+            chooser.SetActive(false);
+            menu.ShowOperations(false);
         }
 
-        void Close() { chooser.SetActive(false); }
-
-        /// <summary>0 = Mini Project, 1 = PCG, 2 = Procedural Dungeon, 3 = Final Project.</summary>
-        void Launch(int mode)
+        void Launch(int mode, FinalMode.Map map = FinalMode.Map.Industrial)
         {
             PcgMode.Active = mode == 1;
             DungeonMode.Active = mode == 2;
             FinalMode.Active = mode == 3;
+            FinalMode.SelectedMap = map;
             chooser.SetActive(false);
+            menu.PlayClick();
             menu.StartGame();
         }
 
-        // ---------------------------------------------------------------- UI
-
-        // Empat kartu berdampingan; lebar kartu dihitung dari jumlah kartu, gambar tetap 16:9.
-        const int Cards = 4;
-        const float PanelW = 1800, PanelH = 820, Gap = 30, CardH = 590;
-        const float CardW = (PanelW - 80 - Gap * (Cards - 1)) / Cards, ImageH = CardW * 9f / 16f;
-
         void BuildUi()
         {
+            menu = GetComponent<GameMenu>();
             chooser = new GameObject("PCG Mode Select", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             chooser.transform.SetParent(transform, false);
-            var canvas = chooser.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 205;
+            var canvas = chooser.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 205;
             var scaler = chooser.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             group = chooser.AddComponent<CanvasGroup>();
 
-            var shade = Box("Shade", chooser.transform, 0, 0, 0, 0, new Color(.015f, .025f, .027f, .86f));
-            var sr = shade.rectTransform; sr.anchorMin = Vector2.zero; sr.anchorMax = Vector2.one; sr.offsetMin = sr.offsetMax = Vector2.zero;
-            shade.raycastTarget = true;
+            var shade = menu.Box("Shade", chooser.transform, 0, 0, 0, 0, new Color(.042f, .061f, .083f, .70f)).rectTransform;
+            shade.anchorMin = Vector2.zero;
+            shade.anchorMax = Vector2.one;
+            shade.offsetMin = shade.offsetMax = Vector2.zero;
+            var frame = menu.At("Frame", chooser.transform, 0, 0, 1920, 1080);
+            frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(.5f, .5f);
+            frame.anchoredPosition = Vector2.zero;
 
-            var frame = At("Frame", chooser.transform, 0, 0, 1920, 1080);
-            frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(.5f, .5f); frame.anchoredPosition = Vector2.zero;
+            category = menu.Label("Category", frame, "", 192, 94, 1500, 32, 20, GameMenu.Signal, menu.monoFont);
+            heading = menu.Label("Heading", frame, "", 189, 131, 1536, 92, 66, GameMenu.Paper, menu.headingFont);
+            objective = menu.Label("Objective", frame, "", 192, 821, 1536, 94, 29, GameMenu.Paper, menu.bodyFont, TextAlignmentOptions.Center);
+            modeRow = menu.At("Modes", frame, 192, 250, 1536, 530).gameObject;
+            mapRow = menu.At("Maps", frame, 192, 250, 1536, 530).gameObject;
 
-            var panel = Box("Mode panel", frame, (1920 - PanelW) / 2, (1080 - PanelH) / 2, PanelW, PanelH, GameMenu.Panel).rectTransform;
-            Box("Top edge", panel, 0, 0, PanelW, 2, GameMenu.Amber);
-            Label("Category", panel, "OUTPOST COMMAND  /  SELECT OPERATION MODE", 40, 30, 900, 25, 15, GameMenu.Amber, menu.monoFont);
-            Label("Heading", panel, "CHOOSE YOUR OPERATION", 38, 60, 1000, 66, 52, GameMenu.Ivory, menu.headingFont);
-            MakeBackButton(panel, PanelW - 200, 30, 160, 45);
-
-            float cardY = 150;
-            firstChoice = MakeCard("MODE MINI PROJECT", panel, 40, cardY, "MODE 01", "MINI PROJECT", "Original industrial outpost. Focus: Game AI.",
-                "The existing industrial map. Three fixed lanes and 21 fixed spawn points. Gameplay and zombie AI stay exactly as before (perception, memory, FSM + utility).",
-                MiniPreviewPath, () => Launch(0));
-            var pcgCard = MakeCard("MODE PCG", panel, 40 + (CardW + Gap), cardY, "MODE 02", "PROCEDURAL CONTENT GENERATION", "Seeded procedural arena (Module 09).",
-                "A new arena is assembled from the project's own assets every match: gates, obstacles, spawn points, supply caches. Same seed = same layout. Every placement is validated.",
-                PcgPreviewPath, () => Launch(1));
-            var dungeonCard = MakeCard("MODE DUNGEON", panel, 40 + (CardW + Gap) * 2, cardY, "MODE 03", "PROCEDURAL DUNGEON", "BSP room-corridor dungeon (Module 10).",
-                "A walled compound is generated from a grid every run: BSP rooms, L-corridors, start, goal, zombies and supplies. Validated with BFS. Reach the generator to restore power.",
-                DungeonPreviewPath, () => Launch(2));
-
-            var finalCard = MakeCard("MODE FINAL", panel, 40 + (CardW + Gap) * 3, cardY, "MODE 04", "FINAL OPERATION", "DDA + PCG events + ally AI (Final Project).",
-                "The original static outpost, now adaptive. Difficulty follows your performance, every wave rolls a procedural event, and an AI squadmate defends the generator with you.",
-                MiniPreviewPath, () => Launch(3));
-
-            // Navigasi keyboard/gamepad kiri-kanan antar kartu (berantai).
-            firstChoice.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = pcgCard };
-            pcgCard.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = firstChoice, selectOnRight = dungeonCard };
-            dungeonCard.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = pcgCard, selectOnRight = finalCard };
-            finalCard.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = dungeonCard };
-
-            Label("Footer", panel, "Modes 01, 02, 04: protect the generator for 3 waves.  Mode 03: reach the generator.   ← → select  ·  ENTER start  ·  ESC back",
-                40, PanelH - 50, PanelW - 80, 30, 15, GameMenu.Muted, menu.monoFont);
-        }
-
-        Button MakeCard(string name, Transform parent, float x, float y, string tag, string title, string hint, string description,
-            string previewPath, UnityEngine.Events.UnityAction action)
-        {
-            var bg = Box(name, parent, x, y, CardW, CardH, Color.white); bg.raycastTarget = true;
-            var button = bg.gameObject.AddComponent<Button>(); button.targetGraphic = bg;
-            var colors = button.colors;
-            colors.normalColor = new Color(.075f, .095f, .095f, .96f);
-            colors.highlightedColor = new Color(.20f, .15f, .07f, 1f);
-            colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = new Color(.32f, .22f, .08f, 1f);
-            colors.fadeDuration = .12f; button.colors = colors;
-
-            // Gambar preview map.
-            var sprite = Resources.Load<Sprite>(previewPath);
-            var shot = Box("Preview", bg.transform, 0, 0, CardW, ImageH, sprite != null ? Color.white : new Color(.03f, .04f, .04f, 1f));
-            if (sprite != null) { shot.sprite = sprite; shot.preserveAspect = false; }
-            else Label("No preview", shot.transform, "PREVIEW MAP BELUM DIBUAT\nTactical Outpost → PCG/Dungeon → Capture Preview", 0, 0, CardW, ImageH, 16,
-                GameMenu.Muted, menu.monoFont, TextAlignmentOptions.Center);
-            Box("Preview shade", bg.transform, 0, ImageH - 70, CardW, 70, new Color(0f, 0f, 0f, .45f));
-
-            var tagBox = Box("Tag", bg.transform, 16, 16, 110, 30, GameMenu.Amber);
-            Label("Tag text", tagBox.transform, tag, 0, 0, 110, 30, 15, new Color(.055f, .07f, .065f), menu.monoFont, TextAlignmentOptions.Center);
-
-            // Sorot kartu terpilih: garis amber bawah gambar + tepi kiri.
-            Box("Accent", bg.transform, 0, ImageH, CardW, 4, GameMenu.Amber);
-            Box("Edge", bg.transform, 0, 0, 3, CardH, GameMenu.Amber);
-
-            var head = Label("Title", bg.transform, title, 24, ImageH + 20, CardW - 48, 40, 30, GameMenu.Ivory, menu.headingFont);
-            head.enableAutoSizing = true; head.fontSizeMin = 18; head.fontSizeMax = 30;            // judul panjang tetap satu baris
-            Label("Hint", bg.transform, hint, 24, ImageH + 64, CardW - 48, 24, 15, GameMenu.Amber, menu.monoFont);
-            Label("Description", bg.transform, description, 24, ImageH + 96, CardW - 48, CardH - ImageH - 110, 18, GameMenu.Muted, menu.bodyFont);
-
-            button.onClick.AddListener(action);
-            return button;
-        }
-
-        void MakeBackButton(Transform parent, float x, float y, float width, float height)
-        {
-            var image = Box("BACK", parent, x, y, width, height, Color.white); image.raycastTarget = true;
-            var button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
-            var colors = button.colors;
-            colors.normalColor = new Color(.085f, .11f, .11f, .92f);
-            colors.highlightedColor = new Color(.20f, .25f, .24f);
-            colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = new Color(.29f, .34f, .31f);
-            colors.fadeDuration = .12f; button.colors = colors;
+            var artwork = Resources.Load<Texture2D>("BlackoutOperations");
+            MakeCard(cards, 0, "MODE MINI PROJECT", "MINI PROJECT", "OUTPOST DEFENSE",
+                "Defend the generator for three waves. Watch the three approach lanes and keep the power on.",
+                artwork, () => Launch(0));
+            MakeCard(cards, 1, "MODE PCG", "PROCEDURAL ARENA", "RANDOM LAYOUT",
+                "Survive three waves in a new layout. Scout the gates, cover and supply caches before the first attack.",
+                artwork, () => Launch(1));
+            MakeCard(cards, 2, "MODE DUNGEON", "PROCEDURAL DUNGEON", "RESTORE POWER",
+                "Find a path through the shifting compound. Reach the generator to restore power.",
+                artwork, () => Launch(2));
+            MakeCard(cards, 3, "MODE FINAL", "FINAL OPERATION", "ADAPTIVE DEFENSE",
+                "Choose a map and defend the generator with VIPER. Each wave adapts to your performance.",
+                artwork, () => { menu.PlayClick(); ShowRow(true, 0); });
+            MakeCard(maps, 0, "MAP INDUSTRIAL", "INDUSTRIAL OUTPOST", "FIXED LAYOUT",
+                "Hold the original industrial complex with VIPER. Defend three lanes through three adaptive waves.",
+                Resources.Load<Texture2D>("PCG/Preview_MiniProject"), () => Launch(3));
+            MakeCard(maps, 1, "MAP PROCEDURAL", "PROCEDURAL ARENA", "GENERATED LAYOUT",
+                "Deploy with VIPER to a newly generated arena. Defend the generator through three adaptive waves.",
+                Resources.Load<Texture2D>("PCG/Preview_PCG"), () => Launch(3, FinalMode.Map.Procedural));
+            Connect(cards);
+            Connect(maps);
+            menu.BuildPrompts(frame, "A / D", "NAVIGATE");
+            var back = menu.Box("BACK", frame, 1640, 989, 174, 52, new Color(1, 1, 1, .13f));
+            back.raycastTarget = true;
+            var button = back.gameObject.AddComponent<Button>();
             button.navigation = new Navigation { mode = Navigation.Mode.None };
-            Box("Edge", image.transform, 0, 0, 2, height, GameMenu.Amber);
-            Label("Label", image.transform, "BACK / ESC", 24, 0, width - 42, height, 20, GameMenu.Ivory, menu.headingFont, TextAlignmentOptions.MidlineLeft);
             button.onClick.AddListener(Close);
+            menu.Label("Back", back.transform, "ESC    BACK", 0, 0, 174, 52, 22, GameMenu.Paper, menu.headingFont, TextAlignmentOptions.Center);
         }
 
-        RectTransform At(string name, Transform parent, float x, float y, float width, float height)
+        static void Connect(MenuChoice[] row)
         {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>(); rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
-            rect.anchoredPosition = new Vector2(x, -y); rect.sizeDelta = new Vector2(width, height); return rect;
+            for (int i = 0; i < row.Length; i++)
+            {
+                row[i].navigation = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnLeft = row[(i + row.Length - 1) % row.Length],
+                    selectOnRight = row[(i + 1) % row.Length]
+                };
+            }
         }
 
-        Image Box(string name, Transform parent, float x, float y, float width, float height, Color color)
+        void MakeCard(MenuChoice[] row, int index, string name, string title, string subtitle,
+            string description, Texture2D texture, UnityEngine.Events.UnityAction action)
         {
-            var image = At(name, parent, x, y, width, height).gameObject.AddComponent<Image>();
-            image.color = color; image.raycastTarget = false; return image;
-        }
-
-        TMP_Text Label(string name, Transform parent, string text, float x, float y, float width, float height, float size, Color color,
-            TMP_FontAsset face, TextAlignmentOptions align = TextAlignmentOptions.TopLeft)
-        {
-            var label = At(name, parent, x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
-            label.font = face != null ? face : TMP_Settings.defaultFontAsset;
-            label.text = text; label.fontSize = size; label.color = color; label.alignment = align;
-            label.raycastTarget = false; return label;
+            bool isMap = row == maps;
+            var parent = isMap ? mapRow.transform : modeRow.transform;
+            float width = (1536 - Gap * (row.Length - 1)) / row.Length;
+            var slot = menu.Box(name, parent, index * (width + Gap), 0, width, 510, Color.clear);
+            slot.raycastTarget = true;
+            var button = slot.gameObject.AddComponent<MenuChoice>();
+            row[index] = button;
+            button.transition = Selectable.Transition.None;
+            var border = menu.Box("Frame", slot.transform, 0, 0, width, CoverHeight, Color.white);
+            var cover = menu.At("Artwork", border.transform, 2, 2, width - 4, CoverHeight - 4).gameObject.AddComponent<RawImage>();
+            cover.texture = texture;
+            cover.raycastTarget = false;
+            if (!isMap)
+            {
+                // Crop a portrait from one quadrant, inset from adjacent tiles.
+                float crop = .49f * (width - 4) / (CoverHeight - 4);
+                cover.uvRect = new Rect(.25f + index % 2 * .5f - crop / 2, index < 2 ? .505f : .005f, crop, .49f);
+                var tag = menu.Box("Index", border.transform, 14, 14, 99, 34, new Color(.01f, .02f, .03f, .86f));
+                menu.Label("Number", tag.transform, "MODE 0" + (index + 1), 0, 0, 99, 34, 17, GameMenu.Paper, menu.monoFont, TextAlignmentOptions.Center);
+            }
+            var ribbon = menu.Box("Ribbon", border.transform, 2, CoverHeight - 59, width - 4, 57, new Color(.01f, .016f, .02f, .81f));
+            var header = menu.Label("Type", ribbon.transform, subtitle, 0, 0, width - 4, 57, 20, GameMenu.Paper, menu.monoFont, TextAlignmentOptions.Midline);
+            header.characterSpacing = 5;
+            var plate = menu.Box("Nameplate", slot.transform, 0, 438, width, 72, Color.white);
+            var caption = menu.Box("Inset", plate.transform, 1, 1, width - 2, 70, GameMenu.Ink);
+            var label = menu.Label("Title", caption.transform, title, 0, 0, width - 2, 70, 29, GameMenu.Paper, menu.headingFont, TextAlignmentOptions.Midline);
+            label.characterSpacing = 3;
+            var corners = menu.At("Focus", border.transform, -7, -7, width + 14, CoverHeight + 14);
+            for (int i = 0; i < 4; i++)
+            {
+                bool left = i % 2 == 0, top = i < 2;
+                menu.Box("Bracket", corners, left ? 0 : width - 6, top ? 0 : CoverHeight + 11, 20, 3, GameMenu.Amber);
+                menu.Box("Bracket", corners, left ? 0 : width + 11, top ? 0 : CoverHeight - 6, 3, 20, GameMenu.Amber);
+            }
+            button.ShowFocus = active =>
+            {
+                corners.gameObject.SetActive(active);
+                border.color = plate.color = active ? GameMenu.Signal : new Color(.75f, .8f, .84f, .45f);
+                cover.color = active ? Color.white : new Color(.72f, .75f, .8f);
+                caption.color = active ? new Color(.19f, .095f, .04f) : GameMenu.Ink;
+                label.color = active ? GameMenu.Amber : GameMenu.Paper;
+                if (active) objective.text = description;
+            };
+            button.ShowFocus(false);
+            button.onClick.AddListener(action);
         }
     }
 }

@@ -149,6 +149,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Outpost.UI.GameMenu
   mainMenu: 1
+  playerPrefab: {fileID: 8069725622280745635, guid: f31e8efed9aea7f4bb8ec89bc894ab8c, type: 3}
   primaryButton: {fileID: 201268487, guid: b9e44409689396443976ea7dac94177c, type: 3}
   secondaryButton: {fileID: 201268487, guid: b9e44409689396443976ea7dac94177c, type: 3}
   panelSprite: {fileID: 0}

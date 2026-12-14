@@ -53,7 +53,9 @@ namespace Outpost.PCG
         int supplyWave = -1;
         WaveDirector subscribed;
 
-        public static void Install(Scene scene)
+        int? finalMapSeed;
+
+        public static void Install(Scene scene, int? finalMapSeed = null)
         {
             IndustrialGameSession original = null;
             foreach (var root in scene.GetRootGameObjects())
@@ -68,7 +70,8 @@ namespace Outpost.PCG
             s.navigation = original.navigation;
             s.additionalNavigation = original.additionalNavigation;
             s.gameScene = scene;
-            original.gameObject.AddComponent<PcgDebugView>();
+            s.finalMapSeed = finalMapSeed;
+            if (!finalMapSeed.HasValue) original.gameObject.AddComponent<PcgDebugView>();
         }
 
         void Awake()
@@ -147,14 +150,15 @@ namespace Outpost.PCG
                 if (t.name == "Approach lane invisible walls") t.gameObject.SetActive(false);
 
             // 3. Bangun arena.
-            Seed = PcgMode.NextSeed(profile);
+            Seed = finalMapSeed ?? PcgMode.NextSeed(profile);
             Arena = PcgArenaBuilder.Build(profile, Seed, Template());
             ApplyToScene(Arena);
             Debug.Log("[PCG] Seed " + Seed + " | layout attempt " + Arena.layoutAttempts + " | " + Arena.obstacleStats +
                       " ditolak: " + Arena.obstacleStats.RejectionSummary() + " | connected " + Arena.connected, this);
 
             // 4. Komposisi zombie tiap wave dari tabel weighted + difficulty budget.
-            SetupEnemyPlan();
+            // Final Operation owns its wave composition and difficulty on both maps.
+            if (!finalMapSeed.HasValue) SetupEnemyPlan();
 
             // 5. Nyalakan gameplay asli.
             Random.InitState(Seed);

@@ -6,12 +6,12 @@ using Outpost.UI;
 namespace Outpost.Final
 {
     /// <summary>
-    /// Mode Final Project (MODE 04): map industrial statis Mini Project + DDA + PCG event wave + NPC sekutu.
-    /// Dipasang lewat hook sceneLoaded seperti mode PCG/Dungeon. IndustrialGameSession TIDAK diganti:
-    /// map, wave, dan AI zombie asli tetap jalan, FinalSession hanya menempel di atasnya.
+    /// Final Operation uses the same adaptive session on either defense map.
     /// </summary>
     public static class FinalMode
     {
+        public enum Map { Industrial, Procedural }
+        public static Map SelectedMap { get; set; }
         public static bool Active { get; set; }
         public static int? PendingSeed { get; set; }
         /// <summary>Difficulty yang dibawa ke percobaan berikutnya (ENTER setelah kalah/menang). Null = pakai startDifficulty.</summary>
@@ -22,8 +22,17 @@ namespace Outpost.Final
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            Active = false; PendingSeed = null; CarriedDifficulty = null; history.Clear();
+            ResetSelection();
+            history.Clear();
             SceneManager.sceneLoaded -= OnSceneLoaded;
+        }
+
+        static void ResetSelection()
+        {
+            Active = false;
+            SelectedMap = Map.Industrial;
+            PendingSeed = null;
+            CarriedDifficulty = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -35,9 +44,11 @@ namespace Outpost.Final
 
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.path == GameMenu.MenuScene) { Active = false; CarriedDifficulty = null; }
+            if (scene.path == GameMenu.MenuScene) ResetSelection();
             else if (scene.path == GameMenu.GameScene && Active)
             {
+                if (SelectedMap == Map.Procedural)
+                    PCG.PcgSession.Install(scene, NextSeed(FinalProfile.Load()));
                 var go = new GameObject("Final Session");
                 SceneManager.MoveGameObjectToScene(go, scene);
                 go.AddComponent<FinalSession>();

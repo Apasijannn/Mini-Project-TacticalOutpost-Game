@@ -4,14 +4,13 @@ using Outpost.Player;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 
 namespace Outpost.UI
 {
     [DefaultExecutionOrder(-100)]
-    public sealed class GameMenu : MonoBehaviour
+    public sealed partial class GameMenu : MonoBehaviour
     {
         public const string MenuScene = "Assets/Scenes/Gameplay/TacticalOutpost_Menu.unity";
         public const string GameScene = "Assets/Scenes/Gameplay/TacticalOutpost_Game.unity";
@@ -64,19 +63,24 @@ namespace Outpost.UI
         void Update()
         {
             if (!mainMenu || loading) return;
-            if (backdrop != null && backdrop.Ready)
+            if (backdrop != null && backdrop.Ready && content.alpha < 1f)
             {
                 loadingScreen.SetActive(false);
-                content.alpha = Mathf.MoveTowards(content.alpha, 1f, Time.unscaledDeltaTime * 1.3f);
+                content.alpha = Mathf.MoveTowards(content.alpha, 1f, Time.unscaledDeltaTime * 1.9f);
+                PositionOptions(content.alpha);
                 content.interactable = true;
+                if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null)
+                    EventSystem.current.SetSelectedGameObject(firstButton.gameObject);
             }
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && CurrentPage != Page.Home) ShowPage(Page.Home);
+            if (choosingMode) return;
+            if (CurrentPage != Page.Home && BackPressed) ShowPage(Page.Home);
         }
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
             Time.timeScale = 1f; AudioListener.pause = false; AudioListener.volume = GameOptions.Volume;
             if (gradient != null) Destroy(gradient);
+            if (selectionGlow != null) Destroy(selectionGlow);
             if (click != null) Destroy(click);
         }
         public void TogglePause()
@@ -133,26 +137,27 @@ namespace Outpost.UI
             home.SetActive(page == Page.Home); settings.SetActive(page == Page.Settings);
             controls.SetActive(page == Page.Controls); manual.SetActive(page == Page.FieldManual);
             if (page == Page.Settings) RefreshSettings();
+            if (mainMenu) SetSection(page);
             if (EventSystem.current != null)
             {
-                var selected = page == Page.Home ? (UnityEngine.UI.Selectable)firstButton :
+                var selected = page == Page.Home ? (UnityEngine.UI.Selectable)(returnButton ?? firstButton) :
                     page == Page.Settings ? volumeSlider : (page == Page.Controls ? controls : manual).GetComponentInChildren<UnityEngine.UI.Selectable>();
                 EventSystem.current.SetSelectedGameObject(selected.gameObject);
             }
         }
 
-        RectTransform At(string name, Transform parent, float x, float y, float width, float height)
+        internal RectTransform At(string name, Transform parent, float x, float y, float width, float height)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>(); rect.SetParent(parent, false);
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
             rect.anchoredPosition = new Vector2(x, -y); rect.sizeDelta = new Vector2(width, height); return rect;
         }
-        UnityEngine.UI.Image Box(string name, Transform parent, float x, float y, float width, float height, Color color)
+        internal UnityEngine.UI.Image Box(string name, Transform parent, float x, float y, float width, float height, Color color)
         {
             var image = At(name, parent, x, y, width, height).gameObject.AddComponent<UnityEngine.UI.Image>();
             image.color = color; image.raycastTarget = false; return image;
         }
-        TMP_Text Label(string name, Transform parent, string text, float x, float y, float width, float height, float size, Color color,
+        internal TMP_Text Label(string name, Transform parent, string text, float x, float y, float width, float height, float size, Color color,
             TMP_FontAsset face = null, TextAlignmentOptions align = TextAlignmentOptions.TopLeft)
         {
             var label = At(name, parent, x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
@@ -165,25 +170,29 @@ namespace Outpost.UI
             var image = Box(name, parent, x, y, width, height, Color.white); image.raycastTarget = true;
             var button = image.gameObject.AddComponent<UnityEngine.UI.Button>(); button.targetGraphic = image;
             var colors = button.colors;
-            colors.normalColor = primary ? Amber : new Color(.085f, .11f, .11f, .92f);
+            var accent = mainMenu ? Signal : Amber;
+            colors.normalColor = primary ? accent : new Color(.085f, .11f, .11f, .92f);
             colors.highlightedColor = primary ? new Color(1f, .79f, .42f) : new Color(.20f, .25f, .24f);
             colors.selectedColor = colors.highlightedColor;
             colors.pressedColor = primary ? new Color(.75f, .46f, .14f) : new Color(.29f, .34f, .31f);
             colors.fadeDuration = .12f; button.colors = colors;
-            Box("Edge", image.transform, 0, 0, primary ? 5 : 2, height, primary ? Ivory : Amber);
+            Box("Edge", image.transform, 0, 0, primary ? 5 : 2, height, primary ? Ivory : accent);
             Label("Label", image.transform, text, 24, 0, width - 42, height, height > 60 ? 29 : 22,
                 primary ? new Color(.055f, .07f, .065f) : Ivory, headingFont, TextAlignmentOptions.MidlineLeft);
-            button.onClick.AddListener(() => { if (uiAudio != null) uiAudio.PlayOneShot(click, .25f); action(); }); return button;
+            button.onClick.AddListener(() => { PlayClick(); action(); }); return button;
         }
         void BuildUi()
         {
             if (EventSystem.current == null) new GameObject("Menu EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            if (mainMenu && EventSystem.current != null && EventSystem.current.TryGetComponent<InputSystemUIInputModule>(out var input))
+                input.deselectOnBackgroundClick = false;
             overlay = new GameObject("Menu overlay", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
             overlay.transform.SetParent(transform, false);
             var canvas = overlay.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 200;
             var scaler = overlay.GetComponent<UnityEngine.UI.CanvasScaler>();
             scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.Expand;
+            if (mainMenu) BuildPortrait();
             var shadeRect = At("Backdrop", overlay.transform, 0, 0, 0, 0);
             shadeRect.anchorMin = Vector2.zero; shadeRect.anchorMax = Vector2.one; shadeRect.offsetMin = shadeRect.offsetMax = Vector2.zero;
             var background = shadeRect.gameObject.AddComponent<UnityEngine.UI.RawImage>();
@@ -191,57 +200,60 @@ namespace Outpost.UI
             for (int i = 0; i < 256; i++)
             {
                 float t = i / 255f;
-                float alpha = mainMenu ? Mathf.Lerp(.97f, .03f, Mathf.SmoothStep(0, 1, t * 1.35f)) : .86f;
+                float alpha = mainMenu ? Mathf.Lerp(.86f, 0, Mathf.SmoothStep(0, 1, (t - .1f) * 2.1f)) : .86f;
                 gradient.SetPixel(i, 0, new Color(.015f, .025f, .027f, alpha));
             }
             gradient.Apply(); background.texture = gradient; background.raycastTarget = false;
             frame = At("Command interface", overlay.transform, 0, 0, 1920, 1080);
             frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(.5f, .5f); frame.anchoredPosition = Vector2.zero;
             content = frame.gameObject.AddComponent<CanvasGroup>();
-            Label("Operation", frame, "OUTPOST COMMAND  /  OPERATIONS", 76, 68, 720, 30, 17, Amber, monoFont);
-            Box("Header rule", frame, 76, 114, 1768, 1, new Color(.7f, .75f, .7f, .23f));
-            Box("Link light", frame, 1480, 76, 7, 7, new Color(.4f, .75f, .58f));
-            Label("Sector", frame, "INDUSTRIAL SECTOR / SOLO DEFENSE", 1500, 69, 344, 25, 14, Muted, monoFont, TextAlignmentOptions.TopRight);
-            Label("Title top", frame, mainMenu ? "" : "MISSION", 76, 165, 510, 66, 40, Ivory, headingFont);
-            Label("Title", frame, mainMenu ? "BLACKOUT" : "PAUSED", 70, 232, 550, 140, 112, Ivory, headingFont);
-            Box("Title accent", frame, 76, 375, 54, 4, Amber);
-            Label("Subtitle", frame, mainMenu ? "KEEP THE POWER.\nHOLD THE LINE." : "Take a breath.\nThe outpost needs you.", 76, 397, 480, 75, 27, Muted);
-            float y = 505;
-            firstButton = Button(mainMenu ? "START" : "RESUME", frame, mainMenu ? "START OPERATION" : "RESUME OPERATION", 76, y, 455, 76,
-                mainMenu ? (UnityEngine.Events.UnityAction)StartGame : Resume, true);
-            Button("SETTINGS", frame, "SETTINGS", 76, y + 94, 455, 64, () => ShowPage(Page.Settings));
-            Button("CONTROLS", frame, "CONTROLS", 76, y + 170, 455, 64, () => ShowPage(Page.Controls));
-            Button("FIELD MANUAL", frame, "FIELD MANUAL", 76, y + 246, 455, 64, () => ShowPage(Page.FieldManual));
-            Button("EXIT", frame, mainMenu ? "EXIT GAME" : "MAIN MENU", 76, y + 322, 455, 64, Exit);
-            Label("Footer", frame, "TACTICAL OUTPOST / INTELLIGENT ASSAULT AI", 76, 1000, 950, 30, 14, Muted, monoFont);
-            Label("Build", frame, "BUILD " + Application.version + "   //   STAND YOUR GROUND", 1130, 1000, 714, 30, 14, Muted, monoFont, TextAlignmentOptions.TopRight);
-            BuildHome(); BuildSettings(); BuildControls(); BuildManual();
+            if (mainMenu) BuildMainMenu();
+            else BuildPauseMenu();
+            BuildSettings(); BuildControls(); BuildManual();
             loadingScreen = Box("Deployment screen", overlay.transform, 0, 0, 0, 0, new Color(.015f, .025f, .027f, .98f)).gameObject;
             var loadRect = (RectTransform)loadingScreen.transform; loadRect.anchorMin = Vector2.zero; loadRect.anchorMax = Vector2.one;
             loadRect.offsetMin = loadRect.offsetMax = Vector2.zero;
             var loadingFrame = At("Loading content", loadingScreen.transform, 0, 0, 900, 180);
             loadingFrame.anchorMin = loadingFrame.anchorMax = loadingFrame.pivot = new Vector2(.5f, .5f); loadingFrame.anchoredPosition = Vector2.zero;
-            Label("Loading title", loadingFrame, "OPERATION BLACKOUT", 0, 0, 900, 100, 68, Ivory, headingFont, TextAlignmentOptions.Center);
-            loadingLabel = Label("Loading status", loadingFrame, "DEPLOYING...", 0, 110, 900, 50, 20, Amber, monoFont, TextAlignmentOptions.Center);
+            if (mainMenu) AddWordmark(loadingFrame, 213, -54, 474);
+            else Label("Loading title", loadingFrame, "OPERATION BLACKOUT", 0, 0, 900, 100, 68, Ivory, headingFont, TextAlignmentOptions.Center);
+            loadingLabel = Label("Loading status", loadingFrame, "DEPLOYING...", 0, 110, 900, 50, 20, mainMenu ? Signal : Amber, monoFont, TextAlignmentOptions.Center);
             loadingScreen.SetActive(false);
             uiAudio = gameObject.AddComponent<AudioSource>(); uiAudio.playOnAwake = false; uiAudio.ignoreListenerPause = true;
             click = AudioClip.Create("Command confirm", 1600, 1, 22050, false); var samples = new float[1600];
             for (int i = 0; i < samples.Length; i++) samples[i] = Mathf.Sin(i * .22f) * Mathf.Sin(Mathf.PI * i / samples.Length) * .16f;
             click.SetData(samples, 0); ShowPage(Page.Home);
         }
-        void BuildHome()
+        void BuildPauseMenu()
         {
+            Label("Operation", frame, "OUTPOST COMMAND  /  OPERATIONS", 76, 68, 720, 30, 17, Amber, monoFont);
+            Box("Header rule", frame, 76, 114, 1768, 1, new Color(.7f, .75f, .7f, .23f));
+            Box("Link light", frame, 1480, 76, 7, 7, new Color(.4f, .75f, .58f));
+            Label("Sector", frame, "INDUSTRIAL SECTOR / SOLO DEFENSE", 1500, 69, 344, 25, 14, Muted, monoFont, TextAlignmentOptions.TopRight);
+            Label("Title top", frame, "MISSION", 76, 165, 510, 66, 40, Ivory, headingFont);
+            Label("Title", frame, "PAUSED", 70, 232, 550, 140, 112, Ivory, headingFont);
+            Box("Title accent", frame, 76, 375, 54, 4, Amber);
+            Label("Subtitle", frame, "Take a breath.\nThe outpost needs you.", 76, 397, 480, 75, 27, Muted);
+            float y = 505;
+            firstButton = Button("RESUME", frame, "RESUME OPERATION", 76, y, 455, 76,
+                Resume, true);
+            Button("SETTINGS", frame, "SETTINGS", 76, y + 94, 455, 64, () => ShowPage(Page.Settings));
+            Button("CONTROLS", frame, "CONTROLS", 76, y + 170, 455, 64, () => ShowPage(Page.Controls));
+            Button("FIELD MANUAL", frame, "FIELD MANUAL", 76, y + 246, 455, 64, () => ShowPage(Page.FieldManual));
+            Button("EXIT", frame, "MAIN MENU", 76, y + 322, 455, 64, Exit);
+            Label("Footer", frame, "TACTICAL OUTPOST / INTELLIGENT ASSAULT AI", 76, 1000, 950, 30, 14, Muted, monoFont);
+            Label("Build", frame, "BUILD " + Application.version + "   //   STAND YOUR GROUND", 1130, 1000, 714, 30, 14, Muted, monoFont, TextAlignmentOptions.TopRight);
             home = At("Home", frame, 0, 0, 1920, 1080).gameObject;
             var card = Box("Operation brief", home.transform, 1280, 760, 564, 190, new Color(.025f, .04f, .044f, .88f));
             Box("Brief accent", card.transform, 0, 0, 564, 2, Amber);
             Label("Brief category", card.transform, "OPERATION BRIEF  /  SOLO DEFENSE", 28, 24, 510, 28, 15, Amber, monoFont);
-            Label("Brief title", card.transform, mainMenu ? "ONE OUTPOST. ONE DEFENDER." : "THE FIGHT IS ON HOLD.", 28, 60, 510, 48, 32, Ivory, headingFont);
-            Label("Brief body", card.transform, mainMenu ? "Protect the power station. Survive the assault.\nMake every round count." : "Review your controls or adjust your settings.\nResume when you're ready.", 28, 111, 510, 60, 23, Muted);
+            Label("Brief title", card.transform, "THE FIGHT IS ON HOLD.", 28, 60, 510, 48, 32, Ivory, headingFont);
+            Label("Brief body", card.transform, "Review your controls or adjust your settings.\nResume when you're ready.", 28, 111, 510, 60, 23, Muted);
         }
         RectTransform PagePanel(string name, string category, string title, string summary)
         {
-            var panel = Box(name, frame, 620, 174, 1224, 776, Panel).rectTransform;
-            Box("Top edge", panel, 0, 0, 1224, 2, Amber);
+            var panel = Box(name, frame, 620, 174, 1224, 776, mainMenu ? new Color(.028f, .043f, .057f, .97f) : Panel).rectTransform;
+            Box("Top edge", panel, 0, 0, 1224, 2, mainMenu ? Signal : Amber);
             Label("Category", panel, category, 40, 30, 850, 25, 15, Amber, monoFont);
             Label("Heading", panel, title, 38, 66, 1020, 66, 52, Ivory, headingFont);
             Label("Summary", panel, summary, 40, 140, 1130, 42, 24, Muted);
@@ -249,7 +261,7 @@ namespace Outpost.UI
         }
         void BuildSettings()
         {
-            var panel = PagePanel("Settings", "OPTIONS", "SETTINGS", ""); settings = panel.gameObject;
+            var panel = PagePanel("Settings", "OPTIONS", "SETTINGS", "Select Apply to save your changes. Back discards unsaved changes."); settings = panel.gameObject;
             volumeSlider = SettingSlider(panel, "MASTER VOLUME", 215, 0, 1, value => (value * 100).ToString("F0") + "%");
             sensitivitySlider = SettingSlider(panel, "MOUSE SENSITIVITY", 335, .04f, .3f, value => (value / .11f).ToString("F2") + "x");
             fovSlider = SettingSlider(panel, "FIELD OF VIEW", 455, 60, 100, value => value.ToString("F0") + " deg");
@@ -273,20 +285,34 @@ namespace Outpost.UI
             var hit = rect.gameObject.AddComponent<UnityEngine.UI.Image>(); hit.color = Color.clear;
             var slider = rect.gameObject.AddComponent<UnityEngine.UI.Slider>(); slider.minValue = min; slider.maxValue = max;
             Box("Track", rect, 0, 9, 620, 5, new Color(.25f, .3f, .28f));
-            var fillArea = At("Fill area", rect, 0, 9, 620, 5); var fill = Box("Fill", fillArea, 0, 0, 620, 5, Amber);
+            var fillArea = At("Fill area", rect, 0, 9, 620, 5); var fill = Box("Fill", fillArea, 0, 0, 620, 5, mainMenu ? Signal : Amber);
             fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one;
             fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
             var handleArea = At("Handle area", rect, 7, 0, 606, 24); var handle = Box("Handle", handleArea, 0, 0, 14, 24, Ivory);
             handle.raycastTarget = true; handle.rectTransform.pivot = new Vector2(.5f, .5f); handle.rectTransform.sizeDelta = new Vector2(14, 0);
             slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
+            if (mainMenu)
+            {
+                var colors = slider.colors;
+                colors.selectedColor = colors.highlightedColor = Signal;
+                slider.colors = colors;
+            }
             slider.onValueChanged.AddListener(v => value.text = format(v)); value.text = format(slider.value); return slider;
         }
         UnityEngine.UI.Toggle SettingToggle(Transform parent, string title, float y)
         {
             var row = At(title, parent, 24, y, 416, 62); var hit = row.gameObject.AddComponent<UnityEngine.UI.Image>(); hit.color = Color.clear;
             var box = Box("Checkbox", row, 0, 5, 28, 28, new Color(.19f, .24f, .22f)); box.raycastTarget = true;
-            var mark = Box("Check", box.transform, 6, 6, 16, 16, Amber);
+            var mark = Box("Check", box.transform, 6, 6, 16, 16, mainMenu ? Signal : Amber);
             var toggle = row.gameObject.AddComponent<UnityEngine.UI.Toggle>(); toggle.targetGraphic = box; toggle.graphic = mark;
+            if (mainMenu)
+            {
+                box.color = Color.white;
+                var colors = toggle.colors;
+                colors.normalColor = new Color(.19f, .24f, .22f);
+                colors.selectedColor = colors.highlightedColor = Paper;
+                toggle.colors = colors;
+            }
             Label("Title", row, title, 45, 0, 370, 30, 22, Ivory, headingFont); return toggle;
         }
         void UpdateQuality() { qualityLabel.text = "QUALITY / " + QualitySettings.names[selectedQuality].ToUpperInvariant(); }
