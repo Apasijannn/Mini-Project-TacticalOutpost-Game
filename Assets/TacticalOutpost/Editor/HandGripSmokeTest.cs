@@ -11,6 +11,7 @@ namespace Outpost.EditorTools
         const string Menu = "Tactical Outpost/Character/Verify Hand Grips";
         const float MaxDrift = 0.002f;
         const float MaxRollStep = 10f;
+        const float MaxElbowStep = .05f;
 
         [MenuItem(Menu, true)]
         static bool CanRun() => !EditorApplication.isPlayingOrWillChangePlaymode;
@@ -94,6 +95,7 @@ namespace Outpost.EditorTools
             readonly Transform[] joints;
             readonly Vector3[] neutral;
             Quaternion lastRoll;
+            Vector3 lastElbow;
 
             public float WristBend => Vector3.Angle(wrist.position - elbow.position, knuckle.position - wrist.position);
 
@@ -162,8 +164,15 @@ namespace Outpost.EditorTools
 
             public void Sample(bool first, ref float drift, ref float roll)
             {
-                // A planted hand can still hide an inverted forearm: check both independently.
-                if (!first) roll = Mathf.Max(roll, Quaternion.Angle(lastRoll, twist.localRotation));
+                // The elbow can flip to the other side of the IK plane even with a locked wrist.
+                if (!first)
+                {
+                    float step = Vector3.Distance(lastElbow, elbow.position);
+                    if (step > MaxElbowStep)
+                        throw new InvalidOperationException($"{elbow.name} jumped {step * 1000:F1} mm in a single sample.");
+                    roll = Mathf.Max(roll, Quaternion.Angle(lastRoll, twist.localRotation));
+                }
+                lastElbow = elbow.position;
                 lastRoll = twist.localRotation;
                 for (int i = 0; i < joints.Length; ++i)
                     drift = Mathf.Max(drift, Vector3.Distance(neutral[i], grip.InverseTransformPoint(joints[i].position)));
