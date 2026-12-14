@@ -61,11 +61,11 @@ namespace Outpost.Player
         AudioSource stepSrc;
         Vector3 velocity;
         float pitch;
+        const float ShakeDuration = .55f;
+        float shakeStart, shakeStrength;
         float bobTimer;
         float eyeHeight;
         float fovCurrent;
-        const float ShakeDuration = .55f;
-        float shakeStart, shakeStrength;
 
         void Awake()
         {
