@@ -36,7 +36,7 @@ namespace Outpost.Final
                         continue;
                     }
 
-                    assets ??= new FinalBarrelVisuals.SharedAssets(effects.explosion, effects.tankBlastSound, settings.fuseDelay);
+                    assets ??= new FinalBarrelVisuals.SharedAssets(effects.tankBlastSound, settings.fuseDelay);
                     blast ??= new FinalBarrelBlast(settings);
                     var visuals = new FinalBarrelVisuals(site, shell, fire, assets);
                     site.gameObject.AddComponent<FinalExplosiveBarrel>().Bind(session, shell, settings.fuseDelay, blast, visuals);

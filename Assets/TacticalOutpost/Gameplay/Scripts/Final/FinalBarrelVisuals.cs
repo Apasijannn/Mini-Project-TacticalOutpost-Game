@@ -10,12 +10,18 @@ namespace Outpost.Final
         {
             internal readonly Material Signal;
             internal readonly AudioClip Hiss;
-            internal readonly GameObject Explosion;
+            internal readonly GameObject Explosion = Resources.Load<GameObject>("Final/BarrelBlast");
             internal readonly AudioClip Blast;
+            // Unity evaluates custom rolloff at listener distance / maxDistance.
+            internal readonly AnimationCurve BlastRolloff = new AnimationCurve(
+                new Keyframe(0f, 1f, 0f, -1.6f),
+                new Keyframe(.125f, .62f, -2.7f, -2.7f),
+                new Keyframe(.375f, .22f, -.87f, -.87f),
+                new Keyframe(.75f, .04f, -.25f, -.25f),
+                new Keyframe(1f, 0f, 0f, 0f));
 
-            internal SharedAssets(GameObject explosion, AudioClip blast, float fuseDelay)
+            internal SharedAssets(AudioClip blast, float fuseDelay)
             {
-                Explosion = explosion;
                 Blast = blast;
                 Signal = new Material(Shader.Find("Sprites/Default")) { name = "Barrel fuse signal" };
                 Hiss = CreateHiss(fuseDelay);
@@ -93,7 +99,9 @@ namespace Outpost.Final
                 band.startColor = band.endColor = Red;
                 band.enabled = true;
             }
-            sound = root.gameObject.AddComponent<AudioSource>();
+            var emitter = new GameObject("Barrel audio");
+            emitter.transform.SetParent(root, false);
+            sound = emitter.AddComponent<AudioSource>();
             sound.playOnAwake = false;
             sound.spatialBlend = 1f;
             sound.rolloffMode = AudioRolloffMode.Linear;
@@ -109,28 +117,31 @@ namespace Outpost.Final
         {
             HideBands();
             shell.enabled = false;
-            var fx = Object.Instantiate(assets.Explosion, center, Quaternion.identity, root);
-            fx.name = "Barrel blast";
-            fx.transform.localScale *= 0.7f;
-            foreach (var particles in fx.GetComponentsInChildren<ParticleSystem>())
-            {
-                particles.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-                var main = particles.main;
-                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-                particles.Play(false);
-            }
-            sound.PlayOneShot(assets.Blast, 0.65f);
-            glow.range = 12f;
-            glow.intensity = 16f;
+            // Keep the authored burst in world units even on scaled map props.
+            var fx = Object.Instantiate(assets.Explosion, center, Quaternion.identity);
+            fx.transform.SetParent(root, true);
+
+            sound.Stop();
+            sound.transform.position = center;
+            sound.clip = assets.Blast;
+            sound.priority = 40;
+            sound.minDistance = .5f;
+            sound.maxDistance = 64f;
+            sound.rolloffMode = AudioRolloffMode.Custom;
+            sound.SetCustomCurve(AudioSourceCurveType.CustomRolloff, assets.BlastRolloff);
+            sound.Play();
+            glow.range = 14f;
         }
 
         internal IEnumerator FadeFlash()
         {
-            const float duration = 0.32f;
+            const float duration = .46f;
+            var flame = glow.color;
             for (float time = 0f; time < duration; time += Time.deltaTime)
             {
                 float fade = 1f - time / duration;
-                glow.intensity = 16f * fade * fade;
+                glow.color = Color.Lerp(flame, new Color(1f, .84f, .55f), fade * fade);
+                glow.intensity = 42f * fade * fade * fade;
                 yield return null;
             }
             fire.gameObject.SetActive(false);
