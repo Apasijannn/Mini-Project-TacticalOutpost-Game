@@ -147,8 +147,7 @@ namespace Outpost.UI
         TMP_Text inspectorBadgeText;
         TMP_Text inspectorDescText;
         TMP_Text inspectorCatText;
-        GameObject inspectorDefaultGroup;
-        GameObject inspectorActiveGroup;
+        GameObject inspectorBarRoot;
 
         string hoveredId;
         string[] hoveredRowIds;
@@ -299,7 +298,7 @@ namespace Outpost.UI
                 new KeySpec("PGDN", "PGD", 1f, Key.PageDown),
             });
 
-            // Row 3: Home row (15.0u) + TKL Status LEDs & laser-etched hardware badge
+            // Row 3: Home row (15.0u) + minimalist TKL status LEDs
             BuildKeyRow(menu, chassisRect, LeftPad, 158f, 44f, U, new[]
             {
                 new KeySpec("CAPS",  "CAPS",  1.75f, Key.CapsLock),
@@ -363,20 +362,16 @@ namespace Outpost.UI
 
         void BuildTklStatusPlate(GameMenu menu, Transform parent, float x, float y, float width)
         {
-            // Three hardware indicator LEDs (CAPS, SCRL, GAME MODE) + subtle model stencil
-            string[] leds = { "CAP", "SCR", "TAC" };
-            for (int i = 0; i < leds.Length; i++)
+            // Three clean minimalist status LED pills (no cluttered micro-text)
+            float startX = x + (width - 82f) * 0.5f;
+            for (int i = 0; i < 3; i++)
             {
-                float lx = x + 18f + i * 38f;
-                bool lit = i == 2; // Tactical Mode LED glowing amber
+                float lx = startX + i * 33f;
+                bool lit = i == 2;
                 var ledColor = lit ? GameMenu.Signal : new Color(.16f, .20f, .26f, .9f);
-                var pill = menu.Box("LED " + leds[i], parent, lx, y + 4f, 18f, 4f, ledColor);
+                var pill = menu.Box("LED " + i, parent, lx, y + 13f, 16f, 3.5f, ledColor);
                 if (lit) HudStyle.Glow(pill.transform, 0.7f);
-                menu.Label("LEDLbl " + leds[i], parent, leds[i], lx - 6f, y + 10f, 30f, 14f, 9f,
-                    new Color(.42f, .49f, .57f, .78f), menu.monoFont, TextAlignmentOptions.Center);
             }
-            menu.Label("ModelStamp", parent, "BLACKOUT // TKL-87", x, y + 23f, width, 14f, 9.5f,
-                new Color(.34f, .41f, .49f, .62f), menu.monoFont, TextAlignmentOptions.Center);
         }
 
         void BuildKeyRow(GameMenu menu, Transform parent, float startX, float y, float height, float unitPx, KeySpec[] specs)
@@ -559,33 +554,21 @@ namespace Outpost.UI
 
         void BuildInspectorBar(GameMenu menu, RectTransform panel)
         {
-            var bar = menu.Box("Inspector bar", panel, 40, 518, 1144, 40, new Color(.035f, .048f, .068f, .94f)).rectTransform;
-            menu.Box("Bar accent", bar, 0, 0, 4, 40, GameMenu.Signal);
+            // Shown dynamically only while hovering or pressing a key/mouse control
+            var bar = menu.Box("Inspector bar", panel, 40, 514, 1144, 38, new Color(.035f, .048f, .068f, .94f)).rectTransform;
+            inspectorBarRoot = bar.gameObject;
+            menu.Box("Bar accent", bar, 0, 0, 4, 38, GameMenu.Signal);
             menu.Box("Bar top", bar, 0, 0, 1144, 1, new Color(.28f, .35f, .43f, .42f));
-            menu.Box("Bar bot", bar, 0, 39, 1144, 1, new Color(.28f, .35f, .43f, .42f));
+            menu.Box("Bar bot", bar, 0, 37, 1144, 1, new Color(.28f, .35f, .43f, .42f));
 
-            // Default legend state
-            var def = menu.At("Default legend", bar, 0, 0, 1144, 40);
-            inspectorDefaultGroup = def.gameObject;
-            var activeDot = menu.Box("Legend active dot", def, 20, 15, 10, 10, GameMenu.Signal);
-            HudStyle.Glow(activeDot.transform, 0.7f);
-            menu.Label("Legend active txt", def, "BACKLIT KEY  =  ACTIVE BINDING", 38, 0, 310, 40, 14f, GameMenu.Ivory, menu.monoFont, TextAlignmentOptions.MidlineLeft);
-            menu.Box("Legend dim dot", def, 344, 15, 10, 10, new Color(.22f, .26f, .33f, 1f));
-            menu.Label("Legend dim txt", def, "DARK KEY  =  UNBOUND", 362, 0, 240, 40, 14f, GameMenu.Muted, menu.monoFont, TextAlignmentOptions.MidlineLeft);
-            menu.Label("Legend hint", def, "HOVER OR PRESS ANY KEY / MOUSE BUTTON TO INSPECT", 600, 0, 526, 40, 13.5f,
-                new Color(1f, .64f, .32f, .88f), menu.monoFont, TextAlignmentOptions.MidlineRight);
-
-            // Active inspected key state
-            var act = menu.At("Active inspect", bar, 0, 0, 1144, 40);
-            inspectorActiveGroup = act.gameObject;
-            inspectorBadgeBg = menu.Box("Inspect badge", act, 18, 7, 148, 26, GameMenu.Signal);
+            inspectorBadgeBg = menu.Box("Inspect badge", bar, 18, 6, 148, 26, GameMenu.Signal);
             inspectorBadgeText = menu.Label("Inspect badge txt", inspectorBadgeBg.transform, "", 0, 0, 148, 26, 14.5f,
                 GameMenu.Ink, menu.monoFont, TextAlignmentOptions.Center);
-            inspectorDescText = menu.Label("Inspect desc", act, "", 182, 0, 770, 40, 16f,
+            inspectorDescText = menu.Label("Inspect desc", bar, "", 182, 0, 770, 38, 16f,
                 GameMenu.Paper, menu.monoFont, TextAlignmentOptions.MidlineLeft);
-            inspectorCatText = menu.Label("Inspect cat", act, "", 962, 0, 164, 40, 13.5f,
+            inspectorCatText = menu.Label("Inspect cat", bar, "", 962, 0, 164, 38, 13.5f,
                 GameMenu.Signal, menu.monoFont, TextAlignmentOptions.MidlineRight);
-            inspectorActiveGroup.SetActive(false);
+            inspectorBarRoot.SetActive(false);
         }
 
         void BuildBindingList(GameMenu menu, RectTransform panel)
@@ -609,7 +592,7 @@ namespace Outpost.UI
             for (int i = 0; i < keys.Length; i++)
             {
                 float x = 40f + i % 3 * 390f;
-                float y = 574f + i / 3 * 46f;
+                float y = 564f + i / 3 * 48f;
                 var rowHit = menu.Box("Row " + keys[i], panel, x - 6f, y - 4f, 382f, 38f, new Color(1f, .49f, .12f, 0f));
                 rowHit.raycastTarget = true;
 
@@ -809,14 +792,12 @@ namespace Outpost.UI
 
         void ShowDefaultInspector()
         {
-            if (inspectorDefaultGroup != null) inspectorDefaultGroup.SetActive(true);
-            if (inspectorActiveGroup != null) inspectorActiveGroup.SetActive(false);
+            if (inspectorBarRoot != null) inspectorBarRoot.SetActive(false);
         }
 
         void ShowActiveInspector(string badge, string desc, string category, bool bound)
         {
-            if (inspectorDefaultGroup != null) inspectorDefaultGroup.SetActive(false);
-            if (inspectorActiveGroup != null) inspectorActiveGroup.SetActive(true);
+            if (inspectorBarRoot != null) inspectorBarRoot.SetActive(true);
             if (inspectorBadgeBg != null) inspectorBadgeBg.color = bound ? GameMenu.Signal : new Color(.20f, .24f, .31f, 1f);
             if (inspectorBadgeText != null)
             {
