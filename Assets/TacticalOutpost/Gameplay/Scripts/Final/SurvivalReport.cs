@@ -51,12 +51,15 @@ namespace Outpost.Final
             hud.gameObject.SetActive(true);
             hud.enabled = true;
             hud.sortingOrder = 31000;
-            var background = Block(hud.transform,"Debrief",0,0,1,1,new Color(.018f,.024f,.04f,.98f));
+            // Live operator on the right, score sheet on a dark band at the left.
+            FrontView.Show();
+            var background = Block(hud.transform,"Debrief",0,0,1,1,new Color(.018f,.024f,.04f,.28f));
             Fill(background);
             var panel = Block(background,"Results",0,0,1920,1080,Color.clear);
-            int location = FinalMode.SelectedMap == FinalMode.Map.Industrial ? 0 : 4;
-            Artwork(panel,extracted ? 3 : location,485,0,950,1080);
-            // Crossfade the artwork into the statistics, retaining the edges of the key art.
+            var band = Block(background,"Score band",0,0,1,1,new Color(.018f,.024f,.04f,.97f));
+            Fill(band);
+            ((RectTransform)band).anchorMax = new Vector2(.5f,1);
+            band.SetAsFirstSibling();
             var seam = Fade("Left falloff",panel,new Vector2(0,.5f),new Vector2(950,0),new Vector2(312,1080));
             seam.color = new Color(.018f,.024f,.04f,1);
             var ember = Block(panel,"Embers",0,0,1920,1080,Color.clear);
