@@ -78,8 +78,13 @@ namespace Outpost.Pickups
                 if (wm == null) wm = player.GetComponentInChildren<WeaponManager>(true);
                 if (wm == null) return;
                 if (!wm.NeedsAmmo) { Hint("Ammo full", new Color(1f, 0.9f, 0.5f)); return; }
+                int beforeFrag = wm.grenade != null ? wm.grenade.Count : 0;
                 int n = wm.GiveAmmoPickup();
-                HudEvents.ShowToast("+" + n + " AMMO", new Color(1f, 0.85f, 0.35f));
+                int addedFrag = wm.grenade != null ? wm.grenade.Count - beforeFrag : 0;
+                string msg = n > 0 && addedFrag > 0 ? "+" + n + " AMMO  ·  +" + addedFrag + " FRAG"
+                    : addedFrag > 0 ? "+" + addedFrag + " FRAG"
+                    : "+" + n + " AMMO";
+                HudEvents.ShowToast(msg, new Color(1f, 0.85f, 0.35f));
                 OutpostAudio.PickAmmo();
                 Destroy(gameObject);
             }

@@ -105,5 +105,25 @@ namespace Outpost.Player
             ring: new FingerPose(-3, 52, 60, 31),
             pinky: new FingerPose(-13, 48, 72, 39),
             thumb: new FingerPose(new Vector3(0,-21,5), new Vector3(3,-6,12), new Vector3(0,-8,10)));
+
+        // Right hand wrapped firmly around the MK2 pineapple body & spoon.
+        internal static readonly HandGripPose GrenadeRight = new HandGripPose(
+            new Vector3(0.034f, -0.008f, -0.056f), new Vector3(-0.12f, 0.12f, 0.985f), new Vector3(-0.985f, 0.08f, -0.14f),
+            new Vector3(0.45f, -0.68f, -0.15f), new Vector3(0.28f, -0.82f, 0.50f), new Vector3(0.82f, -0.10f, 0.56f), 0.18f,
+            index: new FingerPose(16, 42, 56, 26),
+            middle: new FingerPose(12, 48, 62, 28),
+            ring: new FingerPose(-2, 46, 66, 32),
+            pinky: new FingerPose(-14, 42, 64, 38),
+            thumb: new FingerPose(new Vector3(-4, -18, -26), new Vector3(4, -12, 42), new Vector3(2, -8, 22)));
+
+        // Left hand pinching the pull-ring during pin pull, then relaxing open as throw counterbalance.
+        internal static readonly HandGripPose GrenadeLeft = new HandGripPose(
+            new Vector3(-0.038f, -0.014f, -0.064f), new Vector3(0.28f, 0.14f, 0.95f), new Vector3(0.95f, 0.10f, -0.28f),
+            new Vector3(0.24f, -0.84f, -0.22f), new Vector3(0.12f, -0.92f, 0.72f), new Vector3(0.42f, -0.25f, 0.65f), 0.28f,
+            index: new FingerPose(18, 44, 58, 24),
+            middle: new FingerPose(8, 42, 52, 20),
+            ring: new FingerPose(-4, 44, 54, 24),
+            pinky: new FingerPose(-14, 42, 56, 28),
+            thumb: new FingerPose(new Vector3(-2, -16, 10), new Vector3(2, -6, 14), new Vector3(0, -4, 12)));
     }
 }

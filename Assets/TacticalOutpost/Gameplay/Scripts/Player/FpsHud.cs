@@ -50,6 +50,7 @@ namespace Outpost.Player
         TMP_Text viperText;
         string lastAction;
         int lastAllyHp, lastHealth = -1, lastMax = -1, lastAmmo = -1, lastReserve = -1;
+        bool lastWasGrenade;
         FpsWeapon lastWeapon;
         float trail = 1f;
         bool deathShown;
@@ -71,12 +72,14 @@ namespace Outpost.Player
         {
             if (health != null) { health.OnDamaged += OnDamaged; health.OnDied += OnDied; }
             if (manager != null && manager.weapons != null) foreach (var w in manager.weapons) if (w != null) w.OnHit += OnHit;
+            FragGrenadeProjectile.OnAnyHit += OnHit;
             HudEvents.Toast += OnToast;
         }
         void OnDisable()
         {
             if (health != null) { health.OnDamaged -= OnDamaged; health.OnDied -= OnDied; }
             if (manager != null && manager.weapons != null) foreach (var w in manager.weapons) if (w != null) w.OnHit -= OnHit;
+            FragGrenadeProjectile.OnAnyHit -= OnHit;
             HudEvents.Toast -= OnToast;
         }
 
@@ -171,10 +174,12 @@ namespace Outpost.Player
             toastTyping = toastText.gameObject.AddComponent<MilitaryText>();
 
             // A single horizontal strip keeps the lower right clear above the readout.
-            int n = manager != null && manager.weapons != null ? manager.weapons.Length : 0;
+            int gunCount = manager != null && manager.weapons != null ? manager.weapons.Length : 0;
+            int n = manager != null ? manager.TotalSlotCount : gunCount;
             slots = new Slot[n];
             var br = Vector2.right;
-            var loadout = HudStyle.Fade("Loadout", root, br, new Vector2(-48, 44), new Vector2(530, 108)).transform;
+            float loadoutWidth = 530f + Mathf.Max(0, n - 2) * 118f;
+            var loadout = HudStyle.Fade("Loadout", root, br, new Vector2(-48, 44), new Vector2(loadoutWidth, 108)).transform;
             loadout.localRotation = Quaternion.Euler(0,0,-1.55f);
             HudStyle.Box("Loadout seam",loadout,br,new Vector2(-191,18),new Vector2(1,72),HudStyle.Rule);
             HudStyle.Box("Weapon panel orange edge", loadout, br, Vector2.zero, new Vector2(4, 108), HudStyle.Amber);
@@ -193,8 +198,17 @@ namespace Outpost.Player
                 s.num.text = (i + 1).ToString();
                 s.icon = HudStyle.Box("Icon", s.bg.transform, mid, new Vector2(0, 7), new Vector2(102, 44), HudStyle.Ivory);
                 s.icon.preserveAspect = true;
-                var w = manager.weapons[i];
-                if (w != null && w.icon != null) s.icon.sprite = w.icon; else s.icon.enabled = false;
+                if (i < gunCount)
+                {
+                    var w = manager.weapons[i];
+                    if (w != null && w.icon != null) s.icon.sprite = w.icon; else s.icon.enabled = false;
+                }
+                else if (manager != null && manager.grenade != null)
+                {
+                    var sp = manager.grenade.icon != null ? manager.grenade.icon : Resources.Load<Sprite>("Final/GrenadeIcon");
+                    if (sp != null) s.icon.sprite = sp; else s.icon.enabled = false;
+                }
+                else s.icon.enabled = false;
             }
 
             var bl = Vector2.zero;
@@ -229,19 +243,29 @@ namespace Outpost.Player
         void UpdateSlots()
         {
             if (slots == null || manager == null) return;
+            int gunCount = manager.weapons != null ? manager.weapons.Length : 0;
+            int activeSlot = manager.ActiveSlotIndex;
             for (int i = 0; i < slots.Length; i++)
             {
                 var s = slots[i]; if (s == null) continue;
-                bool on = i == manager.CurrentIndex;
+                bool on = i == activeSlot;
                 s.t = Mathf.MoveTowards(s.t, on ? 1f : 0f, 8f * Time.deltaTime);
                 s.glow.canvasRenderer.SetAlpha(s.t);
                 s.bg.color = Color.Lerp(new Color(0,0,0,.25f), new Color(1f,.49f,.12f,.95f), s.t);
                 s.accent.color = new Color(HudStyle.Amber.r, HudStyle.Amber.g, HudStyle.Amber.b, Mathf.Lerp(.3f, 1, s.t));
                 s.icon.color = Color.Lerp(new Color(1f, 1f, 1f, 0.8f), GameMenu.Ink, s.t);
                 s.num.color = Color.Lerp(HudStyle.Muted, GameMenu.Ink, s.t);
-                var w = manager.weapons[i];
-                // slot yang kehabisan amunisi total diredupkan merah
-                if (w != null && w.Ammo == 0 && w.Reserve == 0) s.icon.color = Color.Lerp(s.icon.color, new Color(1f, 0.3f, 0.3f, 0.7f), 0.7f);
+                if (i < gunCount)
+                {
+                    var w = manager.weapons[i];
+                    // slot yang kehabisan amunisi total diredupkan merah
+                    if (w != null && w.Ammo == 0 && w.Reserve == 0) s.icon.color = Color.Lerp(s.icon.color, new Color(1f, 0.3f, 0.3f, 0.7f), 0.7f);
+                }
+                else if (manager.grenade != null)
+                {
+                    if (s.icon.sprite == null && manager.grenade.icon != null) { s.icon.sprite = manager.grenade.icon; s.icon.enabled = true; }
+                    if (manager.grenade.Count == 0) s.icon.color = Color.Lerp(s.icon.color, new Color(1f, 0.3f, 0.3f, 0.7f), 0.7f);
+                }
             }
         }
 
@@ -270,12 +294,49 @@ namespace Outpost.Player
                 }
             }
             UpdateSlots();
+            bool grenadeOn = manager != null && manager.GrenadeActive;
             var wp = weapon;
-            if (wp != null)
+            if (grenadeOn)
             {
-                if (wp != lastWeapon || wp.Ammo != lastAmmo || wp.Reserve != lastReserve)
+                var gr = manager.grenade;
+                if (!lastWasGrenade || gr.Count != lastAmmo || gr.MaxCount != lastReserve)
                 {
-                    if (wp != lastWeapon) nameText.text = wp.displayName.ToUpperInvariant();
+                    nameText.text = gr.displayName.ToUpperInvariant();
+                    lastWasGrenade = true;
+                    lastWeapon = null;
+                    lastAmmo = gr.Count;
+                    lastReserve = gr.MaxCount;
+                    ammoText.text = lastAmmo + "<size=26><color=#FFA14A> / </color><color=#E1E7EB>" + lastReserve + "</color></size>";
+                    ammoText.color = lastAmmo == 0 ? HudStyle.Danger : lastAmmo == 1 ? HudStyle.Amber : HudStyle.Ivory;
+                }
+                string hint = gr.IsAiming ? "Release LMB to throw  ·  RMB cancel"
+                    : gr.CurrentState == FpsGrenade.State.Ready ? "Hold LMB to aim  ·  RMB cancel" : "";
+                promptTyping.Speak(hint);
+                promptPanel.enabled = msgText.text.Length > 0;
+
+                // Minimal unobtrusive reticle while throwing / aiming trajectory.
+                float a = mapOpen ? 0f : gr.IsAiming ? 0.22f : 0.65f;
+                spreadVis = Mathf.Lerp(spreadVis, gr.IsAiming ? 3f : 9f, 14f * Time.deltaTime);
+                Vector2[] offs = { new Vector2(-spreadVis - 7, 0), new Vector2(spreadVis + 7, 0), new Vector2(0, spreadVis + 7), new Vector2(0, -spreadVis - 7) };
+                for (int i = 0; i < 4; i++)
+                {
+                    ((RectTransform)cross[i].transform).anchoredPosition = offs[i];
+                    cross[i].color = new Color(1f, 1f, 1f, a);
+                }
+                if (crossImg != null)
+                {
+                    float sz = 30f + spreadVis * 2.2f;
+                    crossImg.rectTransform.sizeDelta = new Vector2(sz, sz);
+                    crossImg.color = new Color(1f, 1f, 1f, a);
+                }
+                dot.color = new Color(1f, 1f, 1f, mapOpen ? 0f : 0.85f);
+            }
+            else if (wp != null)
+            {
+                if (lastWasGrenade || wp != lastWeapon || wp.Ammo != lastAmmo || wp.Reserve != lastReserve)
+                {
+                    if (lastWasGrenade || wp != lastWeapon) nameText.text = wp.displayName.ToUpperInvariant();
+                    lastWasGrenade = false;
                     lastWeapon = wp;
                     lastAmmo = wp.Ammo;
                     lastReserve = wp.Reserve;

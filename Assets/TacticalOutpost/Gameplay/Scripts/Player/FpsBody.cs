@@ -345,6 +345,11 @@ namespace Outpost.Player
             SolveArm(armR, grip, pose, fallbackTarget);
         }
 
+        internal void PoseRightHand(Transform grip, HandGripPose pose, Vector3 fallbackTarget, float release = 0f)
+        {
+            SolveArm(armR, grip, pose, fallbackTarget, default, 0f, release, 0f);
+        }
+
         internal void PoseSupportHand(Transform grip, HandGripPose pose, Vector3 rest, Vector3 reach = default,
             float reachWeight = 0f, float release = 0f, float carry = 0f)
         {
@@ -682,8 +687,10 @@ namespace Outpost.Player
             if (!rig.Ready) return;
 
             FpsWeapon w = manager != null ? manager.Current : null;
-            bool isPistol = w != null && w.kind == WeaponKind.Pistol;
-            float adsT = previewAds >= 0f ? Mathf.Clamp01(previewAds) : (w != null ? w.AdsWeight : 0f);
+            FpsGrenade g = manager != null ? manager.grenade : null;
+            bool hasGrenade = g != null && g.IsActive;
+            bool isPistol = hasGrenade || (w != null && w.kind == WeaponKind.Pistol);
+            float adsT = hasGrenade ? 0f : (previewAds >= 0f ? Mathf.Clamp01(previewAds) : (w != null ? w.AdsWeight : 0f));
 
             // Hitung gerak kaki dulu supaya tinggi lutut (combat stance drop) ikut selaras dengan badan
             Vector3 velocity = controller != null && Application.isPlaying ? controller.ActualHorizontalVelocity : Vector3.zero;
@@ -732,7 +739,7 @@ namespace Outpost.Player
             float forwardLean = isPistol ? Mathf.Lerp(14f, 17f, adsT) : Mathf.Lerp(15f, 18f, adsT);
             float cheekRoll = isPistol ? 0f : 12f * adsT;
             float headPitch = (isPistol ? 2f : 4f) * adsT + Mathf.Min(0f, camPitch) * 0.78f;
-            float chestYaw = bladeYaw + shoulderTurn * (1f - Mathf.Abs(rig.ViewTilt));
+            float chestYaw = bladeYaw + (hasGrenade ? g.ChestTwist : shoulderTurn * (1f - Mathf.Abs(rig.ViewTilt)));
             rig.ApplyTorsoStance(chestYaw, camPitch * 0.18f + forwardLean, cheekRoll, headPitch);
 
             // 2) Jangkar kepala tetap aman di belakang kamera FPS (pinggul & kaki mundur membentuk garis diagonal foto 5 & 8, nol clipping dahi)
@@ -743,21 +750,36 @@ namespace Outpost.Player
             if (isPistol) back += 0.12f * down * down;
             body.localPosition += new Vector3(0f, -headDelta.y * 0.5f - stanceDropY * down, -headDelta.z - back);
 
-            HandGripPose poseR = isPistol ? HandGripPose.PistolRight : HandGripPose.RifleRight;
-            PoseHands(rig, w, poseR, gR, gL);
-            if (viewRig.Ready)
+            if (hasGrenade)
             {
-                bool visible = w != null && w.gameObject.activeInHierarchy;
-                if (viewArms.gameObject.activeSelf != visible) viewArms.gameObject.SetActive(visible);
-                if (visible)
+                PoseGrenadeHands(rig, g);
+                if (viewRig.Ready)
                 {
-                    // Camera-space shoulder sockets are independent of the gait animator.
-                    Vector3 socket = isPistol ? new Vector3(0f,-0.135f,-0.17f)
-                        : new Vector3(-0.078f * adsT,-0.136f,-0.18f);
-                    viewArms.SetLocalPositionAndRotation(socket + w.ShoulderOffset,
-                        Quaternion.Euler(0f, isPistol ? 19f : bladeYaw + shoulderTurn, 0f));
+                    if (!viewArms.gameObject.activeSelf) viewArms.gameObject.SetActive(true);
+                    Vector3 socket = new Vector3(0f, -0.135f, -0.17f) + g.ShoulderOffset;
+                    viewArms.SetLocalPositionAndRotation(socket, Quaternion.Euler(0f, 16f + g.ChestTwist * 0.45f, 0f));
                     viewRig.ResetUpperBody();
-                    PoseHands(viewRig, w, poseR, gR, gL);
+                    PoseGrenadeHands(viewRig, g);
+                }
+            }
+            else
+            {
+                HandGripPose poseR = isPistol ? HandGripPose.PistolRight : HandGripPose.RifleRight;
+                PoseHands(rig, w, poseR, gR, gL);
+                if (viewRig.Ready)
+                {
+                    bool visible = w != null && w.gameObject.activeInHierarchy;
+                    if (viewArms.gameObject.activeSelf != visible) viewArms.gameObject.SetActive(visible);
+                    if (visible)
+                    {
+                        // Camera-space shoulder sockets are independent of the gait animator.
+                        Vector3 socket = isPistol ? new Vector3(0f,-0.135f,-0.17f)
+                            : new Vector3(-0.078f * adsT,-0.136f,-0.18f);
+                        viewArms.SetLocalPositionAndRotation(socket + w.ShoulderOffset,
+                            Quaternion.Euler(0f, isPistol ? 19f : bladeYaw + shoulderTurn, 0f));
+                        viewRig.ResetUpperBody();
+                        PoseHands(viewRig, w, poseR, gR, gL);
+                    }
                 }
             }
 
@@ -772,6 +794,14 @@ namespace Outpost.Player
             else
                 skeleton.PoseSupportHand(gripL, weapon != null && weapon.kind == WeaponKind.Pistol
                     ? HandGripPose.PistolLeft : HandGripPose.RifleLeft, transform.TransformPoint(-0.22f, 0.95f, 0.14f));
+        }
+
+        void PoseGrenadeHands(InsurgentRig skeleton, FpsGrenade grenade)
+        {
+            skeleton.PoseRightHand(grenade.GripRight, HandGripPose.GrenadeRight,
+                transform.TransformPoint(0.2f, 1.15f, 0.3f), grenade.RightRelease);
+            skeleton.PoseSupportHand(grenade.GripLeft, HandGripPose.GrenadeLeft,
+                transform.TransformPoint(-0.22f, 1.05f, 0.25f), default, 0f, grenade.LeftRelease, 0f);
         }
 
         /// <summary>Kembalikan seluruh tulang ke rest pose sebelum di-clone oleh AllyBody saat runtime.</summary>
