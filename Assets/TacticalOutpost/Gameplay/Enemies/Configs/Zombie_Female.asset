@@ -15,8 +15,8 @@ MonoBehaviour:
   displayName: Female Zombie
   kind: 0
   maxHealth: 95
-  walkSpeed: 1.15
-  runSpeed: 3.25
+  walkSpeed: 1.6
+  runSpeed: 4.1
   acceleration: 10
   angularSpeed: 220
   attackDamage: 9
@@ -43,11 +43,17 @@ MonoBehaviour:
   enrageSpeedMultiplier: 1.3
   enrageCooldownMultiplier: 0.7
   throwProjectile: {fileID: 1604413879457636381, guid: 7cb1a6b5b01d08b449d57dfddf54dd44, type: 3}
-  throwRange: 15
-  throwMinRange: 5
-  throwCooldown: 5.2
-  throwDamage: 9
-  throwSpeed: 14
+  throwRange: 16
+  throwMinRange: 4
+  throwCooldown: 2.6
+  throwDamage: 7
+  throwSpeed: 19
   throwRelease: 0.5
   throwSpread: 0.7
-  throwRockScale: 0.24
+  throwRockScale: 0.2
+  throwVariety:
+  - {fileID: 4843524868254211946, guid: 0b7c39db641be5044ab85ba9f56a629a, type: 3}
+  - {fileID: 5514129879276577408, guid: b2981534d2ac4244fafb153e0cb4c9c2, type: 3}
+  - {fileID: 299869526856194824, guid: f4bf1f00267b19b4a8174c9b9a311b21, type: 3}
+  - {fileID: 2010085120437849477, guid: 9ec55189fab312141825d31ad5584d45, type: 3}
+  keepDistance: 13

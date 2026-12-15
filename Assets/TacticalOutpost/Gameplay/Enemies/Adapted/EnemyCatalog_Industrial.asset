@@ -25,12 +25,6 @@ MonoBehaviour:
     minWave: 1
     maxWave: 3
     weight: 1.5
-  - id: runner
-    prefab: {fileID: 5077894308056829063, guid: 928dd19d103e1b7438414dd1caa649e5, type: 3}
-    kind: 0
-    minWave: 1
-    maxWave: 3
-    weight: 2
   - id: skinless
     prefab: {fileID: 1112708866826532237, guid: f1303619348ead84f8b8fd2cfc8c87f9, type: 3}
     kind: 0

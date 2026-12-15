@@ -56,13 +56,17 @@ public static class DeadDistrictZombies
 
         var femaleCfg = Config("Zombie_Female", c =>
         {
-            c.displayName = "Female Zombie"; c.maxHealth = 95; c.walkSpeed = 1.15f; c.runSpeed = 3.25f; c.attackDamage = 9; c.attackRange = 1.6f;
-            c.throwProjectile = rock; c.throwRange = 15; c.throwMinRange = 5; c.throwCooldown = 5.2f; c.throwDamage = 9; c.throwSpeed = 14; c.throwRelease = .5f; c.throwRockScale = .24f;
+            // Light skirmisher: small stones, quick arm, quick feet.
+            c.displayName = "Female Zombie"; c.maxHealth = 95; c.walkSpeed = 1.6f; c.runSpeed = 4.1f; c.attackDamage = 9; c.attackRange = 1.6f;
+            c.throwProjectile = rock; c.throwVariety = Rocks(1, 6, 10, 11); c.keepDistance = 13; c.throwRange = 16; c.throwMinRange = 4;
+            c.throwCooldown = 2.6f; c.throwDamage = 7; c.throwSpeed = 19; c.throwRelease = .5f; c.throwRockScale = .2f;
         });
         var ghoulCfg = Config("Zombie_Ghoul", c =>
         {
-            c.displayName = "Ghoul Thrower"; c.maxHealth = 150; c.walkSpeed = 1.3f; c.runSpeed = 3.5f; c.attackDamage = 14; c.attackRange = 1.8f; c.attackHitDelay = .55f;
-            c.throwProjectile = rock; c.throwRange = 21; c.throwMinRange = 6; c.throwCooldown = 4.2f; c.throwDamage = 16; c.throwSpeed = 15; c.throwRelease = .62f; c.throwRockScale = .38f;
+            c.displayName = "Ghoul Thrower"; c.maxHealth = 130; c.walkSpeed = 1.3f; c.runSpeed = 3.5f; c.attackDamage = 14; c.attackRange = 1.8f; c.attackHitDelay = .55f;
+            // Heavy artillery: boulders on a slow, high arc with a long wind up.
+            c.throwProjectile = rock; c.throwVariety = Rocks(2, 4, 5, 7, 8); c.keepDistance = 15; c.throwRange = 21; c.throwMinRange = 5;
+            c.throwCooldown = 5.4f; c.throwDamage = 22; c.throwSpeed = 10; c.throwRelease = .62f; c.throwRockScale = .58f;
             c.sightRadius = 26; c.staggerThreshold = .16f;
         });
 
@@ -181,6 +185,57 @@ public static class DeadDistrictZombies
         From(death, "Die", .1f);
         EditorUtility.SetDirty(ctrl);
         return ctrl;
+    }
+
+    const string FatFbx = "Assets/ArtStore3D/Fat Zombie(Low Poly)/Model/FatZombie.fbx";
+
+    /// Bloater gets its own body (ArtStore3D Fat Zombie) instead of the walker mesh; the prefab path, and so its GUID in every catalog, stays.
+    public static string Bloater()
+    {
+        var log = new System.Text.StringBuilder();
+        var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/ArtStore3D/Fat Zombie(Low Poly)/Materials/FatZombie_Mat.mat");
+        if (mat.shader.name != "Universal Render Pipeline/Lit")
+        {
+            string tex = "Assets/ArtStore3D/Fat Zombie(Low Poly)/Textures/FatZombie_";
+            mat.shader = Shader.Find("Universal Render Pipeline/Lit");
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(tex + "AlbedoMap.png"));
+            mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(tex + "Normal.png")); mat.EnableKeyword("_NORMALMAP");
+            mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(tex + "MetallicSmoothness.png")); mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            mat.SetColor("_BaseColor", Color.white); mat.SetFloat("_Smoothness", .45f);
+            EditorUtility.SetDirty(mat);
+        }
+        var cfg = AssetDatabase.LoadAssetAtPath<EnemyConfig>(Enemies + "Configs/Zombie_Bloater.asset");
+        cfg.tint = Color.white; cfg.visualScale = 1.05f; EditorUtility.SetDirty(cfg);
+        Prefab("Zombie_Bloater", FatFbx, cfg, null, "Bloater", log);
+        // Keep the head at the others' height (~1.7 m, measured in play) and widen the frame so it reads as heavy, not small.
+        var root = PrefabUtility.LoadPrefabContents(Enemies + "Prefabs/Zombie_Bloater.prefab");
+        var model = root.transform.Find("Model"); model.localPosition *= .97f; model.localScale = new Vector3(1.25f, .97f, 1.25f);
+        var capsule = root.GetComponent<CapsuleCollider>(); capsule.radius *= 1.25f; capsule.height = 1.9f; capsule.center = Vector3.up * .95f;
+        var agent = root.GetComponent<NavMeshAgent>(); agent.radius *= 1.2f; agent.height = 1.9f;
+        PrefabUtility.SaveAsPrefabAsset(root, Enemies + "Prefabs/Zombie_Bloater.prefab"); PrefabUtility.UnloadPrefabContents(root);
+        AssetDatabase.SaveAssets();
+        return log.ToString() + " shader " + mat.shader.name;
+    }
+
+    static GameObject[] Rocks(params int[] ids) => System.Array.ConvertAll(ids, i =>
+        AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/PolyOne/Rocks Stylized/Prefabs/SM_Rocks_{i:00}.prefab"));
+
+    public static string Throwers()
+    {
+        var rock = AssetDatabase.LoadAssetAtPath<GameObject>(Rock);
+        var f = Config("Zombie_Female", c =>
+        {
+            c.walkSpeed = 1.6f; c.runSpeed = 4.1f;
+            c.throwProjectile = rock; c.throwVariety = Rocks(1, 6, 10, 11); c.keepDistance = 13; c.throwRange = 16; c.throwMinRange = 4;
+            c.throwCooldown = 2.6f; c.throwDamage = 7; c.throwSpeed = 19; c.throwRelease = .5f; c.throwRockScale = .2f;
+        });
+        var g = Config("Zombie_Ghoul", c =>
+        {
+            c.throwProjectile = rock; c.throwVariety = Rocks(2, 4, 5, 7, 8); c.keepDistance = 15; c.throwRange = 21; c.throwMinRange = 5;
+            c.throwCooldown = 5.4f; c.throwDamage = 22; c.throwSpeed = 10; c.throwRelease = .62f; c.throwRockScale = .58f;
+        });
+        AssetDatabase.SaveAssets();
+        return $"female rocks {f.throwVariety.Length} ghoul rocks {g.throwVariety.Length}";
     }
 
     static EnemyConfig Config(string name, System.Action<EnemyConfig> setup)

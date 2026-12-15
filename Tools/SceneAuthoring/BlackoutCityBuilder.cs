@@ -265,8 +265,8 @@ public static partial class BlackoutCityBuilder
 
     static void Wreck(Transform parent, string path, float x, float z, float yaw, bool burning, float tilt = 0)
     {
+        Put(parent, Scorch, x, z, yaw, 1.8f, 0, -.02f, 4, false);      // first: placed after the wreck, its ground ray lands on the roof
         var go = Put(parent, path, x, z, yaw, 1, tilt, tilt != 0 ? .1f : .04f);
-        Put(parent, Scorch, x, z, yaw, 1.8f, 0, -.02f, 4, false);
         if (!burning) return;
         var t = Root("Burning barrel wreck fire", parent); t.position = go.transform.position;
         var fx = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(VfxMid), t);
@@ -420,7 +420,7 @@ public static partial class BlackoutCityBuilder
             go.SetActive(true); Outpost.PCG.PcgArena.EnsureSolid(go);
             return go;
         }
-        foreach (var q in new[] { ("Corner Tower NE", 27.5f, 25f, 1f), ("Corner Tower SE", 27f, -24.5f, 1f), ("Corner Tower NW", -19.5f, 33f, .45f), ("Corner Tower SW", -24.5f, -50f, .45f) })
+        foreach (var q in new[] { ("Corner Tower NE", 30.5f, 23.5f, 1f), ("Corner Tower SE", 27f, -24.5f, 1f), ("Corner Tower NW", -19.5f, 33f, .45f), ("Corner Tower SW", -24.5f, -50f, .45f) })
             foreach (var l in Copy(env.towerTemplate, q.Item1, new Vector3(q.Item2, 0, q.Item3), 0).GetComponentsInChildren<Light>()) { l.intensity *= q.Item4; l.range = 38; }
         foreach (var q in new[] { (31.5f, 12.4f, 1f), (49.5f, -5.5f, .8f), (13.6f, 16.4f, .8f), (-13.5f, -13f, .7f) })
             foreach (var l in Copy(env.lampTemplate, "Work light", new Vector3(q.Item1, 0, q.Item2), 180).GetComponentsInChildren<Light>()) { l.intensity *= q.Item3 * 2.6f; l.range = Mathf.Max(l.range, 3); }
@@ -1041,7 +1041,6 @@ public static partial class BlackoutCityBuilder
     /// left alone, and the base city (buildings, kerbs) never moves anything: the ground check already handles those.
     static void Separate(GameObject go)
     {
-        var city = GameObject.Find("City");
         var mine = go.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger).ToArray();
         for (int pass = 0; pass < 6; pass++)
         {
@@ -1050,7 +1049,8 @@ public static partial class BlackoutCityBuilder
             foreach (var a in mine)
                 foreach (var b in Physics.OverlapBox(a.bounds.center, a.bounds.extents, Quaternion.identity, solidMask | 1, QueryTriggerInteraction.Ignore))
                 {
-                    if (b.isTrigger || b.transform.IsChildOf(go.transform) || city != null && b.transform.IsChildOf(city.transform) || b.bounds.size.magnitude > 14 || b.gameObject.layer == 2) continue;
+                    // City walls, kerbs and fences count too (a truck sat inside the terrace wall); floors are skipped by the vertical-push test below.
+                    if (b.isTrigger || b.transform.IsChildOf(go.transform) || b.gameObject.layer == 2) continue;
                     if (!Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, b, b.transform.position, b.transform.rotation, out var dir, out float d) || d < .02f) continue;
                     if (Mathf.Abs(dir.y) > .7f) continue;
                     dir.y = 0; push += dir.normalized * (d + .03f);
@@ -1061,6 +1061,20 @@ public static partial class BlackoutCityBuilder
         separated.Add(go.name + " " + go.transform.position.ToString("F1"));
     }
     static readonly List<string> separated = new List<string>();
+
+    /// Push every placed vehicle out of walls in the open scene, without rebuilding the city.
+    public static string Unclip()
+    {
+        separated.Clear(); string moved = "";
+        foreach (var go in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Select(t => t.gameObject)
+                     .Where(g => PrefabUtility.IsAnyPrefabInstanceRoot(g) && (g.name.StartsWith("CityPickup") || g.name.StartsWith("CityBike"))))
+        {
+            var before = go.transform.position; Separate(go);
+            if ((go.transform.position - before).sqrMagnitude > .0001f) moved += go.name + " " + before.ToString("F1") + " -> " + go.transform.position.ToString("F1") + "; ";
+        }
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene(); EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+        return moved == "" ? "nothing moved" : moved + string.Join(" | ", separated);
+    }
 
     /// Pairs of props whose colliders sink into each other (more than 6 cm), outside the base city geometry.
     public static string Overlaps()

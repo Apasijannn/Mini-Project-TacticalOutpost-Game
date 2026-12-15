@@ -42,8 +42,6 @@ MonoBehaviour:
   variantWeights:
   - id: walker
     weight: {x: 5, y: 2}
-  - id: runner
-    weight: {x: 1.5, y: 3}
   - id: skinless
     weight: {x: 1, y: 3}
   - id: bloater

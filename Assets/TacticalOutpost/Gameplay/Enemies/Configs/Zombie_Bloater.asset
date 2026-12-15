@@ -42,3 +42,14 @@ MonoBehaviour:
   enrageHealthFraction: 0.5
   enrageSpeedMultiplier: 1.3
   enrageCooldownMultiplier: 0.7
+  throwProjectile: {fileID: 0}
+  throwRange: 18
+  throwMinRange: 5
+  throwCooldown: 4.5
+  throwDamage: 12
+  throwSpeed: 15
+  throwRelease: 0.55
+  throwSpread: 0.7
+  throwRockScale: 0.3
+  throwVariety: []
+  keepDistance: 0

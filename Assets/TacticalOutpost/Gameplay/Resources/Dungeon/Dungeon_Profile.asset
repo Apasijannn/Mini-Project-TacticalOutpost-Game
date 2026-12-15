@@ -54,8 +54,6 @@ MonoBehaviour:
   enemyTable:
   - id: walker
     weight: 50
-  - id: runner
-    weight: 25
   - id: skinless
     weight: 15
   - id: bloater
