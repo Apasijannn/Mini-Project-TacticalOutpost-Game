@@ -102,7 +102,7 @@ namespace Outpost.Final
 
             Profile = FinalProfile.Load();
             DdaEnabled = Profile.ddaEnabled;
-            Seed = FinalMode.SelectedMap == FinalMode.Map.Procedural
+            Seed = FinalMode.SelectedMap == FinalMode.Map.City
                 ? PCG.PcgSession.Instance.Seed : FinalMode.NextSeed(Profile);
             Difficulty = Skill = FinalMode.CarriedDifficulty ?? Profile.startDifficulty;
             DdaOut = DdaModel.Output(Profile, Pressure);
@@ -141,8 +141,7 @@ namespace Outpost.Final
             BuildUi();
             var blackout = DynamicBlackoutSystem.EnsureInstalled();
             gameObject.AddComponent<FinalGridFuses>().Bind(this, wave, blackout, canvas.transform);
-            if (FinalMode.SelectedMap == FinalMode.Map.Industrial)
-                gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave);
+            gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave);
             gameObject.AddComponent<FinalDebugView>();
             wave.Survival = gameObject.AddComponent<SurvivalRun>();
             wave.Survival.Bind(this, wave);
@@ -194,6 +193,8 @@ namespace Outpost.Final
             return Mathf.Clamp(Mathf.RoundToInt((baseline + Mathf.Min(12, cycle * 2)) * f), 2, 32);
         }
 
+        internal void RefreshTactical() { Tactical = TacticalPoints.Generate(Profile, Seed, Generator, AgentTypeId); }
+
         void StartEvent(int n)
         {
             ApplyEvent(CurrentEvent);
@@ -210,9 +211,9 @@ namespace Outpost.Final
             {
                 float d = Pressure, s = Skill;
                 DdaModel.Step(Profile, Forest.Blend(LastScore, window), ref s, ref d);
-                Log(string.Format("DDA wave {0} → acc {1:0%} ({2:0.00}) · dmg {3:0} ({4:0.00}) · gen -{5:0} ({6:0.00}) · kills {7} ({8:0.00}) → perf {9:0.00} · skill {10:0.00} · difficulty {11:0.00} → {12:0.00}",
+                Log(string.Format("DDA wave {0} → acc {1:0%} ({2:0.00}) · dmg {3:0} ({4:0.00}) · low HP {13:0%} · gen -{5:0} ({6:0.00}) · kills {7} ({8:0.00}) → perf {9:0.00} · skill {10:0.00} · difficulty {11:0.00} → {12:0.00}",
                     n - 1, window.Accuracy, LastScore.accuracy, window.damageTaken, LastScore.damage, window.generatorLoss, LastScore.generator,
-                    window.kills, LastScore.killRate, LastScore.score, s, Difficulty, d));
+                    window.kills, LastScore.killRate, LastScore.score, s, Difficulty, d, window.lowestHealth));
                 Skill = s; Difficulty = d;
             }
             DdaOut = DdaModel.Output(Profile, Pressure);
@@ -223,6 +224,8 @@ namespace Outpost.Final
             wave.Definition(n).perSide = PlannedPerSide(n, DdaOut, CurrentEvent);   // dibaca ulang SpawnWave tiap iterasi
             ApplyOutputs();
             PlanNextWave();
+            // 3) PCG: street barricades, flank gates and supply caches follow the same locked difficulty
+            if (FinalMode.SelectedMap == FinalMode.Map.City) PCG.PcgSession.Instance.RefreshCity(n, Pressure);
 
             string line = "W" + n + "  D " + Difficulty.ToString("0.00") + " " + DdaModel.Label(Difficulty) + "  " + CurrentEvent.Title + "  zombies " + wave.Definition(n).perSide * 2;
             History.Add(line);
@@ -270,11 +273,12 @@ namespace Outpost.Final
             var src = e.config;
             var c = Instantiate(src); c.name = src.name + " (Final)";
             float hp = DdaEnabled ? DdaOut.enemyHealth : 1f, spd = DdaEnabled ? DdaOut.enemySpeed : 1f;
+            float sight = DdaEnabled ? DdaOut.enemySight : 1f, cooldown = DdaEnabled ? DdaOut.enemyCooldown : 1f;
             c.maxHealth = src.maxHealth * hp;
             c.walkSpeed = src.walkSpeed * spd;
             c.runSpeed = src.runSpeed * spd * eventSpeed;
-            c.attackCooldown = src.attackCooldown * eventCooldown;
-            c.sightRadius = src.sightRadius * eventSight;
+            c.attackCooldown = src.attackCooldown * cooldown * eventCooldown;
+            c.sightRadius = src.sightRadius * sight * eventSight;
             c.memoryTime *= Mathf.Lerp(.72f, 1.4f, Pressure);
             e.gameObject.AddComponent<RuntimeEnemyConfig>().owned = c;
             e.config = c;

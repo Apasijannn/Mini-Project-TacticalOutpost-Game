@@ -39,12 +39,21 @@ namespace Outpost.Final
         public float generatorLossPerMinuteHigh = 150f;
         public float killsPerMinuteHigh = 20f;
         public int minShotsForAccuracy = 10;           // di bawah ini akurasi dianggap netral (0.5)
+        [Tooltip("HP terendah player <= ini: skor performa dibatasi criticalHealthScoreCap.")]
+        [Range(0f, 1f)] public float criticalHealth = 0.25f;
+        [Tooltip("HP terendah player >= ini: skor performa tidak dibatasi.")]
+        [Range(0f, 1f)] public float safeHealth = 0.60f;
+        [Range(0f, 1f)] public float criticalHealthScoreCap = 0.30f;
 
         [Header("DDA — output (nilai easy → hard)")]
         public Vector2 zombieCountMultiplier = new Vector2(0.75f, 1.30f);
         public Vector2 spawnInterval = new Vector2(0.60f, 0.30f);
         public Vector2 enemyHealthMultiplier = new Vector2(0.85f, 1.20f);
         public Vector2 enemySpeedMultiplier = new Vector2(0.90f, 1.10f);
+        [Tooltip("Jarak pandang zombie. Nilai tengah 1 = sama dengan config asli.")]
+        public Vector2 enemySightMultiplier = new Vector2(0.80f, 1.20f);
+        [Tooltip("Jeda serangan zombie. Nilai tengah 1 = sama dengan config asli.")]
+        public Vector2 enemyCooldownMultiplier = new Vector2(1.20f, 0.80f);
         public Vector2 dropChance = new Vector2(0.40f, 0.18f);
         [Tooltip("Bobot varian zombie (x = easy, y = hard). Id harus sama dengan EnemyCatalog.")]
         public VariantWeight[] variantWeights =

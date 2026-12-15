@@ -18,14 +18,15 @@ namespace Outpost.Final
         FpsWeapon[] weapons;
         readonly System.Collections.Generic.Dictionary<GeneratorHealth, float> generatorHp = new System.Collections.Generic.Dictionary<GeneratorHealth, float>();
 
-        public PerformanceWindow Current { get { var w = window; w.seconds = Time.time - windowStart; w.playerHealthFraction = PlayerFraction; return w; } }
-        public PerformanceWindow Total { get { var w = total; w.seconds = Time.time - sessionStart; w.playerHealthFraction = PlayerFraction; return w; } }
-        float PlayerFraction { get { return player != null && player.maxHealth > 0f ? player.Health / player.maxHealth : 0f; } }
+        public PerformanceWindow Current { get { var w = window; w.seconds = Time.time - windowStart; return w; } }
+        public PerformanceWindow Total { get { var w = total; w.seconds = Time.time - sessionStart; return w; } }
+        float PlayerFraction { get { return player != null && player.maxHealth > 0f ? player.Health / player.maxHealth : 1f; } }
 
         public void Begin(PlayerHealth playerHealth)
         {
             player = playerHealth;
             windowStart = sessionStart = Time.time;
+            window.lowestHealth = total.lowestHealth = PlayerFraction;
             if (player != null)
             {
                 lastPlayerHp = player.Health;
@@ -42,7 +43,7 @@ namespace Outpost.Final
         public PerformanceWindow Cut()
         {
             var w = Current;
-            window = new PerformanceWindow();
+            window = new PerformanceWindow { lowestHealth = PlayerFraction };
             windowStart = Time.time;
             return w;
         }
@@ -54,6 +55,9 @@ namespace Outpost.Final
         {
             if (lastPlayerHp >= 0f && hp < lastPlayerHp) { window.damageTaken += lastPlayerHp - hp; total.damageTaken += lastPlayerHp - hp; }
             lastPlayerHp = hp;
+            float fraction = max > 0f ? hp / max : 1f;
+            window.lowestHealth = Mathf.Min(window.lowestHealth, fraction);
+            total.lowestHealth = Mathf.Min(total.lowestHealth, fraction);
         }
 
         void OnGenerator(GeneratorHealth g, float hp)

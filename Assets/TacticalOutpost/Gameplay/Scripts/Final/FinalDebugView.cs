@@ -82,15 +82,16 @@ namespace Outpost.Final
             var o = s.DdaOut;
             lines.Add("");
             lines.Add("PLAYER PERFORMANCE (current wave window, " + w.seconds.ToString("0") + " s)");
-            lines.Add(string.Format("  accuracy {0}/{1} = {2:0%} → {3:0.00}   damage taken {4:0} → {5:0.00}", w.hits, w.shots, w.Accuracy, sc.accuracy, w.damageTaken, sc.damage));
+            lines.Add(string.Format("  accuracy {0}/{1} = {2:0%} → {3:0.00}   damage taken {4:0} → {5:0.00}   lowest HP {6:0%}", w.hits, w.shots, w.Accuracy, sc.accuracy, w.damageTaken, sc.damage, w.lowestHealth));
             lines.Add(string.Format("  generator lost {0:0} → {1:0.00}   kills {2} (ally {3}) → {4:0.00}   performance {5:0.00}", w.generatorLoss, sc.generator, w.kills, w.allyKills, sc.killRate, sc.score));
             lines.Add("DDA OUTPUT (active)");
-            lines.Add(string.Format("  zombies x{0:0.00}  spawn interval {1:0.00}s  enemy HP x{2:0.00}  speed x{3:0.00}  drop {4:0%}",
-                o.countMultiplier, o.spawnInterval, o.enemyHealth, o.enemySpeed, o.dropChance));
+            lines.Add(string.Format("  zombies x{0:0.00}  spawn interval {1:0.00}s  enemy HP x{2:0.00}  speed x{3:0.00}  drop {4:0%}  sight x{5:0.00}  cooldown x{6:0.00}",
+                o.countMultiplier, o.spawnInterval, o.enemyHealth, o.enemySpeed, o.dropChance, o.enemySight, o.enemyCooldown));
             lines.Add(string.Format("  ally weights: support {0:0.00}  repair {1:0.00}  intercept {2:0.00}", o.supportWeight, o.repairWeight, o.interceptWeight));
             lines.Add(string.Format("  blackout DDA: flicker ×{0:0.00}  off duration ×{1:0.00}  threshold shift {2:+0%;-0%;0%}", o.blackoutFlickerScale, o.blackoutOffScale, o.blackoutThresholdShift));
             if (s.CurrentEvent != null)
                 lines.Add("PCG EVENT W" + s.CurrentEvent.wave + ": " + s.CurrentEvent.Title + "  budget " + s.CurrentEvent.budget.ToString("0.0") + "  attempts " + s.CurrentEvent.attempts + "  rejected " + s.CurrentEvent.RejectionText);
+            if (PCG.PcgSession.Instance != null && PCG.PcgSession.Instance.City != null) lines.Add("PCG " + PCG.PcgSession.Instance.City.Summary());
             lines.Add("Tactical points " + s.Tactical.points.Count + "  (candidates " + s.Tactical.candidates + ", valid " + s.Tactical.valid + ")  rejected: " + s.Tactical.RejectionText);
             foreach (var a in AllyBrain.All)
             {

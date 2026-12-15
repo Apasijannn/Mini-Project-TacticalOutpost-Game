@@ -160,7 +160,8 @@ namespace Outpost.Final
                 var emission = rain.emission;
                 emission.rateOverTime = 1100;
                 var renderer = rain.GetComponent<ParticleSystemRenderer>();
-                rainMaterial = new Material(shader);
+                var city = PCG.PcgSession.Instance != null ? PCG.PcgSession.Instance.City : null;
+                rainMaterial = city != null ? new Material(city.rain.GetComponent<ParticleSystemRenderer>().sharedMaterial) : new Material(shader);
                 renderer.sharedMaterial = rainMaterial;
                 renderer.renderMode = ParticleSystemRenderMode.Stretch;
                 renderer.lengthScale = 12;

@@ -16,7 +16,7 @@ namespace Outpost.Final
 
         static PerformanceWindow W(int shots, float acc, float dmg, float gen, int kills)
         {
-            return new PerformanceWindow { shots = shots, hits = Mathf.RoundToInt(shots * acc), damageTaken = dmg, generatorLoss = gen, kills = kills, seconds = 60f };
+            return new PerformanceWindow { shots = shots, hits = Mathf.RoundToInt(shots * acc), damageTaken = dmg, generatorLoss = gen, kills = kills, seconds = 60f, lowestHealth = Mathf.Clamp01(1f - dmg / 100f) };
         }
 
         static readonly Persona[] Personas =
@@ -24,7 +24,31 @@ namespace Outpost.Final
             new Persona { name = "Weak",    window = W(120, 0.15f, 80f, 220f, 6) },
             new Persona { name = "Average", window = W(150, 0.35f, 35f, 80f, 12) },
             new Persona { name = "Strong",  window = W(160, 0.60f, 8f, 15f, 22) },
+            new Persona { name = "Near death", window = W(37, 0.70f, 87f, 0f, 5) },
+            new Persona { name = "Passive", window = W(0, 0f, 0f, 0f, 0) },
         };
+
+        /// <summary>Cek skor DDA tanpa Play Mode. Angka "near death" dan "passive" berasal dari SessionLog.csv.</summary>
+        public static bool CheckDda(FinalProfile p)
+        {
+            var forest = new SurvivalForest();
+            float Next(float from, PerformanceWindow w)
+            {
+                float skill = from, d = from;
+                DdaModel.Step(p, forest.Blend(DdaModel.Score(p, w), w), ref skill, ref d);
+                Debug.Log("[DDA CHECK] score " + DdaModel.Score(p, w).score.ToString("0.000") + "  difficulty " + from.ToString("0.00") + " -> " + d.ToString("0.000"));
+                return d;
+            }
+            var nearDeath = new PerformanceWindow { shots = 37, hits = 26, kills = 5, damageTaken = 87, seconds = 69, lowestHealth = .13f };
+            var passive = new PerformanceWindow { shots = 1, allyKills = 32, seconds = 60, lowestHealth = 1f };
+            var good = new PerformanceWindow { shots = 116, hits = 51, kills = 17, seconds = 69, lowestHealth = 1f };
+            var easy = DdaModel.Output(p, 0f); var mid = DdaModel.Output(p, .5f); var hard = DdaModel.Output(p, 1f);
+            bool ok = forest.Available && Next(.5f, nearDeath) < .5f && Next(.5f, passive) < .5f && Next(.5f, good) > .5f
+                && easy.enemySight < 1f && hard.enemySight > 1f && easy.enemyCooldown > 1f && hard.enemyCooldown < 1f
+                && Mathf.Approximately(mid.enemySight, 1f) && Mathf.Approximately(mid.enemyCooldown, 1f);
+            if (ok) Debug.Log("[DDA CHECK] PASS"); else Debug.LogError("[DDA CHECK] FAIL");
+            return ok;
+        }
 
         public static string Run(FinalSession s)
         {
@@ -54,18 +78,18 @@ namespace Outpost.Final
             // ---- 2. output gameplay per difficulty
             sb.AppendLine("## Eksperimen 2 — Parameter gameplay hasil DDA");
             sb.AppendLine();
-            sb.AppendLine("| Difficulty | Label | Zombie wave 1/2/3 | Spawn interval | HP zombie | Speed zombie | Drop chance | Walker : Runner : Skinless : Bloater | Ally support / repair / intercept | Blackout flicker / off / shift |");
-            sb.AppendLine("|---:|---|---|---:|---:|---:|---:|---|---|---|");
+            sb.AppendLine("| Difficulty | Label | Zombie wave 1/2/3 | Spawn interval | HP zombie | Speed zombie | Sight zombie | Cooldown zombie | Drop chance | Walker : Runner : Skinless : Bloater | Ally support / repair / intercept | Blackout flicker / off / shift |");
+            sb.AppendLine("|---:|---|---|---:|---:|---:|---:|---:|---:|---|---|---|");
             int[] baseCounts = { 24, 36, 48 };
             foreach (float d in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
             {
                 var o = DdaModel.Output(p, d);
                 var weights = new[] { "walker", "runner", "skinless", "bloater" }.Select(id => DdaModel.VariantWeight(p, id, d, 1f)).ToArray();
                 float total = weights.Sum();
-                sb.AppendLine(string.Format("| {0:0.00} | {1} | {2} | {3:0.00} s | ×{4:0.00} | ×{5:0.00} | {6:0%} | {7} | {8:0.00} / {9:0.00} / {10:0.00} | ×{11:0.00} / ×{12:0.00} / {13:+0%;-0%;0%} |", d, DdaModel.Label(d),
+                sb.AppendLine(string.Format("| {0:0.00} | {1} | {2} | {3:0.00} s | ×{4:0.00} | ×{5:0.00} | ×{14:0.00} | ×{15:0.00} | {6:0%} | {7} | {8:0.00} / {9:0.00} / {10:0.00} | ×{11:0.00} / ×{12:0.00} / {13:+0%;-0%;0%} |", d, DdaModel.Label(d),
                     string.Join(" / ", baseCounts.Select(b => (Mathf.Max(2, Mathf.RoundToInt(b / 2 * o.countMultiplier)) * 2).ToString()).ToArray()),
                     o.spawnInterval, o.enemyHealth, o.enemySpeed, o.dropChance, string.Join(" : ", weights.Select(x => (x / total).ToString("0%")).ToArray()),
-                    o.supportWeight, o.repairWeight, o.interceptWeight, o.blackoutFlickerScale, o.blackoutOffScale, o.blackoutThresholdShift));
+                    o.supportWeight, o.repairWeight, o.interceptWeight, o.blackoutFlickerScale, o.blackoutOffScale, o.blackoutThresholdShift, o.enemySight, o.enemyCooldown));
             }
             sb.AppendLine();
 

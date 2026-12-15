@@ -76,7 +76,7 @@ namespace Outpost.UI
             label.characterSpacing = 3;
         }
 
-        static readonly string[] SceneImages = {"Outpost","Arena","Dungeon","Viper"};
+        static readonly string[] SceneImages = {"Outpost","Arena","Dungeon","Viper","BlackoutCity"};
         internal static Texture2D SceneView(int index) => Resources.Load<Texture2D>("SceneViews/"+SceneImages[index]);
 
         internal static Rect Cover(Texture image, float width, float height)

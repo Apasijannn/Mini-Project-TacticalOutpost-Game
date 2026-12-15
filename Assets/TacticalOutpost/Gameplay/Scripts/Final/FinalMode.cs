@@ -10,7 +10,7 @@ namespace Outpost.Final
     /// </summary>
     public static class FinalMode
     {
-        public enum Map { Industrial, Procedural }
+        public enum Map { Industrial, City }
         public static Map SelectedMap { get; set; }
         public static bool Active { get; set; }
         public static int? PendingSeed { get; set; }
@@ -47,7 +47,7 @@ namespace Outpost.Final
             if (scene.path == GameMenu.MenuScene) ResetSelection();
             else if (scene.path == GameMenu.GameScene && Active)
             {
-                if (SelectedMap == Map.Procedural)
+                if (SelectedMap == Map.City)
                     PCG.PcgSession.Install(scene, NextSeed(FinalProfile.Load()));
                 var go = new GameObject("Final Session");
                 SceneManager.MoveGameObjectToScene(go, scene);

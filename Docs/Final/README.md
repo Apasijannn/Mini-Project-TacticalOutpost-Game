@@ -1,6 +1,6 @@
 # Mode Final Project — Tactical Outpost: BLACKOUT (MODE 04)
 
-Panduan Mode 4 terbaru ada di [Endless Survival dan demo EAS](Survival.md). Pemain bisa memilih Industrial Outpost atau Procedural Arena. Siklus wave berulang sampai kalah atau berhasil evakuasi.
+Panduan Mode 4 terbaru ada di [Endless Survival dan demo EAS](Survival.md). Pemain bisa memilih Industrial Outpost atau Blackout City (kota hujan malam dari aset Demo City, layout barikade digenerate ulang tiap wave; lihat [MapKota.md](MapKota.md)). Siklus wave berulang sampai kalah atau berhasil evakuasi.
 
 ```text
 Player Performance ──► Dynamic Difficulty Adjustment ──► PCG (event wave) + parameter wave/zombie + bobot Utility AI sekutu ──► Perubahan gameplay
@@ -40,6 +40,13 @@ Parameter: **Tactical Outpost → Final → Create or Select Profile** (`Resourc
 | HP generator hilang / menit | `GeneratorHealth.OnDamaged` | 1 − loss/150 | 0,25 |
 | Kill / menit (player saja) | `EnemyHealth.AnyDied` | kill/20 | 0,20 |
 
+Dua aturan tambahan menjaga skor tetap masuk akal:
+
+- **HP kritis:** HP terendah pemain selama wave membatasi skor. HP 25% atau kurang membatasi skor di 0,30. Batas ini naik bertahap dan hilang pada HP 60%. Akurasi tinggi tidak lagi menutupi pemain yang nyaris mati.
+- **Pemain pasif:** kurang dari 10 tembakan, skor damage dan generator dibatasi menuju 0,5. Hasil kerja VIPER tidak lagi dihitung penuh sebagai kemampuan pemain.
+
+Cek cepat: **Tactical Outpost → Final → Check DDA Score**.
+
 **Model** (`DdaModel`): `performance` → `skill = lerp(skill, performance, 0,6)` → `difficulty += clamp(skill − difficulty, ±0,2)`. Evaluasi tiap awal wave (performa wave sebelumnya). Pratinjau bergulir tiap 0,5 detik mengisi definisi wave berikutnya sebelum banner muncul.
 
 **Output** (easy → hard):
@@ -50,6 +57,8 @@ Parameter: **Tactical Outpost → Final → Create or Select Profile** (`Resourc
 | Interval spawn | 0,60 s | 0,30 s | `WaveDirector.spawnInterval` |
 | HP zombie | ×0,85 | ×1,20 | config clone per zombie |
 | Speed zombie | ×0,90 | ×1,10 | config clone per zombie |
+| Jarak pandang zombie | ×0,80 | ×1,20 | config clone per zombie |
+| Cooldown serangan zombie | ×1,20 | ×0,80 | config clone per zombie |
 | Drop chance | 40% | 18% | `DropManager.normalDropChance` |
 | Bobot varian | walker dominan | runner/skinless/bloater naik | `EnemyCatalog` runtime |
 | Bobot Utility AI sekutu | support/repair naik | intercept naik | `AllyBrain` |
@@ -98,8 +107,16 @@ Gunakan **G** untuk menjaga titik yang dibidik, **H** untuk memperbaiki generato
 - Smoke test Play Mode otomatis (`Tactical Outpost → Final → Smoke Test`): mode Final berjalan 3 wave sampai selesai, difficulty 0,50 → 0,70 → 0,79, zombie 24 → 40 → 56, event terpilih tiap wave, sekutu menembak dan pindah aksi; Mini Project tetap 24 zombie wave 1, `Allies = 0`.
 - Belum: uji main manual penuh dengan input player, standalone build.
 
+## Verifikasi Blackout City
+
+- `PcgSession.ValidateCity(100)` di Play Mode: 300/300 layout lolos (difficulty 0 / 0,5 / 1), 0 fallback, 100 layout berbeda per difficulty, seed sama memberi hash sama. Hasil: [CityLayoutResults.md](CityLayoutResults.md).
+- Laporan NavMesh editor: 7 titik masuk per jalur (zombie dan boss), 3 jalur flank, dan pemain punya jalur lengkap ke generator.
+- Smoke test kota (`Tactical Outpost → Final → Smoke Test (Blackout City)`): wave 1→3, DDA 0,50→0,56→0,58, layout diperbarui tiap wave, VIPER aktif, tanpa exception. Uji tanpa kill otomatis: zombie mencapai dan merusak generator, layar GRID LOST menampilkan BLACKOUT CITY.
+- Belum: uji main manual penuh dan evakuasi di kota, standalone build, uji ulang pada D3D12 (Editor sempat crash GPU di D3D12, uji kota dilakukan dengan `-force-d3d11`).
+
 ## File
 
 - `Assets/TacticalOutpost/Gameplay/Scripts/Final/`: `FinalMode`, `FinalProfile`, `FinalSession`, `PerformanceTracker`, `DdaModel`, `WaveEventPlanner`, `TacticalPoints`, `AllyBrain`, `AllyBody`, `IAllyTarget`, `FinalDebugView`, `FinalExperiments`
 - `Assets/TacticalOutpost/Editor/`: `FinalSetup`, `FinalSmokeTest`
-- `Docs/Final/`: README, ExperimentResults.md, SessionLog.csv (1 baris per evaluasi, untuk analisis EAS)
+- Kota: `Final/CityMap.cs`, `PCG/PcgSession.City.cs`, scene `Assets/Scenes/Final/BlackoutCity.unity`, pembangun scene `Tools/SceneAuthoring/BlackoutCityBuilder.cs` + `city_textures.py`
+- `Docs/Final/`: README, MapKota.md, CityLayoutResults.md, ExperimentResults.md, SessionLog.csv (1 baris per evaluasi, untuk analisis EAS)

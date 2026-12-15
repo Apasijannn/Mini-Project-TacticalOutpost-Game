@@ -28,7 +28,7 @@ namespace Outpost.Final
 
             // All burning-barrel prefabs have this authored child. Scan the loaded map
             // once so duplicates and relocated props don't need a name in the profile.
-            var scene = SceneManager.GetSceneByPath(IndustrialGameSession.EnvironmentScene);
+            var scene = SceneManager.GetActiveScene();
             var nodes = new List<Transform>();
             FinalBarrelBlast blast = null;
             foreach (var root in scene.GetRootGameObjects())

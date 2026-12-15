@@ -108,9 +108,9 @@ namespace Outpost.PCG
             MakeCard(maps, 0, "MAP INDUSTRIAL", "INDUSTRIAL OUTPOST", "FIXED LAYOUT",
                 "Hold three lanes with VIPER. Choose a perk between waves. Extraction unlocks after wave 3.",
                 Resources.Load<Texture2D>("SceneViews/IndustrialMap"), () => Launch(3));
-            MakeCard(maps, 1, "MAP PROCEDURAL", "PROCEDURAL ARENA", "GENERATED LAYOUT",
-                "A different arena every run. Survive endless waves with VIPER or extract after wave 3.",
-                Resources.Load<Texture2D>("SceneViews/ProceduralMap"), () => Launch(3, FinalMode.Map.Procedural));
+            MakeCard(maps, 1, "MAP CITY", "BLACKOUT CITY", "SHIFTING STREETS",
+                "Hold a flooded junction as the city goes dark. Barricades and flanks change after every wave.",
+                Resources.Load<Texture2D>("SceneViews/BlackoutCity"), () => Launch(3, FinalMode.Map.City));
             Connect(cards);
             Connect(maps);
             menu.BuildPrompts(frame, "A / D", "NAVIGATE");

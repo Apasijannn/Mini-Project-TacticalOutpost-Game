@@ -29,8 +29,16 @@ namespace Outpost.EditorTools
         }
 
         [MenuItem("Tactical Outpost/Final/Smoke Test (Final mode)")] public static void RunFinal() { Begin("final"); }
+        [MenuItem("Tactical Outpost/Final/Smoke Test (Blackout City)")] public static void RunCity() { Begin("city"); }
         [MenuItem("Tactical Outpost/Final/Smoke Test (Mini Project)")] public static void RunMini() { Begin("mini"); }
         [MenuItem("Tactical Outpost/Final/Verify Blackout + VIPER Blip")] public static void RunFeatureVerify() { Begin("verify"); }
+
+        [MenuItem("Tactical Outpost/Final/Check DDA Score")]
+        public static void CheckDda()
+        {
+            bool ok = FinalExperiments.CheckDda(FinalProfile.Load());
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
 
         static void Begin(string mode)
         {
@@ -42,13 +50,15 @@ namespace Outpost.EditorTools
         }
 
         static string Mode { get { return SessionState.GetString(Key, ""); } }
-        static float Duration { get { return Mode == "final" ? 190f : Mode == "verify" ? 26f : 45f; } }
+        static bool Survival { get { return Mode == "final" || Mode == "city"; } }
+        static float Duration { get { return Survival ? 190f : Mode == "verify" ? 26f : 45f; } }
 
         static void OnState(PlayModeStateChange s)
         {
             if (s == PlayModeStateChange.EnteredPlayMode)
             {
-                FinalMode.Active = Mode == "final" || Mode == "verify";
+                FinalMode.Active = Survival || Mode == "verify";
+                FinalMode.SelectedMap = Mode == "city" ? FinalMode.Map.City : FinalMode.Map.Industrial;
                 SceneManager.LoadScene(GameMenu.GameScene);
                 start = EditorApplication.timeSinceStartup; nextKill = start + 32; nextReport = start + 10;
                 Debug.Log("[SMOKE] start mode " + Mode);
@@ -79,20 +89,20 @@ namespace Outpost.EditorTools
                 Debug.Log("[SMOKE] zombie targets: " + string.Join(", ", targets));
             }
             // Final: zombie dibunuh berkala supaya wave cepat maju dan DDA dievaluasi
-            if (Mode == "final" && now >= nextKill && t < Duration - 10)
+            if (Survival && now >= nextKill && t < Duration - 10)
             {
                 nextKill = now + 22;
                 int n = 0;
                 foreach (var e in EnemyHealth.Alive.ToList()) if (e != null && !e.IsDead) { e.Kill(); n++; }
                 Debug.Log("[SMOKE] debug kill-all: " + n);
             }
-            if (Mode == "final" && t > Duration - 5 && FinalSession.Instance != null && !experimented)
+            if (Survival && t > Duration - 5 && FinalSession.Instance != null && !experimented)
             {
                 experimented = true;
                 Debug.Log("[SMOKE] experiments → " + FinalExperiments.Run(FinalSession.Instance));
             }
             if (Mode == "verify") { TickVerify(t); return; }
-            if (Mode == "final" && shots < ShotTimes.Length && t > ShotTimes[shots]) { Capture(shots); shots++; }
+            if (Survival && shots < ShotTimes.Length && t > ShotTimes[shots]) { Capture(shots); shots++; }
             if (t > Duration) { start = -1; experimented = false; shots = 0; Debug.Log("[SMOKE] done"); EditorApplication.ExitPlaymode(); }
         }
         static int verifyStage;
@@ -179,7 +189,7 @@ namespace Outpost.EditorTools
             else return;
             string dir = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../Docs/Final/Screens"));
             System.IO.Directory.CreateDirectory(dir);
-            string path = System.IO.Path.Combine(dir, name + ".png");
+            string path = System.IO.Path.Combine(dir, (Mode == "city" ? "city_" : "") + name + ".png");
 
             var go = new GameObject("Smoke Camera") { hideFlags = HideFlags.HideAndDontSave };
             var cam = go.AddComponent<Camera>();

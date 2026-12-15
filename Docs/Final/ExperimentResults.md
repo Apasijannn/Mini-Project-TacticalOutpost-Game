@@ -1,6 +1,6 @@
 # Final Project Experiment Results — Tactical Outpost (MODE 04)
 
-Dibuat otomatis (F9) 2026-11-14 22:30. Seed sesi 7251654. Profil player sintetis per jendela 60 detik.
+Dibuat otomatis (F9) 2026-12-15 03:01. Seed sesi 3713627. Profil player sintetis per jendela 60 detik.
 
 ## Eksperimen 1 — Respon DDA terhadap tipe player (start difficulty 0.50)
 
@@ -9,16 +9,18 @@ Dibuat otomatis (F9) 2026-11-14 22:30. Seed sesi 7251654. Profil player sintetis
 | Weak | 15% | 80 | 220 | 6 | 0.06 | 0.30 | 0.13 | 0.09 | 0.07 | RECRUIT |
 | Average | 35% | 35 | 80 | 12 | 0.47 | 0.48 | 0.48 | 0.47 | 0.47 | NORMAL |
 | Strong | 60% | 8 | 15 | 22 | 0.94 | 0.70 | 0.87 | 0.91 | 0.93 | VETERAN |
+| Near death | 70% | 87 | 0 | 5 | 0.30 | 0.38 | 0.33 | 0.31 | 0.31 | EASY |
+| Passive | 0% | 0 | 0 | 0 | 0.40 | 0.44 | 0.42 | 0.41 | 0.40 | NORMAL |
 
 ## Eksperimen 2 — Parameter gameplay hasil DDA
 
-| Difficulty | Label | Zombie wave 1/2/3 | Spawn interval | HP zombie | Speed zombie | Drop chance | Walker : Runner : Skinless : Bloater | Ally support / repair / intercept |
-|---:|---|---|---:|---:|---:|---:|---|---|
-| 0.00 | RECRUIT | 18 / 28 / 36 | 0.60 s | ×0.85 | ×0.90 | 40% | 60% : 18% : 12% : 10% | 1.35 / 1.25 / 0.55 |
-| 0.25 | EASY | 22 / 32 / 42 | 0.53 s | ×0.94 | ×0.95 | 35% | 49% : 21% : 17% : 13% | 1.18 / 1.08 / 0.73 |
-| 0.50 | NORMAL | 24 / 36 / 50 | 0.45 s | ×1.03 | ×1.00 | 29% | 38% : 25% : 22% : 15% | 1.00 / 0.90 / 0.90 |
-| 0.75 | HARD | 28 / 42 / 56 | 0.38 s | ×1.11 | ×1.05 | 24% | 29% : 27% : 26% : 18% | 0.83 / 0.73 / 1.08 |
-| 1.00 | VETERAN | 32 / 46 / 62 | 0.30 s | ×1.20 | ×1.10 | 18% | 20% : 30% : 30% : 20% | 0.65 / 0.55 / 1.25 |
+| Difficulty | Label | Zombie wave 1/2/3 | Spawn interval | HP zombie | Speed zombie | Sight zombie | Cooldown zombie | Drop chance | Walker : Runner : Skinless : Bloater | Ally support / repair / intercept | Blackout flicker / off / shift |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---|---|---|
+| 0.00 | RECRUIT | 18 / 28 / 36 | 0.60 s | ×0.85 | ×0.90 | ×0.80 | ×1.20 | 40% | 60% : 18% : 12% : 10% | 1.35 / 1.25 / 0.55 | ×0.70 / ×0.60 / -8% |
+| 0.25 | EASY | 22 / 32 / 42 | 0.53 s | ×0.94 | ×0.95 | ×0.90 | ×1.10 | 35% | 49% : 21% : 17% : 13% | 1.18 / 1.08 / 0.73 | ×0.89 / ×0.86 / -4% |
+| 0.50 | NORMAL | 24 / 36 / 50 | 0.45 s | ×1.03 | ×1.00 | ×1.00 | ×1.00 | 29% | 38% : 25% : 22% : 15% | 1.00 / 0.90 / 0.90 | ×1.08 / ×1.13 / 0% |
+| 0.75 | HARD | 28 / 42 / 56 | 0.38 s | ×1.11 | ×1.05 | ×1.10 | ×0.90 | 24% | 29% : 27% : 26% : 18% | 0.83 / 0.73 / 1.08 | ×1.26 / ×1.39 / +4% |
+| 1.00 | VETERAN | 32 / 46 / 62 | 0.30 s | ×1.20 | ×1.10 | ×1.20 | ×0.80 | 18% | 20% : 30% : 30% : 20% | 0.65 / 0.55 / 1.25 | ×1.45 / ×1.65 / +8% |
 
 ## Eksperimen 3 — Player berubah mendadak (Strong 3× lalu Weak 3×), pengaruh smoothing
 
@@ -52,15 +54,27 @@ maxStep 0.20 membatasi lompatan difficulty per wave, jadi perubahan terasa berta
 
 | Seed | Kandidat | Valid | Terpilih | Skor rata-rata | Lihat generator | Rejected |
 |---:|---:|---:|---:|---:|---:|---|
-| 100 | 160 | 76 | 8 | 0.55 | 7 | NoPath 49, NearAttackPoint 29, NotNavMesh 6, Spacing 23 |
-| 200 | 160 | 68 | 8 | 0.53 | 6 | NoPath 55, NearAttackPoint 30, NotNavMesh 7, Spacing 24 |
-| 300 | 160 | 80 | 8 | 0.53 | 5 | NoPath 47, NearAttackPoint 26, NotNavMesh 7, Spacing 25 |
-| 7251654 | 160 | 86 | 8 | 0.56 | 6 | NotNavMesh 9, NoPath 42, NearAttackPoint 23, Spacing 30 |
+| 100 | 160 | 113 | 8 | 0.69 | 8 | NearAttackPoint 47, Spacing 9 |
+| 200 | 160 | 105 | 8 | 0.68 | 8 | NearAttackPoint 55, Spacing 9 |
+| 300 | 160 | 119 | 8 | 0.67 | 8 | NearAttackPoint 41, Spacing 25 |
+| 3713627 | 160 | 107 | 8 | 0.68 | 8 | NearAttackPoint 53, Spacing 12 |
+
+## Model Random Forest dan DDA pada data simulasi
+
+| Persona | P kesulitan | P seimbang | P dominan | Aturan | Gabungan | D aturan | D gabungan |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Weak | 0.862 | 0.136 | 0.002 | 0.060 | 0.062 | 0.300 | 0.300 |
+| Average | 0.216 | 0.610 | 0.174 | 0.472 | 0.473 | 0.483 | 0.484 |
+| Strong | 0.000 | 0.040 | 0.960 | 0.942 | 0.949 | 0.700 | 0.700 |
+| Near death | 0.328 | 0.476 | 0.196 | 0.300 | 0.327 | 0.380 | 0.396 |
+| Passive | 0.354 | 0.523 | 0.123 | 0.400 | 0.400 | 0.440 | 0.440 |
+
+Model aktif = True. Seluruh persona simulasi. Eksperimen 1 dan 3 memakai aturan dasar.
 
 ## Sesi yang sedang dimainkan
 
-- W1  D 0.50 NORMAL  DENSE FOG  zombies 24
-- W2  D 0.70 HARD  HORDE RUSH  zombies 54
-- W3  D 0.79 HARD  BLACKOUT  zombies 56
-- Ally VIPER: kills 1, generator repaired 0 HP, action now DEFEND
+- W1  D 0.50 NORMAL  SUPPLY DROP  zombies 24
+- W2  D 0.56 NORMAL  DENSE FOG  zombies 38
+- W3  D 0.58 NORMAL  BLACKOUT  zombies 52
+- Ally VIPER: kills 0, generator repaired 0 HP, action now DEFEND
 

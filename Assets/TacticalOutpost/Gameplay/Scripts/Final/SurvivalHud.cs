@@ -275,7 +275,7 @@ namespace Outpost.Final
                 p.x > p.y && p.x > p.z ? "STRUGGLING" : p.z > p.y ? "DOMINATING" : "BALANCED";
             debugTitle.text = $"SEED  {session.Seed}     /     WAVE  {wave.CurrentWave:00}     /     DDA  {(session.DdaEnabled ? "ON" : "OFF")}\n" +
                 $"PREV  {session.PreviousDifficulty:0.00}     LIVE  {session.Pressure:0.00}     <color=#FF943F>NEXT  {session.PreviewDifficulty:0.00}</color>";
-            metrics.text = $"HITS {w.hits}/{w.shots}    KILLS {w.kills}    {w.seconds:0}s\nDAMAGE {w.damageTaken:0}    GRID LOSS {w.generatorLoss:0}\nRULE {c.score:0.00}    BLEND {f.Blend(c,w):0.00}";
+            metrics.text = $"HITS {w.hits}/{w.shots}    KILLS {w.kills}    {w.seconds:0}s\nDAMAGE {w.damageTaken:0}  LOW HP {w.lowestHealth:0%}  GRID -{w.generatorLoss:0}\nRULE {c.score:0.00}    BLEND {f.Blend(c,w):0.00}";
             model.text = "RANDOM FOREST   /   " + label;
             confidence.text = $"LOW {p.x:0%}     MID {p.y:0%}     HIGH {p.z:0%}";
             var evt = session.CurrentEvent;

@@ -21,7 +21,7 @@ namespace Outpost.PCG
     /// → arena procedural dibangun dari prefab existing → NavMesh di-bake ulang → objective, spawn point, player, play area,
     /// dan minimap dipindah ke arena → sistem gameplay (WaveDirector, zombie AI, HUD) dinyalakan TANPA modifikasi.
     /// </summary>
-    public sealed class PcgSession : MonoBehaviour
+    public sealed partial class PcgSession : MonoBehaviour
     {
         public static PcgSession Instance { get; private set; }
 
@@ -94,6 +94,7 @@ namespace Outpost.PCG
                 yield break;
             }
             if (systems == null) { Debug.LogError("[PCG] Systems root kosong.", this); yield break; }
+            if (finalMapSeed.HasValue) { yield return StartCity(); yield break; }      // Final Operation: map kota
 
             // 1. Scene khusus PCG (Assets/Scenes/PCG/TacticalOutpost_PCG.unity): atmosphere, template, dan objek manual
             //    yang bisa diedit sendiri. Bila belum dibuat (menu Tactical Outpost > PCG > Create PCG Environment Scene),
@@ -307,19 +308,7 @@ namespace Outpost.PCG
                 if (slot != null) slot.attackPoints = BuildAttackPoints(a, slot);
             }
 
-            // Titik spawn zombie (EnvSpawnPoint yang sama) → zona di dalam gerbang procedural.
-            foreach (var group in FindAllInGame<EnvSpawnPoint>().Where(s => s.group == "Enemy").GroupBy(s => s.lane))
-            {
-                List<Vector3> list;
-                var gate = a.gates.Find(g => g.lane == group.Key);
-                if (gate == null || !a.spawnPositions.TryGetValue(group.Key, out list) || list.Count == 0) continue;
-                int i = 0;
-                foreach (var point in group)
-                {
-                    point.transform.SetPositionAndRotation(list[i % list.Count], Quaternion.LookRotation(gate.inward, Vector3.up));
-                    i++;
-                }
-            }
+            PlaceSpawns(a);
 
             var player = FindInGame<PlayerHealth>();
             var controller = player != null ? player.GetComponent<FpsController>() : null;
@@ -336,6 +325,23 @@ namespace Outpost.PCG
             // (bangunan, pipa, dan tangki industrial tidak ada di arena, jadi dilewati).
             var destruction = FindInGame<GeneratorDestruction>();
             if (destruction != null) ConfigureDestruction(destruction, a);
+        }
+
+        void PlaceSpawns(PcgArena a)
+        {
+            // Titik spawn zombie (EnvSpawnPoint yang sama) → zona di dalam gerbang procedural.
+            foreach (var group in FindAllInGame<EnvSpawnPoint>().Where(s => s.group == "Enemy").GroupBy(s => s.lane))
+            {
+                List<Vector3> list;
+                var gate = a.gates.Find(g => g.lane == group.Key);
+                if (gate == null || !a.spawnPositions.TryGetValue(group.Key, out list) || list.Count == 0) continue;
+                int i = 0;
+                foreach (var point in group)
+                {
+                    point.transform.SetPositionAndRotation(list[i % list.Count], Quaternion.LookRotation(gate.inward, Vector3.up));
+                    i++;
+                }
+            }
         }
 
         // ---------------------------------------------------------------- supply cache per wave
@@ -695,6 +701,7 @@ namespace Outpost.PCG
                     var entry = profile.supplyTable[Mathf.Max(0, rng.WeightedIndex(weights))];
                     float yaw = rng.Range(0f, 360f);
                     Vector3 c = a.generatorPos + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * rad;
+                    if (City != null) c.y = City.GroundY(c);                     // jalan kota menanjak, plaza bertingkat
                     Vector3 onNav; float len;
                     PcgRule rule = PcgRule.Accepted;
                     if (!a.InArena(c, 2f)) rule = PcgRule.OutsideArea;
@@ -707,7 +714,7 @@ namespace Outpost.PCG
                     if (rule != PcgRule.Accepted) { supplyStats.Reject(rule); continue; }
                     var prefab = entry.kind == SupplyKind.Ammo ? drop.ammoPrefab : drop.healthPrefab;
                     if (prefab == null) break;
-                    var go = Instantiate(prefab, new Vector3(c.x, a.groundY, c.z), Quaternion.Euler(0f, yaw, 0f), a.root);
+                    var go = Instantiate(prefab, new Vector3(c.x, City != null ? c.y : a.groundY, c.z), Quaternion.Euler(0f, yaw, 0f), a.root);
                     go.name = "PCG Supply " + entry.kind + " " + k;
                     var item = go.GetComponent<PickupItem>();
                     if (item != null) item.lifetime = 100000f;
