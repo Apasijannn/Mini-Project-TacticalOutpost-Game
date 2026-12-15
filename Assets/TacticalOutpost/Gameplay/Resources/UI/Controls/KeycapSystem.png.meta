@@ -51,7 +51,7 @@ TextureImporter:
   spriteMeshType: 0
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 200
+  spritePixelsToUnits: 175
   spriteBorder: {x: 34, y: 38, z: 34, w: 32}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
