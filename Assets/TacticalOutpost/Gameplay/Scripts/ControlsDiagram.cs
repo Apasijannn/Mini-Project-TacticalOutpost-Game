@@ -439,31 +439,30 @@ namespace Outpost.UI
             var rmbImg   = MakeOverlay(mouseRect, "MouseRMB",   sprMouseRmb,   new Color(1f, 1f, 1f, 0.36f));
             var wheelImg = MakeOverlay(mouseRect, "MouseWheel", sprMouseWheel, new Color(1f, 1f, 1f, 0.94f));
 
-            // 1. LMB callout (top-left) -> stepped leader line down left margin onto LMB paddle
-            var lmbPill = menu.Box("LMB pill", padRect, 14, 16, 44, 22, new Color(.24f, .12f, .04f, .96f));
-            menu.Box("LMB pill edge", lmbPill.transform, 0, 20, 44, 2, ColCombat);
-            var lmbPillTxt = menu.Label("LMB pill txt", lmbPill.transform, "LMB", 0, 0, 44, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
-            menu.Label("LMB title", padRect, "FIRE / THROW", 64, 16, 108, 22, 13.5f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
-            menu.Label("LMB sub",   padRect, "Hold to aim frag", 14, 42, 152, 20, 12.5f, ColSubText, menu.bodyFont, TextAlignmentOptions.MidlineLeft);
-            menu.Box("LMB line V", padRect, 34, 66, 1.5f, 181, LeaderAmber);
+            // 1. LMB callout (top-left column, generous center separation, zero duplicate text)
+            var lmbPill = menu.Box("LMB pill", padRect, 16, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
+            menu.Box("LMB pill edge", lmbPill.transform, 0, 20, 48, 2, ColCombat);
+            var lmbPillTxt = menu.Label("LMB pill txt", lmbPill.transform, "LMB", 0, 0, 48, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
+            menu.Label("LMB title", padRect, "FIRE / THROW", 16, 42, 130, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
+            menu.Box("LMB line V", padRect, 34, 68, 1.5f, 179, LeaderAmber);
             menu.Box("LMB line H", padRect, 34, 246, 100, 1.5f, LeaderAmber);
             menu.Box("LMB dot",    padRect, 131, 243, 6, 6, ColCombat);
 
-            // 2. RMB callout (top-right) -> stepped leader line down right margin onto RMB paddle
-            var rmbPill = menu.Box("RMB pill", padRect, 274, 16, 44, 22, new Color(.24f, .12f, .04f, .96f));
-            menu.Box("RMB pill edge", rmbPill.transform, 0, 20, 44, 2, ColCombat);
-            var rmbPillTxt = menu.Label("RMB pill txt", rmbPill.transform, "RMB", 0, 0, 44, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
-            menu.Label("RMB title", padRect, "AIM / CANCEL", 164, 16, 104, 22, 13.5f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineRight);
-            menu.Label("RMB sub",   padRect, "ADS / cancel frag", 166, 42, 152, 20, 12.5f, ColSubText, menu.bodyFont, TextAlignmentOptions.MidlineRight);
-            menu.Box("RMB line V", padRect, 297, 66, 1.5f, 181, LeaderAmber);
+            // 2. RMB callout (top-right column, 100px clean gap from LMB)
+            var rmbPill = menu.Box("RMB pill", padRect, 268, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
+            menu.Box("RMB pill edge", rmbPill.transform, 0, 20, 48, 2, ColCombat);
+            var rmbPillTxt = menu.Label("RMB pill txt", rmbPill.transform, "RMB", 0, 0, 48, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
+            menu.Label("RMB title", padRect, "AIM / CANCEL", 186, 42, 130, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineRight);
+            menu.Box("RMB line V", padRect, 297, 68, 1.5f, 179, LeaderAmber);
             menu.Box("RMB line H", padRect, 198, 246, 100, 1.5f, LeaderAmber);
             menu.Box("RMB dot",    padRect, 195, 243, 6, 6, ColCombat);
 
-            // 3. SCROLL WHEEL callout (center-upper) -> straight vertical leader straight into wheel
-            var whlPill = menu.Box("Scroll pill", padRect, 68, 86, 196, 26, new Color(.14f, .09f, .05f, .94f));
-            menu.Box("Scroll edge", whlPill.transform, 0, 24, 196, 2, ColCombat);
-            var whlPillTxt = menu.Label("Scroll txt", whlPill.transform, "SCROLL  /  SWAP SLOT", 0, 0, 196, 25, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
-            menu.Box("Scroll line V", padRect, 165.5f, 112, 1.5f, 118, LeaderAmber);
+            // 3. SCROLL WHEEL callout (same pill + action grammar, centered cleanly below LMB/RMB)
+            var whlPill = menu.Box("Scroll pill", padRect, 80, 84, 68, 22, new Color(.24f, .12f, .04f, .96f));
+            menu.Box("Scroll edge", whlPill.transform, 0, 20, 68, 2, ColCombat);
+            var whlPillTxt = menu.Label("Scroll txt", whlPill.transform, "SCROLL", 0, 0, 68, 21, 12f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
+            menu.Label("Scroll title", padRect, "SWAP SLOT", 156, 84, 104, 22, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
+            menu.Box("Scroll line V", padRect, 165.5f, 110, 1.5f, 120, LeaderAmber);
             menu.Box("Scroll dot",    padRect, 163f, 227, 6, 6, ColCombat);
 
             // Bottom subtle sensor caption well below the mouse tail
@@ -715,7 +714,7 @@ namespace Outpost.UI
                 p.catLit = hoveredCategory == Category.Combat;
                 bool hot = p.hovered || p.catLit || p.pressed;
                 if (p.overlay != null) p.overlay.color = new Color(1f, 1f, 1f, hot ? p.activeAlpha : p.idleAlpha);
-                if (p.pillBg != null) p.pillBg.color = hot ? ColCombat : (p.id == "WHEEL" ? new Color(.14f, .09f, .05f, .94f) : new Color(.24f, .12f, .04f, .96f));
+                if (p.pillBg != null) p.pillBg.color = hot ? ColCombat : new Color(.24f, .12f, .04f, .96f);
                 if (p.pillText != null) p.pillText.color = hot ? GameMenu.Ink : ColCombat;
             }
 
