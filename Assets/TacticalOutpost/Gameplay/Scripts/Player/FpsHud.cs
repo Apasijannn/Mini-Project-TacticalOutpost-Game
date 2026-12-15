@@ -47,7 +47,8 @@ namespace Outpost.Player
         HudCompass compass;
         CanvasGroup visibility;
         GameObject viper;
-        TMP_Text viperText;
+        TMP_Text viperText, viperState;
+        Image viperFill;
         string lastAction;
         int lastAllyHp, lastHealth = -1, lastMax = -1, lastAmmo = -1, lastReserve = -1;
         bool lastWasGrenade;
@@ -141,6 +142,42 @@ namespace Outpost.Player
             return im;
         }
 
+        static Sprite disc;
+        /// Anti-aliased white disc for the round badges (built once, no asset needed).
+        static Sprite Disc()
+        {
+            if (disc != null) return disc;
+            const int n = 64; var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + .5f, y + .5f), Vector2.one * n * .5f);
+                    t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(n * .5f - d)));
+                }
+            t.Apply();
+            return disc = Sprite.Create(t, new Rect(0, 0, n, n), Vector2.one * .5f, 100);
+        }
+
+        /// Framed portrait (Resources/Portraits/name) with a round numbered badge on its lower-left corner.
+        void Portrait(Transform parent, string name, Vector2 at, float size, string number, Color color)
+        {
+            var bl = Vector2.zero;
+            var frame = HudStyle.Box(name + " frame", parent, bl, at, new Vector2(size, size), new Color(0, 0, 0, .75f));
+            var face = new GameObject(name + " portrait", typeof(RectTransform), typeof(RawImage));
+            face.transform.SetParent(frame.transform, false);
+            var rt = (RectTransform)face.transform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = Vector2.one * 2; rt.offsetMax = -Vector2.one * 2;
+            var img = face.GetComponent<RawImage>(); img.raycastTarget = false;
+            img.texture = Resources.Load<Texture2D>("Portraits/" + name);
+            if (img.texture == null) img.color = new Color(.1f, .12f, .15f, 1);
+            HudStyle.Box(name + " rim", frame.transform, bl, new Vector2(0, size - 2), new Vector2(size, 2), color);
+            float b = Mathf.Round(size * .36f);
+            var ring = HudStyle.Box(name + " badge ring", frame.transform, bl, new Vector2(-b * .3f - 3, -b * .3f - 3), new Vector2(b + 6, b + 6), new Color(0, 0, 0, .85f));
+            var badge = HudStyle.Box(name + " badge", frame.transform, bl, new Vector2(-b * .3f, -b * .3f), new Vector2(b, b), color);
+            ring.sprite = badge.sprite = Disc();
+            var n = MakeText(name + " number", badge.transform, Mathf.RoundToInt(b * .62f), TextAnchor.MiddleCenter, bl, Vector2.zero, new Vector2(b, b), true);
+            n.text = number; n.color = GameMenu.Ink; n.fontStyle = TMPro.FontStyles.Bold;
+        }
+
         TMP_Text MakeText(string n, Transform parent, int size, TextAnchor align, Vector2 anchor, Vector2 pos, Vector2 box, bool mono = false)
         {
             return HudStyle.Text(n, parent, size, align, anchor, pos, box, mono);
@@ -230,24 +267,28 @@ namespace Outpost.Player
             }
 
             var bl = Vector2.zero;
-            var vitals = HudStyle.Fade("Vitals", root, bl, new Vector2(48,44), new Vector2(435, 108)).transform;
-            vitals.localRotation = Quaternion.Euler(0,0,1.55f);
-            HudStyle.Box("Health accent", vitals, bl, Vector2.zero, new Vector2(4, 108), HudStyle.Amber);
-            HudStyle.Box("Cross horizontal", vitals, bl, new Vector2(25, 63), new Vector2(26, 8), HudStyle.Ivory);
-            HudStyle.Box("Cross vertical", vitals, bl, new Vector2(34, 54), new Vector2(8, 26), HudStyle.Ivory);
-            healthText = MakeText("HP", vitals, 49, TextAnchor.MiddleLeft, bl, new Vector2(66, 30), new Vector2(284, 76));
-            var track = HudStyle.Box("Health track", vitals, bl, new Vector2(25, 20), new Vector2(305, 12), new Color(1,1,1,.23f));
-            healthTrail = HudStyle.Box("Recent damage", track.transform, bl, Vector2.zero, new Vector2(305,12), HudStyle.Amber);
-            healthFill = HudStyle.Box("HealthFill", track.transform, bl, Vector2.zero, new Vector2(305,12), HudStyle.Ivory);
+            // Squad list in the corner: one card per fighter, portrait with a numbered badge, name, and a slim health bar.
+            var vitals = HudStyle.Fade("Vitals", root, bl, new Vector2(44, 40), new Vector2(470, 112)).transform;
+            HudStyle.Box("Health accent", vitals, bl, Vector2.zero, new Vector2(3, 112), HudStyle.Amber);
+            Portrait(vitals, "Player", new Vector2(14, 10), 92, "1", HudStyle.Amber);
+            var you = MakeText("Name", vitals, 19, TextAnchor.MiddleLeft, bl, new Vector2(124, 78), new Vector2(200, 26), true);
+            you.text = "YOU"; you.color = HudStyle.Amber; you.characterSpacing = 6;
+            healthText = MakeText("HP", vitals, 44, TextAnchor.MiddleLeft, bl, new Vector2(122, 28), new Vector2(330, 56));
+            var track = HudStyle.Box("Health track", vitals, bl, new Vector2(124, 16), new Vector2(330, 10), new Color(1,1,1,.16f));
+            healthTrail = HudStyle.Box("Recent damage", track.transform, bl, Vector2.zero, new Vector2(330,10), new Color(1f,.93f,.86f,.85f));
+            healthFill = HudStyle.Box("HealthFill", track.transform, bl, Vector2.zero, new Vector2(330,10), HudStyle.Ivory);
             for (int i = 1; i < 5; i++)
-                HudStyle.Box("Division", track.transform, bl, new Vector2(61 * i - 2, 0), new Vector2(4,12), GameMenu.Ink);
+                HudStyle.Box("Division", track.transform, bl, new Vector2(66 * i - 1.5f, 0), new Vector2(3,10), GameMenu.Ink);
 
-            var squad = HudStyle.Fade("Squad", root, bl, new Vector2(45, 158), new Vector2(393, 45));
-            squad.transform.localRotation = Quaternion.Euler(0,0,1.55f);
+            var squad = HudStyle.Fade("Squad", root, bl, new Vector2(44, 160), new Vector2(380, 70));
             viper = squad.gameObject;
-            HudStyle.Patch(squad.transform,new Vector2(-167,0),35,HudStyle.Ally,5);
-            viperText = MakeText("Ally status", squad.transform, 21, TextAnchor.MiddleLeft, bl, new Vector2(57, 3), new Vector2(314,40));
-            viperText.color = HudStyle.Ally;
+            HudStyle.Box("Ally accent", squad.transform, bl, Vector2.zero, new Vector2(3, 70), HudStyle.Ally);
+            Portrait(squad.transform, "Viper", new Vector2(14, 8), 54, "2", HudStyle.Ally);
+            viperText = MakeText("Ally name", squad.transform, 21, TextAnchor.MiddleLeft, bl, new Vector2(82, 34), new Vector2(150, 30));
+            viperText.text = "VIPER"; viperText.color = Color.white; viperText.characterSpacing = 4;
+            viperState = MakeText("Ally status", squad.transform, 16, TextAnchor.MiddleRight, bl, new Vector2(214, 34), new Vector2(150, 30), true);
+            var allyTrack = HudStyle.Box("Ally track", squad.transform, bl, new Vector2(84, 16), new Vector2(280, 7), new Color(1,1,1,.16f));
+            viperFill = HudStyle.Box("Ally fill", allyTrack.transform, bl, Vector2.zero, new Vector2(280, 7), HudStyle.Ally);
             viper.SetActive(false);
 
             deathPanel = MakeImage("DeathPanel", root, new Color(0.1f, 0f, 0f, 0.65f), Vector2.zero, Vector2.zero, mid);
@@ -302,10 +343,14 @@ namespace Outpost.Player
                     var action = ally.Order != Outpost.Final.ViperOrder.Auto && ally.IsTargetable
                         ? ally.Order.ToString().ToUpperInvariant() : Outpost.Final.AllyBrain.ActionNames[(int)ally.Action];
                     int hp = Mathf.CeilToInt(ally.Health);
+                    var tone = ally.IsTargetable ? HudStyle.Ally : HudStyle.Danger;
+                    viperFill.rectTransform.sizeDelta = new Vector2(280 * Mathf.Clamp01(ally.Health / Mathf.Max(1, ally.MaxHealth)), 7);
+                    viperFill.color = tone;
                     if (lastAction != action || hp != lastAllyHp)
                     {
-                        viperText.text = $"VIPER    <color=#FFFFFF>{hp} HP</color>     {action}";
-                        viperText.color = ally.IsTargetable ? HudStyle.Ally : HudStyle.Danger;
+                        viperText.text = ally.Callsign;
+                        viperState.text = $"<color=#FFFFFF>{hp} HP</color>   {action}";
+                        viperState.color = tone;
                         lastAction = action;
                         lastAllyHp = hp;
                     }
@@ -406,15 +451,15 @@ namespace Outpost.Player
             {
                 float f = Mathf.Clamp01(health.Health / Mathf.Max(1, health.maxHealth));
                 trail = Mathf.MoveTowards(Mathf.Max(trail, f), f, Time.deltaTime * .54f);
-                healthTrail.rectTransform.sizeDelta = new Vector2(305 * trail, 12);
-                healthFill.rectTransform.sizeDelta = new Vector2(305 * f, 12);
+                healthTrail.rectTransform.sizeDelta = new Vector2(330 * trail, 10);
+                healthFill.rectTransform.sizeDelta = new Vector2(330 * f, 10);
                 healthText.color = healthFill.color = f < .3f ? HudStyle.Danger : HudStyle.Ivory;
                 int hp = Mathf.CeilToInt(health.Health), max = Mathf.CeilToInt(health.maxHealth);
                 if (lastHealth != hp || lastMax != max)
                 {
                     lastHealth = hp;
                     lastMax = max;
-                    healthText.text = hp + " <size=21><color=#D7E0E6>/ " + max + " HP</color></size>";
+                    healthText.text = hp + " <size=20><color=#D7E0E6>/ " + max + " HP</color></size>";
                 }
                 if (health.IsDead)
                 {

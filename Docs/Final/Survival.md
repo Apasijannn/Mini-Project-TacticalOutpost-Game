@@ -2,6 +2,8 @@
 
 Pilih **Final Operation**, lalu **Industrial Outpost** untuk tata letak tetap atau **Procedural Arena** untuk arena yang dibangkitkan dari seed. Jaga pemain dan generator tetap hidup. Nomor wave terus bertambah. Setelah boss wave 3 selesai, pemain boleh memilih evakuasi atau terus mengumpulkan skor.
 
+> **Dead District:** di map kota, mode ini menjadi endless survival tanpa generator dan tanpa ekstraksi. Upgrade dibeli di ARMORY dengan poin (tombol 3/4/5 saat berdiri di dekatnya). Kartu perk gratis per wave hanya ada di map Industrial. Detail ada di MapKota.md.
+
 ## Kontrol tambahan
 
 | Tombol | Hasil |

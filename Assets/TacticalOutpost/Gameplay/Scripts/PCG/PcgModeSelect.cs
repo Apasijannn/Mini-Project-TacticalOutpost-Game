@@ -30,7 +30,7 @@ namespace Outpost.PCG
         {
             modeRow.SetActive(!pickMap);
             mapRow.SetActive(pickMap);
-            category.text = pickMap ? "BLACKOUT   /   OPERATIONS" : "BLACKOUT   /   MODES";
+            category.text = pickMap ? "" : "BLACKOUT   /   MODES";
             heading.text = pickMap ? "SELECT MAP" : "SELECT MODE";
             group.alpha = 0;
             EventSystem.current.SetSelectedGameObject((pickMap ? maps : cards)[index].gameObject);

@@ -1,4 +1,4 @@
-# Desain map "Blackout City" untuk Final Operation
+# Desain map "Dead District" (dulu Blackout City) untuk Final Operation
 
 Status: **disetujui 15 Desember 2026**. Aset belum diimpor, jadi ukuran dan posisi di bawah masih rencana.
 
@@ -83,6 +83,17 @@ Bila gagal, kandidat lain dicoba, maksimal 12 kali. Setelah itu dipakai susunan 
 ## Status (15 Des 2026)
 
 Sudah dibangun dan diuji otomatis; lihat bagian "Verifikasi Blackout City" di README. Tambahan di luar rancangan: hujan dan kabut jalan, langit badai dengan petir, lantai gedung terbakar sebagai penanda arah, bangkai pickup dan motor (Doomsday Pickup), barikade militer (DefenseLine, Sector Warzone), poster karantina dan grafiti, kabel listrik, puing dan sampah yang menumpuk di tepi dinding, jendela kota yang padam mengikuti HP generator.
+
+## Revisi: Dead District, endless survival (15 Des 2026)
+
+Map kota sekarang bernama **Dead District** dan berganti mode menjadi endless survival bergaya zombie Black Ops. Map Industrial tetap generator defense.
+
+- **Tanpa generator.** Plaza tengah diisi stasiun ARMORY (peti senjata, karung pasir, genset, lampu kerja). Generator di scene game dimatikan hanya untuk kota.
+- **Poin dan upgrade.** Poin didapat dari hit (+10), kill (100 + chain), headshot (+50), assist (+30), wave clear (+500), relay (+300), dan medali. Di dalam radius 4,2 m dari armory muncul tiga kartu upgrade, dibeli dengan tombol 3/4/5. Ada 9 upgrade: Armor, Hollow Points, Speed Loader, Max Ammo, Second Wind, Stamina, Trauma Kit, Scavenger, Brotherhood. Harganya naik per level.
+- **Zombie memburu.** Mode Hunt membuat zombie selalu tahu posisi pemain. VIPER mengikuti pemain dan menjadi target kalau lebih dekat atau memprovokasi.
+- **Zombie baru (wave 2+ dan 3+):** Female Zombie (pelempar ringan) dan Ghoul Thrower (pelempar berat). Keduanya melempar batu kecil (PolyOne Rocks) dengan lintasan balistik pada jarak 5–21 m, lalu menyerang jarak dekat.
+- **PCG barikade realistis.** Kit hanya ditempatkan di permukaan datar (15 titik raycast, beda tinggi ≤ 9 cm, kemiringan < 14°). Volumenya diuji dengan CheckBox supaya tidak menembus dinding, prop, atau barikade lain. Prop statis builder digeser keluar dari prop lain (Separate), dan kerb tinggi atau atap mobil tidak lagi dihitung sebagai lantai.
+- **Kendaraan padat.** Collider mobil dan motor memakai convex hull bodi asli, jadi atap dan kap bisa dipijak tanpa kaki tembus.
 
 ## Selesai bila
 

@@ -23,6 +23,7 @@ namespace Outpost.UI
         }
         public string Stats => enemy != null
             ? $"HEALTH   {enemy.maxHealth:0} HP\nPLAYER DAMAGE   {enemy.attackDamage:0.#} / hit\nGENERATOR DAMAGE   {enemy.attackDamage * enemy.generatorDamageMultiplier:0.#} / hit\nATTACK INTERVAL   {enemy.attackCooldown:0.##} s\nATTACK REACH   {enemy.attackRange:0.#} m\nWALK / RUN   {enemy.walkSpeed:0.#} / {enemy.runSpeed:0.#} m/s\nHEADSHOT DAMAGE   x{enemy.headshotMultiplier:0.#}" +
+                (enemy.throwProjectile != null ? $"\nROCK DAMAGE   {enemy.throwDamage:0.#} / hit\nTHROW INTERVAL   {enemy.throwCooldown:0.#} s\nTHROW RANGE   {enemy.throwMinRange:0}-{enemy.throwRange:0} m" : "") +
                 (enemy.kind == EnemyKind.Boss ? $"\nENRAGE   below {enemy.enrageHealthFraction * 100:0}% HP\nENRAGED RUN   {enemy.runSpeed * enemy.enrageSpeedMultiplier:0.#} m/s" : "")
             : weapon != null ? $"DAMAGE   {weapon.damage:0.#} / body hit\nFIRE MODE   {(weapon.automatic ? "Automatic" : "Semi-automatic")}\nFIRE RATE   {weapon.roundsPerMinute:0} RPM\nMAGAZINE   {weapon.magazineSize} rounds\nSTARTING RESERVE   {weapon.reserveAmmo} rounds\nRELOAD   {weapon.reloadTime:0.##} s\nRANGE   {weapon.range:0} m\nHIP / ADS SPREAD   {weapon.hipSpread:0.##} / {weapon.adsSpread:0.##} deg" : "";
     }
@@ -69,6 +70,17 @@ namespace Outpost.UI
             if (studio != null) Destroy(studio);
             if (texture != null) { texture.Release(); Destroy(texture); }
         }
+
+        /// Skinned meshes keep their import bounds, which can be far larger than the posed body (the fat zombie's are): frame the posed skeleton instead.
+        static Bounds Measure(Renderer renderer)
+        {
+            if (renderer is not SkinnedMeshRenderer skin || skin.bones == null || skin.bones.Length < 2) return renderer.bounds;
+            var b = new Bounds(skin.bones[0].position, Vector3.zero);
+            foreach (var bone in skin.bones) if (bone != null) b.Encapsulate(bone.position);
+            b.Expand(new Vector3(b.size.y * .25f, b.size.y * .2f, b.size.y * .25f));   // skin and head reach past the joints
+            return b;
+        }
+
         public void Show(ManualEntry entry)
         {
             if (Model != null) { Model.gameObject.SetActive(false); Destroy(Model.gameObject); }
@@ -85,8 +97,8 @@ namespace Outpost.UI
             }
             var renderers = model.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0) return;
-            var bounds = renderers[0].bounds;
-            foreach (var renderer in renderers) bounds.Encapsulate(renderer.bounds);
+            var bounds = Measure(renderers[0]);
+            foreach (var renderer in renderers) bounds.Encapsulate(Measure(renderer));
             float size = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
             float scale = 2.1f / Mathf.Max(.001f, size);
             model.transform.localPosition = -(bounds.center - Model.position) * scale;

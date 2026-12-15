@@ -59,7 +59,6 @@ namespace Outpost.Final
         public VariantWeight[] variantWeights =
         {
             new VariantWeight { id = "walker",   weight = new Vector2(5f, 2f) },
-            new VariantWeight { id = "runner",   weight = new Vector2(1.5f, 3f) },
             new VariantWeight { id = "skinless", weight = new Vector2(1f, 3f) },
             new VariantWeight { id = "bloater",  weight = new Vector2(0.8f, 2f) },
             new VariantWeight { id = "female",   weight = new Vector2(1f, 2.2f) },

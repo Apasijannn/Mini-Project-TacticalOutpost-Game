@@ -84,7 +84,7 @@ namespace Outpost.Final
             foreach (float d in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
             {
                 var o = DdaModel.Output(p, d);
-                var weights = new[] { "walker", "runner", "skinless", "bloater" }.Select(id => DdaModel.VariantWeight(p, id, d, 1f)).ToArray();
+                var weights = new[] { "walker", "skinless", "bloater" }.Select(id => DdaModel.VariantWeight(p, id, d, 1f)).ToArray();
                 float total = weights.Sum();
                 sb.AppendLine(string.Format("| {0:0.00} | {1} | {2} | {3:0.00} s | ×{4:0.00} | ×{5:0.00} | ×{14:0.00} | ×{15:0.00} | {6:0%} | {7} | {8:0.00} / {9:0.00} / {10:0.00} | ×{11:0.00} / ×{12:0.00} / {13:+0%;-0%;0%} |", d, DdaModel.Label(d),
                     string.Join(" / ", baseCounts.Select(b => (Mathf.Max(2, Mathf.RoundToInt(b / 2 * o.countMultiplier)) * 2).ToString()).ToArray()),

@@ -16,7 +16,7 @@ namespace Outpost.Final
     public sealed class FinalDebugView : MonoBehaviour
     {
         bool details;
-        GUIStyle label, tagStyle;
+        GUIStyle label;
 
         void Update()
         {
@@ -45,10 +45,9 @@ namespace Outpost.Final
             if (label == null)
             {
                 label = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = false };
-                tagStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             }
             var cam = Camera.main;
-            if (cam != null) { AllyTags(cam); if (details) TacticalMarkers(cam, s); }
+            if (cam != null && details) TacticalMarkers(cam, s);      // ally name plates: AllyTag
 
             if (!details || !s.Running) return;
             var blk = DynamicBlackoutSystem.Instance;
@@ -106,24 +105,6 @@ namespace Outpost.Final
             lines.Add("Green = tactical point (cyan = occupied), red = rejected candidate");
             lines.Add("F11 hide | F5 DDA on/off | F6/F7 difficulty +/- 0.2 | F9 experiments");
             Panel(lines, 640f);
-        }
-
-        void AllyTags(Camera cam)
-        {
-            foreach (var a in AllyBrain.All)
-            {
-                Vector3 p = a.transform.position + Vector3.up * 2.15f;
-                var sp = cam.WorldToScreenPoint(p);
-                if (sp.z <= 0f || sp.z > 70f) continue;
-                float y = Screen.height - sp.y;
-                tagStyle.normal.textColor = a.Action == AllyAction.Down ? new Color(1f, .35f, .3f) : new Color(.45f, .85f, 1f);
-                GUI.Label(new Rect(sp.x - 100f, y - 22f, 200f, 20f), a.Callsign + " · " + AllyBrain.ActionNames[(int)a.Action], tagStyle);
-                float f = Mathf.Clamp01(a.Health / a.MaxHealth);
-                var prev = GUI.color;
-                GUI.color = new Color(0f, 0f, 0f, .6f); GUI.DrawTexture(new Rect(sp.x - 30f, y, 60f, 5f), Texture2D.whiteTexture);
-                GUI.color = Color.Lerp(new Color(1f, .3f, .2f), new Color(.4f, .9f, 1f), f); GUI.DrawTexture(new Rect(sp.x - 30f, y, 60f * f, 5f), Texture2D.whiteTexture);
-                GUI.color = prev;
-            }
         }
 
         void TacticalMarkers(Camera cam, FinalSession s)

@@ -102,7 +102,6 @@ namespace Outpost.Dungeon
         public DungeonEnemyEntry[] enemyTable =
         {
             new DungeonEnemyEntry { id = "walker",   weight = 50f },
-            new DungeonEnemyEntry { id = "runner",   weight = 25f },
             new DungeonEnemyEntry { id = "skinless", weight = 15f },
             new DungeonEnemyEntry { id = "bloater",  weight = 10f },
         };
