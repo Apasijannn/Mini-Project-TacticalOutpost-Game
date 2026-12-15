@@ -358,7 +358,7 @@ namespace Outpost.UI
         }
         void BuildControls()
         {
-            var panel = PagePanel("Controls", "OPERATOR CONTROLS", "CONTROLS", "Interactive hardware map. Hover or press any key to inspect active bindings.");
+            var panel = PagePanel("Controls", "OPERATOR CONTROLS", "CONTROLS", "All active bindings directly on hardware. Hover or press any key for full details.");
             controls = panel.gameObject;
             ControlsDiagram.Build(this, panel);
         }
