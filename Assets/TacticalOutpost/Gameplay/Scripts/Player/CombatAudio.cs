@@ -73,69 +73,66 @@ namespace Outpost.Player
             return MakeClip("Combat_BodyHit", buf, 0.82f);
         }
 
-        // Ballistic helmet/skull crunch + sharp metallic high-tech ping (~84ms).
+        // Dry, visceral ballistic headshot crunch (~46ms) — crisp double-transient crack + tight low-mid thwack, zero tonal ping.
         static AudioClip BuildHeadshotHit()
         {
-            int n = Mathf.RoundToInt(0.086f * Rate);
+            int n = Mathf.RoundToInt(0.048f * Rate);
             float[] buf = new float[n];
             uint rng = 0x9C421Du;
-            float hpPrev = 0f, prevIn = 0f;
-            float crunchPhase = 0f;
+            float hpPrev = 0f, prevIn = 0f, lp = 0f;
+            float thwackPhase = 0f;
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / Rate;
                 float attack = Mathf.Min(1f, t / 0.001f);
 
-                // Layer 1: tight ballistic crack/crunch
+                // Band-limited dry noise crack (tightened with gentle low-pass so it never hisses or rings)
                 float raw = NextNoise(ref rng);
-                float hp = 0.80f * (hpPrev + raw - prevIn);
+                float hp = 0.78f * (hpPrev + raw - prevIn);
                 hpPrev = hp;
                 prevIn = raw;
-                float freqDrop = Mathf.Lerp(1180f, 360f, Mathf.Clamp01(t / 0.022f));
-                crunchPhase += 2f * Mathf.PI * freqDrop / Rate;
-                float crunch = (Mathf.Sin(crunchPhase) * 0.65f + hp * 0.72f) * Mathf.Exp(-105f * t);
+                lp += 0.36f * (hp - lp);
 
-                // Layer 2: crisp metallic helmet ring (delayed 4ms so impact reads first)
-                float ping = 0f;
-                if (t >= 0.004f)
-                {
-                    float dt = t - 0.004f;
-                    float pEnv = Mathf.Min(1f, dt / 0.002f) * Mathf.Exp(-44f * dt);
-                    ping = (Mathf.Sin(2f * Mathf.PI * 3340f * dt) * 0.55f
-                          + Mathf.Sin(2f * Mathf.PI * 5080f * dt) * 0.28f
-                          + Mathf.Sin(2f * Mathf.PI * 2040f * dt) * 0.32f * Mathf.Exp(-30f * dt)) * pEnv;
-                }
+                // Two tightly spaced dry crunch bursts (entry + impact)
+                float crackA = lp * Mathf.Exp(-145f * t);
+                float crackB = t >= 0.009f ? lp * Mathf.Exp(-165f * (t - 0.009f)) * 0.72f : 0f;
 
-                buf[i] = (crunch * 0.92f + ping * 0.76f) * attack;
+                // Short low-mid ballistic thwack (no high ringing overtones)
+                float freqDrop = Mathf.Lerp(320f, 110f, Mathf.Clamp01(t / 0.026f));
+                thwackPhase += 2f * Mathf.PI * freqDrop / Rate;
+                float thwack = Mathf.Sin(thwackPhase) * Mathf.Exp(-95f * t) * 0.58f;
+
+                buf[i] = (crackA * 0.95f + crackB * 0.80f + thwack) * attack;
             }
-            return MakeClip("Combat_HeadshotHit", buf, 0.90f);
+            return MakeClip("Combat_HeadshotHit", buf, 0.86f);
         }
 
-        // Decisive low-mid kill-confirm thump + subtle mechanical lock (~108ms).
+        // Decisive low-mid kill-confirm thump + dry tactile snap (~95ms, zero tonal ping).
         static AudioClip BuildKillConfirm()
         {
-            int n = Mathf.RoundToInt(0.110f * Rate);
+            int n = Mathf.RoundToInt(0.098f * Rate);
             float[] buf = new float[n];
+            uint rng = 0x7A2E41u;
+            float hpPrev = 0f, prevIn = 0f, lp = 0f;
             float phase = 0f;
             for (int i = 0; i < n; i++)
             {
                 float t = (float)i / Rate;
                 float attack = Mathf.Min(1f, t / 0.003f);
-                float f = Mathf.Lerp(158f, 64f, Mathf.Clamp01(t / 0.065f));
+                float f = Mathf.Lerp(150f, 62f, Mathf.Clamp01(t / 0.060f));
                 phase += 2f * Mathf.PI * f / Rate;
-                float thump = (Mathf.Sin(phase) + 0.25f * Mathf.Sin(phase * 2f)) * Mathf.Exp(-29f * t);
+                float thump = (Mathf.Sin(phase) + 0.22f * Mathf.Sin(phase * 2f)) * Mathf.Exp(-31f * t);
 
-                float lockClick = 0f;
-                if (t >= 0.010f)
-                {
-                    float dt = t - 0.010f;
-                    lockClick = (Mathf.Sin(2f * Mathf.PI * 2460f * dt) * 0.45f
-                               + Mathf.Sin(2f * Mathf.PI * 3680f * dt) * 0.22f)
-                               * Mathf.Min(1f, dt / 0.0012f) * Mathf.Exp(-120f * dt);
-                }
-                buf[i] = (thump * 0.85f + lockClick * 0.34f) * attack;
+                float raw = NextNoise(ref rng);
+                float hp = 0.76f * (hpPrev + raw - prevIn);
+                hpPrev = hp;
+                prevIn = raw;
+                lp += 0.30f * (hp - lp);
+                float snap = lp * Mathf.Exp(-190f * t) * 0.36f;
+
+                buf[i] = (thump * 0.88f + snap) * attack;
             }
-            return MakeClip("Combat_KillConfirm", buf, 0.86f);
+            return MakeClip("Combat_KillConfirm", buf, 0.84f);
         }
 
         // Organic low-pass cardiac lub-dub pulse (~220ms) for critical HP (<28%).

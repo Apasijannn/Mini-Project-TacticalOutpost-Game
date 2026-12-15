@@ -147,7 +147,7 @@ namespace Outpost.Player
                     lastHitSfxTime = Time.time;
                     lastHitWasHead = true;
                     combatAudio.pitch = UnityEngine.Random.Range(0.97f, 1.04f);
-                    combatAudio.PlayOneShot(CombatAudio.HeadshotHit, 0.46f);
+                    combatAudio.PlayOneShot(CombatAudio.HeadshotHit, 0.34f);
                 }
             }
             else if (combatAudio != null && Time.time - lastHitSfxTime >= 0.038f)
