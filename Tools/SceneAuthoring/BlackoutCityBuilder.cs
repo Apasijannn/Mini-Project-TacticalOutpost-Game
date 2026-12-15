@@ -740,7 +740,6 @@ public static partial class BlackoutCityBuilder
         // Street lamps carry the last live feeder lines over the junction.
         var tops = GameObject.Find("Street lamps").GetComponentsInChildren<MeshRenderer>().Where(r => r.name.StartsWith("lamp_pole_single")).Select(r => new Vector3(r.transform.position.x, r.bounds.max.y - .2f, r.transform.position.z)).ToList();
         foreach (var pair in new[] { (0, 1), (1, 2), (0, 6), (3, 4), (4, 5), (3, 6), (6, 7), (7, 8) }) for (int k = 0; k < 2; k++) if (pair.Item2 < tops.Count) Hang(tops[pair.Item1] + Vector3.down * k * .35f, tops[pair.Item2] + Vector3.down * k * .35f, .9f + k * .3f + Vector3.Distance(tops[pair.Item1], tops[pair.Item2]) * .018f, .022f);
-        Hang(new Vector3(3, 8.1f, 7), tops[0], 1.2f, .035f); Hang(new Vector3(0, 8.1f, -7), tops[3], 1.2f, .035f); Hang(new Vector3(5, 8.1f, -5), new Vector3(43.5f, 15, -20), 3.2f, .03f); Hang(new Vector3(5, 8.1f, 6), new Vector3(44.5f, 17, 21), 3.4f, .03f);
         tube.Build(root, "Cables", Mat("City Cable", "Universal Render Pipeline/Lit", null, m => { m.SetColor("_BaseColor", new Color(.035f, .035f, .04f)); m.SetFloat("_Smoothness", .45f); }), true);
     }
 
