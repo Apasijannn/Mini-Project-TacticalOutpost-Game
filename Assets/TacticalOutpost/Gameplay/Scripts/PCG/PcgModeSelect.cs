@@ -33,7 +33,7 @@ namespace Outpost.PCG
             category.text = pickMap ? "" : "BLACKOUT   /   MODES";
             heading.text = pickMap ? "SELECT MAP" : "SELECT MODE";
             group.alpha = 0;
-            EventSystem.current.SetSelectedGameObject((pickMap ? maps : cards)[index].gameObject);
+            menu.SelectSilently((pickMap ? maps : cards)[index].gameObject);
         }
 
         void Update()
@@ -114,7 +114,8 @@ namespace Outpost.PCG
             back.raycastTarget = true;
             var button = back.gameObject.AddComponent<Button>();
             button.navigation = new Navigation { mode = Navigation.Mode.None };
-            button.onClick.AddListener(Close);
+            button.gameObject.AddComponent<MenuHoverSound>();
+            button.onClick.AddListener(() => { menu.PlayClick(false); Close(); });
             menu.Label("Back", back.transform, "ESC    BACK", 0, 0, 174, 52, 22, GameMenu.Paper, menu.headingFont, TextAlignmentOptions.Center);
         }
 

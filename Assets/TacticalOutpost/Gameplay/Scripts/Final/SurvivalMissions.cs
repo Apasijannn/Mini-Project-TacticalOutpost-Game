@@ -173,16 +173,21 @@ namespace Outpost.Final
         }
 
         AudioSource pulse, voice, chime;
-        AudioClip note;
+        AudioClip note, buyOkClip, buyDenyClip;
         void SetupAudio()
         {
             pulse = gameObject.AddComponent<AudioSource>();
             voice = gameObject.AddComponent<AudioSource>();
             chime = gameObject.AddComponent<AudioSource>();
+            voice.spatialBlend = 0f;
+            voice.priority = 32;
+            chime.spatialBlend = 0f;
             pulse.loop = true;
             pulse.volume = 0;
             pulse.clip = Tone(4f, false);
             note = Tone(.105f, true);
+            buyOkClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Lock");
+            buyDenyClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Click");
             pulse.Play();
         }
 
@@ -216,18 +221,36 @@ namespace Outpost.Final
             chime.PlayOneShot(note, .12f);
         }
 
+        internal void PlayBuySound(bool success)
+        {
+            if (chime == null) return;
+            AudioClip clip = success ? buyOkClip : buyDenyClip;
+            if (clip != null)
+            {
+                chime.pitch = success ? 1f : 0.68f;
+                chime.PlayOneShot(clip, success ? 0.56f : 0.46f);
+            }
+            else if (success) Cue(3);
+        }
+
         internal void Alert(string text) => Radio("OPS", text, null);
         void Radio(string source, string text, string key)
         {
-            if (key != null)
+            radioSource = string.IsNullOrEmpty(source) ? "OPS" : source.ToUpperInvariant();
+            var radioClip = TacticalRadioAudio.GetProcessed(key, radioSource);
+            if (voice != null && radioClip != null)
             {
-                voice.clip = Resources.Load<AudioClip>("SurvivalRadio/" + key);
-                voice.volume = .66f;
-                if (voice.clip != null) voice.Play();
+                voice.Stop();
+                voice.clip = radioClip;
+                voice.volume = key != null ? .78f : .46f;
+                voice.Play();
             }
             nextRadio = Time.time + 6;
-            subtitle.text = "<color=#47DBF4>" + source + "   /   </color>" + text;
-            subtitleUntil = Time.time + 3.4f;
+            radioMessage = text;
+            radioStart = Time.time;
+            radioDuration = key != null && radioClip != null ? Mathf.Max(3.6f, radioClip.length + 0.35f) : 3.8f;
+            subtitleUntil = Time.time + radioDuration;
+            radioVisAlpha = Mathf.Min(radioVisAlpha, 0.25f);
         }
     }
 }

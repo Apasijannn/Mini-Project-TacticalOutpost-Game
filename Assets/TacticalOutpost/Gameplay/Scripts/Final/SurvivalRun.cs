@@ -18,6 +18,7 @@ namespace Outpost.Final
         AllyBrain ally;
         AllyAction lastAction;
         ViperOrder lastOrder;
+        Vector3 lastOrderPos;
         float nextRadio, nextDisplay, started, stopped = -1, recoveryEnd;
         float lastKill = -50, lastAssist = -50, lastCall, lastRescue;
         int score, chain, bestChain, completed, assists, saves, ordinal, medalCount;
@@ -45,7 +46,7 @@ namespace Outpost.Final
             EnemyHealth.AnyDied += OnKill;
             BuildHud();
             SetupAudio();
-            if (Endless) Radio("COMMAND", "No extraction tonight. Earn points, spend them at the armory.", "deploy");
+            if (Endless) Radio("COMMAND", "No extraction tonight. Earn points, spend them at the armory.", "deploy_endless");
             else Radio("COMMAND", "Hold the grid. Extraction opens after wave three.", "deploy");
         }
 
@@ -192,6 +193,7 @@ namespace Outpost.Final
                     else Earn(1000);
                     break;
             }
+            PlayBuySound(true);
             Alert(PerkTitle(id) + "   /   Confirmed");
         }
 
@@ -227,7 +229,7 @@ namespace Outpost.Final
             if (enemy.config != null && enemy.config.kind == EnemyKind.Boss) Medal("GIANT SLAYER");
             else if (chain == 3 || chain == 5 || chain % 10 == 0) Medal(chain + "  /  KILL CHAIN");
             else if (player.Health < 25 && Time.time - lastCall > 5) { Medal("LAST STAND"); lastCall = Time.time; }
-            Cue(chain);
+            if (chain >= 2) Cue(chain);
         }
 
         void Medal(string name)
@@ -277,6 +279,7 @@ namespace Outpost.Final
             UpdateMission(kb);
             if (Endless) UpdateArmory(kb);
             UpdateCompanion(kb);
+            UpdateRadioBubble();
             bool critical = player.Health < player.maxHealth * .28f || session.Generator != null && session.Generator.Fraction < .23f;
             if (critical && !danger) Radio("VIPER", "Critical! Stay with me.", "critical");
             danger = critical;
@@ -298,14 +301,14 @@ namespace Outpost.Final
             if (ally == null) return;
             if (ally.Action == AllyAction.Down)
             {
-                if (lastAction != AllyAction.Down) Radio("VIPER", "I'm down. Get close and hold V.", "down");
+                if (lastAction != AllyAction.Down) Radio("VIPER", "Help me! I'm down — get close and hold [V].", "down");
                 if ((player.transform.position - ally.transform.position).sqrMagnitude < 10 && kb != null && kb.vKey.isPressed)
                 {
                     lastRescue += Time.deltaTime;
                     if (lastRescue >= 1.5f)
                     {
                         ally.Rescue(); saves++; Medal("BROTHERS IN ARMS");
-                        Radio("VIPER", "Back on my feet.", "up");
+                        Radio("VIPER", "Back on my feet! Thanks.", "up");
                     }
                 }
                 else lastRescue = 0;
@@ -313,15 +316,27 @@ namespace Outpost.Final
             else
             {
                 lastRescue = 0;
-                if (lastOrder != ally.Order) Radio("VIPER", "Copy. " + ally.Order.ToString().ToUpperInvariant(), "copy");
+                bool orderMoved = ally.Order == ViperOrder.Hold && (ally.OrderPosition - lastOrderPos).sqrMagnitude > 0.25f;
+                if (lastOrder != ally.Order || orderMoved)
+                {
+                    (string reply, string voiceKey) = ally.Order switch
+                    {
+                        ViperOrder.Hold   => ("Copy, holding that position.", "copy_hold"),
+                        ViperOrder.Follow => ("Understood, right behind you.", "copy_follow"),
+                        ViperOrder.Repair => ("Copy, patching the generator.", "copy_repair"),
+                        _                 => ("Understood, engaging at will.", "copy_auto")
+                    };
+                    Radio("VIPER", reply, voiceKey);
+                }
                 else if (lastAction != ally.Action && Time.time > nextRadio)
                 {
-                    if (ally.Action == AllyAction.Support) Radio("VIPER", "Moving to support you.", "support");
-                    if (ally.Action == AllyAction.Repair) Radio("VIPER", "Restoring the generator.", "repair");
-                    if (ally.Action == AllyAction.Intercept) Radio("VIPER", "Contacts at the grid.", "intercept");
+                    if (ally.Action == AllyAction.Support) Radio("VIPER", "Copy, moving to support you.", "support");
+                    if (ally.Action == AllyAction.Repair) Radio("VIPER", "Restoring the generator now.", "repair");
+                    if (ally.Action == AllyAction.Intercept) Radio("VIPER", "Contacts on the grid! Engaging.", "intercept");
                 }
             }
             lastOrder = ally.Order;
+            lastOrderPos = ally.OrderPosition;
             lastAction = ally.Action;
         }
     }

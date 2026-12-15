@@ -25,14 +25,19 @@ namespace Outpost.PCG
             var scene = SceneManager.GetSceneByPath(CityMap.ScenePath);
             if (!scene.isLoaded)
             {
+                SceneLoadingOverlay.SetProgress(0.40f, "LOADING DEAD DISTRICT...");
                 var loading = SceneManager.LoadSceneAsync(CityMap.ScenePath, LoadSceneMode.Additive);
-                if (loading == null) { Debug.LogError("[CITY] Scene is not in the build settings: " + CityMap.ScenePath, this); yield break; }
-                yield return loading;
+                if (loading == null) { Debug.LogError("[CITY] Scene is not in the build settings: " + CityMap.ScenePath, this); SceneLoadingOverlay.Finish(); yield break; }
+                while (!loading.isDone)
+                {
+                    SceneLoadingOverlay.SetProgress(0.40f + Mathf.Clamp01(loading.progress / 0.9f) * 0.30f, "LOADING DEAD DISTRICT...");
+                    yield return null;
+                }
                 scene = SceneManager.GetSceneByPath(CityMap.ScenePath);
             }
             SceneManager.SetActiveScene(scene);
             City = scene.GetRootGameObjects().Select(r => r.GetComponentInChildren<CityMap>(true)).FirstOrDefault(c => c != null);
-            if (City == null) { Debug.LogError("[CITY] CityMap component is missing.", this); yield break; }
+            if (City == null) { Debug.LogError("[CITY] CityMap component is missing.", this); SceneLoadingOverlay.Finish(); yield break; }
             foreach (var t in gameScene.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)))
                 if (t.name == "Approach lane invisible walls") t.gameObject.SetActive(false);
 
@@ -41,6 +46,7 @@ namespace Outpost.PCG
             profile.supplyMinRadius = 9; profile.supplyMaxRadius = 48; profile.supplySpacing = 12;
             Arena = CityArena();
             var session = FinalProfile.Load();
+            SceneLoadingOverlay.SetProgress(0.76f, "GENERATING STREET BARRICADES...");
             yield return LayoutCity(1, FinalMode.CarriedDifficulty ?? (session.ddaEnabled ? session.startDifficulty : .5f), new Vector3[0], null);
             ApplyToScene(Arena);
             // Endless survival: the city has no generator. Its health, bar and attack ring stay out of the game.
@@ -48,6 +54,7 @@ namespace Outpost.PCG
             var area = FindInGame<PlayArea>(); if (area != null) { area.min = City.playMin; area.max = City.playMax; }
             var minimap = FindInGame<MinimapController>(); if (minimap != null) { minimap.mapCenter = new Vector3(-8, 0, 0); minimap.largeCamSize = 74; minimap.sunBoost = .75f; }   // wet paving is brighter from above than the outpost asphalt
 
+            SceneLoadingOverlay.SetProgress(0.88f, "INITIALIZING SQUAD & ARMORY...");
             Random.InitState(Seed);
             systems.SetActive(true);
             DynamicBlackoutSystem.EnsureInstalled();

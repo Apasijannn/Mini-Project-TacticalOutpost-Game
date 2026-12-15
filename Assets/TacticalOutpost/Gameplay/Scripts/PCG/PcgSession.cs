@@ -106,8 +106,10 @@ namespace Outpost.PCG
                 environment = SceneManager.GetSceneByPath(PcgEnvironment.ScenePath);
                 if (!environment.isLoaded)
                 {
+                    SceneLoadingOverlay.SetProgress(0.42f, "LOADING ENVIRONMENT...");
                     var loading = SceneManager.LoadSceneAsync(PcgEnvironment.ScenePath, LoadSceneMode.Additive);
-                    if (loading != null) yield return loading;
+                    if (loading != null)
+                        while (!loading.isDone) { SceneLoadingOverlay.SetProgress(0.42f + Mathf.Clamp01(loading.progress / 0.9f) * 0.28f, "LOADING ENVIRONMENT..."); yield return null; }
                     environment = SceneManager.GetSceneByPath(PcgEnvironment.ScenePath);
                 }
                 env = PcgEnvironment.FindIn(environment);
@@ -151,6 +153,7 @@ namespace Outpost.PCG
                 if (t.name == "Approach lane invisible walls") t.gameObject.SetActive(false);
 
             // 3. Bangun arena.
+            SceneLoadingOverlay.SetProgress(0.76f, "GENERATING ARENA...");
             Seed = finalMapSeed ?? PcgMode.NextSeed(profile);
             Arena = PcgArenaBuilder.Build(profile, Seed, Template());
             ApplyToScene(Arena);
@@ -171,6 +174,12 @@ namespace Outpost.PCG
             if (fps != null && fps.isActiveAndEnabled) fps.Teleport(Arena.playerSpawn + Vector3.up * 0.1f, Arena.playerYaw);
             subscribed = WaveDirector.Instance;
             if (subscribed != null) { subscribed.OnWaveStarted += OnWaveStarted; subscribed.OnDefeat += OnDefeat; }
+            if (!finalMapSeed.HasValue)
+            {
+                SceneLoadingOverlay.SetProgress(0.96f, "FINALIZING WORLD...");
+                yield return null;
+                SceneLoadingOverlay.Finish("ARENA READY");
+            }
         }
 
         PcgArena Template()

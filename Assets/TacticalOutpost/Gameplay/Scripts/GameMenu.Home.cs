@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -147,9 +148,111 @@ namespace Outpost.UI
             return button;
         }
 
-        internal void PlayClick()
+        internal void PlayClick(bool strong = true)
         {
-            if (uiAudio != null) uiAudio.PlayOneShot(click, .25f);
+            var clip = strong ? click : (clickSub != null ? clickSub : click);
+            if (uiAudio != null && clip != null) uiAudio.PlayOneShot(clip, strong ? .48f : .44f);
+        }
+
+        internal void PlayHover(float volumeScale = 1f, float pitchScale = 1f, bool lightTick = false)
+        {
+            var clip = lightTick && hoverTickClip != null ? hoverTickClip : hoverClip;
+            if (suppressHover || hoverAudio == null || clip == null) return;
+            float now = Time.unscaledTime;
+            if (now - lastHoverAudio < (lightTick ? 0.028f : 0.040f)) return;
+            lastHoverAudio = now;
+            hoverAudio.pitch = Mathf.Clamp(pitchScale * Random.Range(0.99f, 1.015f), 0.80f, 1.30f);
+            hoverAudio.PlayOneShot(clip, (lightTick ? 0.44f : 0.40f) * Mathf.Clamp01(volumeScale));
+        }
+
+        internal void SelectSilently(GameObject target)
+        {
+            if (EventSystem.current == null || target == null) return;
+            bool prev = suppressHover;
+            suppressHover = true;
+            try { EventSystem.current.SetSelectedGameObject(target); }
+            finally { suppressHover = prev; }
+        }
+
+        // Crisp tactical-electronic HUD relay tick (~28ms): fixed-pitch odd-harmonic digital pulse + micro-switch transient.
+        // Uses zero upward pitch glide so it sounds dry, sharp, and techy (never bubbly).
+        static AudioClip BuildHoverClip()
+        {
+            const int sr = 44100;
+            const float duration = 0.028f;
+            int n = Mathf.RoundToInt(sr * duration);
+            var samples = new float[n];
+            uint seed = 0x51A7u;
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float u = i / (float)(n - 1);
+                float attack = Mathf.Clamp01(t / 0.0007f);
+                float tailFade = Mathf.Clamp01((1f - u) / 0.16f);
+
+                seed = unchecked(seed * 1664525u + 1013904223u);
+                float white = (seed >> 16) / 32768f - 1f;
+                lp += (white - lp) * 0.22f;
+                float hpClick = (white - lp) * Mathf.Exp(-t * 1250f) * 0.58f;
+
+                // Fixed stepped digital harmonics (no sine glide) soft-saturated for crisp circuit timbre.
+                float f1 = Mathf.Sin(2f * Mathf.PI * 2280f * t);
+                float f2 = Mathf.Sin(2f * Mathf.PI * 3420f * t) * 0.42f;
+                float f3 = Mathf.Sin(2f * Mathf.PI * 5120f * t) * 0.24f;
+                float pulse = (float)System.Math.Tanh((f1 + f2 + f3) * 1.45f) * Mathf.Exp(-t * 155f) * 0.48f;
+                float snap = Mathf.Sin(2f * Mathf.PI * 6600f * t) * Mathf.Exp(-t * 980f) * 0.30f;
+
+                samples[i] = Mathf.Clamp((hpClick + pulse + snap) * attack * tailFade, -1f, 1f);
+            }
+            var clip = AudioClip.Create("Menu electronic hover", n, 1, sr, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        // Stepped tactical-electronic confirmation lock-in (~62ms): crisp relay detent + clean digital telemetry harmonic.
+        static AudioClip BuildClickClip()
+        {
+            const int sr = 44100;
+            const float duration = 0.062f;
+            int n = Mathf.RoundToInt(sr * duration);
+            var samples = new float[n];
+            uint seed = 0x9C31u;
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float u = i / (float)(n - 1);
+                float attack = Mathf.Clamp01(t / 0.0008f);
+                float tailFade = Mathf.Clamp01((1f - u) / 0.14f);
+
+                seed = unchecked(seed * 1664525u + 1013904223u);
+                float white = (seed >> 16) / 32768f - 1f;
+                lp += (white - lp) * 0.25f;
+
+                // Stage 1 (0..18ms): crisp mechanical-electronic detent click.
+                float s1Env = Mathf.Exp(-t * 165f);
+                float s1 = ((white - lp) * Mathf.Exp(-t * 1050f) * 0.55f
+                    + (float)System.Math.Tanh((Mathf.Sin(2f * Mathf.PI * 1380f * t) + Mathf.Sin(2f * Mathf.PI * 2760f * t) * 0.45f) * 1.35f) * s1Env * 0.48f);
+
+                // Stage 2 (17..62ms): clean high-tech stepped lock-in ping (fixed 2070 Hz + 4140 Hz).
+                float s2 = 0f;
+                if (t >= 0.017f)
+                {
+                    float t2 = t - 0.017f;
+                    float a2 = Mathf.Clamp01(t2 / 0.0012f);
+                    float s2Env = Mathf.Exp(-t2 * 82f) * a2;
+                    float tone = Mathf.Sin(2f * Mathf.PI * 2070f * t2) * 0.58f
+                        + Mathf.Sin(2f * Mathf.PI * 3105f * t2) * 0.24f
+                        + Mathf.Sin(2f * Mathf.PI * 4140f * t2) * 0.20f;
+                    s2 = (float)System.Math.Tanh(tone * 1.25f) * s2Env * 0.52f;
+                }
+
+                samples[i] = Mathf.Clamp((s1 + s2) * attack * tailFade, -1f, 1f);
+            }
+            var clip = AudioClip.Create("Command confirm", n, 1, sr, false);
+            clip.SetData(samples, 0);
+            return clip;
         }
 
         void SetSection(Page page)

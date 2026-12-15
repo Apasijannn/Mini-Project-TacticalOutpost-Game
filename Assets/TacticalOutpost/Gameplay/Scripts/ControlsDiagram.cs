@@ -351,7 +351,7 @@ namespace Outpost.UI
                     var keyRect = menu.At("Key " + spec.id, parent, x + Gap * 0.5f, y + Gap * 0.5f, w, h);
                     var bg = keyRect.gameObject.AddComponent<Image>();
                     bg.color = FillForCategory(spec.category, spec.fadeAlpha);
-                    bg.raycastTarget = spec.fadeAlpha >= 0.65f;
+                    bg.raycastTarget = true;
 
                     // Soft orange selection bloom (only active when hovered/pressed, matching GameMenu & FpsHud!)
                     var glow = HudStyle.Glow(keyRect, 0.85f);
@@ -418,12 +418,16 @@ namespace Outpost.UI
                             actFs, ColActionText, menu.monoFont, TextAlignmentOptions.Center);
                     }
 
+                    var relay = keyRect.gameObject.AddComponent<HoverRelay>();
                     if (spec.fadeAlpha >= 0.65f)
                     {
-                        var relay = keyRect.gameObject.AddComponent<HoverRelay>();
                         string capturedId = spec.id;
                         relay.onEnter = () => OnElementEnter(capturedId);
                         relay.onExit = () => OnElementExit(capturedId);
+                    }
+                    else
+                    {
+                        relay.onEnter = () => GameMenu.Instance?.PlayHover(0.36f, 0.90f, true);
                     }
 
                     keysById[spec.id] = kv;
@@ -506,6 +510,7 @@ namespace Outpost.UI
             var relay = hit.gameObject.AddComponent<HoverRelay>();
             relay.onEnter = () =>
             {
+                GameMenu.Instance?.PlayHover(0.84f, 1.06f);
                 hit.color = new Color(color.r, color.g, color.b, .12f);
                 hoveredCategory = cat;
                 RefreshAllVisuals();
@@ -620,7 +625,16 @@ namespace Outpost.UI
             return c;
         }
 
-        void OnElementEnter(string id) { hoveredId = id; RefreshAllVisuals(); }
+        void OnElementEnter(string id)
+        {
+            if (hoveredId != id)
+            {
+                bool bound = Details.ContainsKey(id);
+                GameMenu.Instance?.PlayHover(bound ? 0.92f : 0.46f, bound ? 1.06f : 0.92f, true);
+            }
+            hoveredId = id;
+            RefreshAllVisuals();
+        }
         void OnElementExit(string id) { if (hoveredId == id) { hoveredId = null; RefreshAllVisuals(); } }
 
         internal void InspectForPreview(string id) { hoveredId = id; RefreshAllVisuals(); }

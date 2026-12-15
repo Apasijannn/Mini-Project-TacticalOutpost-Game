@@ -40,8 +40,11 @@ namespace Outpost.UI
         MenuBackdrop backdrop;
         readonly System.Collections.Generic.List<Canvas> hidden = new System.Collections.Generic.List<Canvas>();
         Texture2D gradient;
-        AudioSource uiAudio;
-        AudioClip click;
+        AudioSource uiAudio, hoverAudio;
+        AudioClip click, clickSub, hoverClip, hoverTickClip;
+        bool ownsClick, ownsHover, syncingSettings;
+        float lastHoverAudio = -10f;
+        bool suppressHover;
         GameObject briefing, dossier;
         FieldManualViewer manualViewer;
         TMP_Text dossierName, dossierDescription, dossierStatus, dossierCounter;
@@ -68,11 +71,12 @@ namespace Outpost.UI
             if (backdrop != null && backdrop.Ready && content.alpha < 1f)
             {
                 loadingScreen.SetActive(false);
+                if (SceneLoadingOverlay.IsActive) SceneLoadingOverlay.Finish("COMMAND READY");
                 content.alpha = Mathf.MoveTowards(content.alpha, 1f, Time.unscaledDeltaTime * 1.9f);
                 PositionOptions(content.alpha);
                 content.interactable = true;
                 if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null)
-                    EventSystem.current.SetSelectedGameObject(firstButton.gameObject);
+                    SelectSilently(firstButton.gameObject);
             }
             if (choosingMode) return;
             if (CurrentPage != Page.Home && BackPressed) ShowPage(Page.Home);
@@ -83,7 +87,8 @@ namespace Outpost.UI
             Time.timeScale = 1f; AudioListener.pause = false; AudioListener.volume = GameOptions.Volume;
             if (gradient != null) Destroy(gradient);
             if (selectionGlow != null) Destroy(selectionGlow);
-            if (click != null) Destroy(click);
+            if (ownsClick && click != null) Destroy(click);
+            if (ownsHover && hoverClip != null) Destroy(hoverClip);
         }
         public void TogglePause()
         {
@@ -134,9 +139,27 @@ namespace Outpost.UI
         {
             loading = true; content.interactable = false;
             Time.timeScale = 1f; AudioListener.pause = false; AudioListener.volume = GameOptions.Volume; FpsController.LockCursor(false);
-            loadingLabel.text = path == GameScene ? "DEPLOYING TO THE OUTPOST..." : "RETURNING TO COMMAND...";
-            loadingScreen.SetActive(true); yield return null;
-            yield return SceneManager.LoadSceneAsync(path);
+
+            bool toGame = path == GameScene;
+            string title = !toGame ? "MAIN MENU"
+                : Outpost.Final.FinalMode.Active
+                    ? (Outpost.Final.FinalMode.SelectedMap == Outpost.Final.FinalMode.Map.City ? "DEAD DISTRICT" : "INDUSTRIAL OUTPOST")
+                    : Outpost.PCG.PcgMode.Active ? "PROCEDURAL ARENA"
+                    : Outpost.Dungeon.DungeonMode.Active ? "PROCEDURAL DUNGEON"
+                    : "INDUSTRIAL OUTPOST";
+            string status = toGame ? "LOADING WORLD..." : "RETURNING TO COMMAND...";
+
+            SceneLoadingOverlay.Begin(title, status);
+            while (!SceneLoadingOverlay.IsOpaque) yield return null;
+
+            var op = SceneManager.LoadSceneAsync(path);
+            if (op == null) { SceneLoadingOverlay.Finish(); yield break; }
+            while (!op.isDone)
+            {
+                float frac = Mathf.Clamp01(op.progress / 0.9f);
+                SceneLoadingOverlay.SetProgress(0.06f + frac * (toGame ? 0.30f : 0.50f), status);
+                yield return null;
+            }
         }
         public void ShowPage(Page page)
         {
@@ -150,7 +173,7 @@ namespace Outpost.UI
             {
                 var selected = page == Page.Home ? (UnityEngine.UI.Selectable)(returnButton ?? firstButton) :
                     page == Page.Settings ? volumeSlider : (page == Page.Controls ? controls : manual).GetComponentInChildren<UnityEngine.UI.Selectable>();
-                EventSystem.current.SetSelectedGameObject(selected.gameObject);
+                SelectSilently(selected.gameObject);
                 // Reopening pause can retain the same selection without dispatching OnSelect.
                 if (page == Page.Home && selected is MenuChoice choice) choice.ShowFocus(true);
             }
@@ -190,7 +213,9 @@ namespace Outpost.UI
             Box("Edge", image.transform, 0, 0, primary ? 5 : 2, height, primary ? Ivory : accent);
             Label("Label", image.transform, text, 24, 0, width - 42, height, height > 60 ? 29 : 22,
                 primary ? new Color(.055f, .07f, .065f) : Ivory, headingFont, TextAlignmentOptions.MidlineLeft);
-            button.onClick.AddListener(() => { PlayClick(); action(); }); return button;
+            button.onClick.AddListener(() => { PlayClick(primary); action(); });
+            button.gameObject.AddComponent<MenuHoverSound>();
+            return button;
         }
         void BuildUi()
         {
@@ -230,9 +255,14 @@ namespace Outpost.UI
             loadingLabel = Label("Loading status", loadingFrame, "DEPLOYING...", 0, 110, 900, 50, 20, Signal, monoFont, TextAlignmentOptions.Center);
             loadingScreen.SetActive(false);
             uiAudio = gameObject.AddComponent<AudioSource>(); uiAudio.playOnAwake = false; uiAudio.ignoreListenerPause = true;
-            click = AudioClip.Create("Command confirm", 1600, 1, 22050, false); var samples = new float[1600];
-            for (int i = 0; i < samples.Length; i++) samples[i] = Mathf.Sin(i * .22f) * Mathf.Sin(Mathf.PI * i / samples.Length) * .16f;
-            click.SetData(samples, 0); ShowPage(Page.Home);
+            hoverAudio = gameObject.AddComponent<AudioSource>(); hoverAudio.playOnAwake = false; hoverAudio.ignoreListenerPause = true;
+            click = Resources.Load<AudioClip>("Audio/UI_Confirm_Lock");
+            if (click == null) { click = BuildClickClip(); ownsClick = true; }
+            clickSub = Resources.Load<AudioClip>("Audio/UI_Confirm_Click");
+            hoverClip = Resources.Load<AudioClip>("Audio/UI_Hover_Device");
+            if (hoverClip == null) { hoverClip = BuildHoverClip(); ownsHover = true; }
+            hoverTickClip = Resources.Load<AudioClip>("Audio/UI_Hover_Tick");
+            ShowPage(Page.Home);
         }
         void BuildPauseMenu()
         {
@@ -290,12 +320,15 @@ namespace Outpost.UI
         }
         UnityEngine.UI.Slider SettingSlider(Transform parent, string title, float y, float min, float max, System.Func<float, string> format)
         {
-            Box(title + " row",parent,40,y,620,114,new Color(.066f,.083f,.11f,.84f));
+            var row = Box(title + " row",parent,40,y,620,114,new Color(.066f,.083f,.11f,.84f));
+            row.raycastTarget = true;
+            row.gameObject.AddComponent<MenuHoverSound>();
             Label(title,parent,title,62,y+20,430,38,26,Paper,headingFont);
             var value = Label(title + " value", parent, "", 498, y+20, 140, 36, 23, Signal, monoFont, TextAlignmentOptions.TopRight);
             var rect = At(title + " slider", parent, 62, y + 66, 576, 32);
             var hit = rect.gameObject.AddComponent<UnityEngine.UI.Image>(); hit.color = Color.clear;
             var slider = rect.gameObject.AddComponent<UnityEngine.UI.Slider>(); slider.minValue = min; slider.maxValue = max;
+            slider.gameObject.AddComponent<MenuHoverSound>();
             Box("Track", rect, 0, 11, 576, 10, new Color(.13f,.15f,.19f));
             var fillArea = At("Fill area", rect, 0, 11, 576, 10); var fill = Box("Fill", fillArea, 0, 0, 576, 10, Signal);
             fill.rectTransform.anchorMin = Vector2.zero; fill.rectTransform.anchorMax = Vector2.one;
@@ -337,20 +370,25 @@ namespace Outpost.UI
                 value.color = on ? Ink : Muted;
                 light.gameObject.SetActive(on);
             }
-            toggle.onValueChanged.AddListener(Sync);
+            toggle.onValueChanged.AddListener(on => { Sync(on); if (!syncingSettings) PlayClick(false); });
+            toggle.gameObject.AddComponent<MenuHoverSound>();
             Sync(toggle.isOn);
             return toggle;
         }
         void UpdateQuality() { qualityLabel.text = "QUALITY     <color=#FF913D>" + QualitySettings.names[selectedQuality].ToUpperInvariant() + "   ></color>"; }
         void RefreshSettings()
         {
+            syncingSettings = true;
             volumeSlider.value = GameOptions.Volume; sensitivitySlider.value = GameOptions.Sensitivity; fovSlider.value = GameOptions.FieldOfView;
             bobToggle.isOn = GameOptions.HeadBob; fullscreenToggle.isOn = GameOptions.Fullscreen;
+            syncingSettings = false;
             selectedQuality = GameOptions.Quality; UpdateQuality(); settingsFeedback.text = "";
         }
         void ResetSettings()
         {
+            syncingSettings = true;
             volumeSlider.value = 1; sensitivitySlider.value = .11f; fovSlider.value = 70; bobToggle.isOn = true; fullscreenToggle.isOn = Screen.fullScreen;
+            syncingSettings = false;
             selectedQuality = QualitySettings.GetQualityLevel(); UpdateQuality(); settingsFeedback.text = "Defaults restored. Apply to save.";
         }
         public void ApplySettings()
