@@ -194,20 +194,20 @@ public static partial class BlackoutCityBuilder
     static int solidMask = (1 << 0) | (1 << 13);
 
     /// One hand-placed prop: sits on whatever is under it, follows the slope, and is never perfectly straight.
-    static GameObject Put(Transform parent, string path, float x, float z, float yaw, float scale = 1, float tilt = 0, float sink = 0, float messy = 4, bool solid = true)
+    static GameObject Put(Transform parent, string path, float x, float z, float yaw, float scale = 1, float tilt = 0, float sink = 0, float messy = 4, bool solid = true, float from = 9.5f, float roll = 0)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (prefab == null) throw new System.Exception("missing " + path);
         var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         go.transform.position = Vector3.zero;
-        go.transform.rotation = Quaternion.Euler(0, 0, tilt) * prefab.transform.rotation;
+        go.transform.rotation = Quaternion.Euler(roll, 0, tilt) * prefab.transform.rotation;
         go.transform.localScale = prefab.transform.localScale * scale * (1 + J(.03f));
         Physics.SyncTransforms();
         var b = Tight(go);
         x += J(messy * .04f); z += J(messy * .04f);
         go.SetActive(false); Physics.SyncTransforms();
         Vector3 n = Vector3.up, p = new Vector3(x, 0, z);
-        if (Physics.Raycast(new Vector3(x, 9.5f, z), Vector3.down, out var h, 30, solidMask)) { p = h.point; if (h.normal.y > .9f) n = h.normal; }
+        if (Physics.Raycast(new Vector3(x, from, z), Vector3.down, out var h, 30, solidMask)) { p = h.point; if (h.normal.y > .9f) n = h.normal; }
         var turn = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0, yaw + J(messy), 0);
         // Ground under the whole footprint, not only the middle: on a kerb or a step the prop rests on the highest point.
         float lift = 0, low = 0;
@@ -1128,5 +1128,309 @@ public static partial class BlackoutCityBuilder
         System.IO.File.WriteAllBytes(Out + name + ".png", t.EncodeToPNG());
         RenderTexture.active = null; cam.targetTexture = null;
         Object.DestroyImmediate(t); Object.DestroyImmediate(rt); Object.DestroyImmediate(cam.gameObject);
+    }
+
+    // ------------------------------------------------------------------ armory (Poly Haven props, CC0)
+
+    const string PH = "Assets/ThirdParty/PolyHaven/";
+
+    /// URP materials for the Poly Haven FBX files: diffuse, OpenGL normal, and the ARM map turned into metallic (R) + smoothness (A).
+    public static string PolyHaven()
+    {
+        var log = new System.Text.StringBuilder();
+        foreach (var dir in System.IO.Directory.GetDirectories(PH))
+        {
+            string id = System.IO.Path.GetFileName(dir), fbx = PH + id + "/" + id + ".fbx", tex = PH + id + "/textures/";
+            var files = System.IO.Directory.GetFiles(tex).Where(f => !f.EndsWith(".meta")).Select(f => f.Replace('\\', '/')).ToList();
+            foreach (var f in files)
+            {
+                var ti = AssetImporter.GetAtPath(f) as TextureImporter; if (ti == null) continue;
+                bool nor = f.Contains("_nor_gl_"), linear = nor || f.Contains("_ms_") || f.Contains("_arm_");
+                var type = nor ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                if (ti.textureType != type || ti.sRGBTexture == linear) { ti.textureType = type; ti.sRGBTexture = !linear; ti.SaveAndReimport(); }
+            }
+            var mi = (ModelImporter)AssetImporter.GetAtPath(fbx);
+            foreach (var name in AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<Material>().Select(m => m.name).Distinct().ToList())
+            {
+                // Some models carry a second texture set (rifle accessories, shelf drawers): the set whose prefix the material name starts with wins.
+                string Map(string kind) => files.Where(f => f.Contains(kind)).OrderByDescending(f => { var pre = System.IO.Path.GetFileName(f); pre = pre.Substring(0, pre.IndexOf(kind)); return name.StartsWith(pre) ? pre.Length : -1; }).FirstOrDefault();
+                var mat = Mat("PH " + name, "Universal Render Pipeline/Lit", null, m =>
+                {
+                    m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Map("_diff_")));
+                    var n = Map("_nor_gl_"); if (n != null) { m.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(n)); m.EnableKeyword("_NORMALMAP"); }
+                    var ms = Map("_ms_"); if (ms != null) { m.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(ms)); m.EnableKeyword("_METALLICSPECGLOSSMAP"); m.SetFloat("_Smoothness", .85f); }
+                });
+                mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), name), mat);
+            }
+            mi.SaveAndReimport();
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var inst = Object.Instantiate(go); var b = Tight(inst); Object.DestroyImmediate(inst);
+            log.Append(id + " " + b.size.ToString("F2") + "; ");
+        }
+        return log.ToString();
+    }
+
+    /// Dead District armory: no poured pad any more. A field armory in the middle of the junction: workbench facing
+    /// the player spawn (south), shelving behind it, crates on the west wing, fuel and tools on the east wing.
+    public static string Armory()
+    {
+        rng = new System.Random(2112); uneven.Clear();
+        foreach (var t in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Where(t => t != null && t.name == "Armory pad").ToList()) Object.DestroyImmediate(t.gameObject);
+        var armory = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).First(t => t.name == "Armory (objective)");
+        while (armory.childCount > 0) Object.DestroyImmediate(armory.GetChild(0).gameObject);
+        Physics.SyncTransforms();
+        string P(string id) => PH + id + "/" + id + ".fbx";
+        const float cx = 1, cz = 0;
+        // messy: degrees of random yaw (and messy * 4 cm of drift); tilt lays a prop on its side.
+        GameObject At(string id, float x, float z, float yaw, bool solid = true, float from = 9.5f, float roll = 0, float messy = 6, float tilt = 0)
+        {
+            var go = Put(armory, id.StartsWith("Assets/") ? id : P(id), cx + x, cz + z, yaw, 1, tilt, 0, messy, solid, from, roll);
+            // Poly Haven meshes import in centimetres under a x100 node: too small for EnsureSolid's size filter, so box them here.
+            if (solid && go.GetComponentInChildren<Collider>() == null)
+                foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) { var c = mf.gameObject.AddComponent<BoxCollider>(); c.center = mf.sharedMesh.bounds.center; c.size = mf.sharedMesh.bounds.size; }
+            Physics.SyncTransforms(); return go;
+        }
+        GameObject Top(string id, float x, float z, float yaw, float roll = 0) => At(id, x, z, yaw, false, 9.5f, roll, 2);     // on a table or crate: turned, barely shifted
+        // Shelves need their real boards to stand things on: mesh colliders instead of the one box around the whole frame.
+        GameObject Shelf(string id, float x, float z, float yaw)
+        {
+            var go = At(id, x, z, yaw, true, 9.5f, 0, 2);
+            foreach (var bc in go.GetComponentsInChildren<BoxCollider>()) Object.DestroyImmediate(bc);
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>()) mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+            Physics.SyncTransforms(); return go;
+        }
+
+        // Workbench: two tables pushed together, not quite in line; kit laid out the way someone left it.
+        At("wooden_table_02", -.57f, 0, 0, true, 9.5f, 0, 1); At("wooden_table_02", .6f, .05f, 4, true, 9.5f, 0, 1);
+        Top("bolt_action_rifle_7_62", -.5f, .16f, -4, 90); Top("bolt_action_rifle_7_62", -.42f, -.14f, 2, 90);       // side by side, never crossing
+        Top("ammo_box", .18f, .2f, 18); Top("ammo_box", .38f, .16f, -27);
+        Top("service_pistol", .3f, -.17f, 41, 90); Top("binoculars", .62f, -.2f, -58);
+        Top("vintage_radio_transceiver", .88f, .1f, -14);
+        Top("bench_vice_01", -1.0f, .2f, 90); At("ammo_box", -1.0f, -.75f, 80, false, 9.5f, 0, 10, 90);
+        At("folding_wooden_stool", -.25f, -1.0f, 33, true, 9.5f, 0, 8);
+        At("folding_wooden_stool", 1.6f, -.9f, 0, true, 9.5f, 0, 10, 90);                                         // knocked over
+
+        // Back wall of shelving behind the bench, not quite square to it, stocked unevenly.
+        Shelf("worn_metal_rack", -2.05f, 2.0f, -7); Shelf("steel_frame_shelves_03", 0, 1.95f, 2); Shelf("worn_metal_rack", 2.1f, 1.85f, 9);
+        At("ammo_box", -2.3f, 2.0f, 75, false, 1.35f, 0, 2); At("medical_box", -1.85f, 2.0f, 12, false, 1.35f, 0, 2);
+        At("ammo_box", -2.2f, 2.0f, 110, false, 1.95f, 0, 2); At("ammo_box", -1.95f, 2.0f, 95, false, 1.95f, 0, 2);
+        At("plastic_crate_01", -.7f, 1.95f, -9, false, 1.35f, 0, 2); At("long_life_food", 0.15f, 1.95f, 14, false, 1.35f, 0, 2);
+        At("plastic_crate_01", -.6f, 1.95f, 16, false, 1.95f, 0, 2); At("medical_box", .7f, 1.95f, -20, false, 1.95f, 0, 2);
+        At("long_life_food", .75f, 1.95f, 6, false, 1.35f, 0, 2);
+        At("plastic_crate_01", 1.9f, 1.85f, 22, false, 1.35f, 0, 2); At("ammo_box", 2.3f, 1.85f, 70, false, 1.95f, 0, 2);
+        At("plastic_crate_01", -1.1f, 2.95f, 25, true, 9.5f, 0, 10);                                               // spare crate on the ground behind
+
+        // West wing: crates stacked by hand, the top one off square, one opened in front.
+        At("wooden_military_crate", -3.3f, 1.0f, 84); At("wooden_military_crate", -3.25f, 1.0f, 101, true, 9.5f, 0, 4);
+        At("wooden_military_crate", -3.5f, -.45f, 68); At("old_military_crate", -2.4f, -1.9f, 128, true, 9.5f, 0, 8);
+        Top("ammo_box", -3.6f, -.3f, 30); Top("ammo_box", -3.4f, -.55f, -15); At("ammo_box", -2.9f, -1.0f, 50, false, 9.5f, 0, 15, 90);
+        At("medical_box", -2.6f, .2f, 35, false, 9.5f, 0, 15);
+
+        // East wing: tool cart and chest at angles, fuel cans with one tipped over, drum and generator.
+        At("tool_cart", 3.1f, 1.0f, 72); At("metal_tool_chest", 3.35f, -.45f, -118);
+        At("metal_jerrycan_green", 2.9f, -1.5f, 17); At("metal_jerrycan_green", 3.25f, -1.45f, -12); At("metal_jerrycan_green", 3.6f, -1.75f, 70, true, 9.5f, 0, 10, 90);
+        At("barrel_03", 3.4f, -2.5f, 0, true, 9.5f, 0, 30); At("portable_generator", 1.9f, -2.3f, 27, true, 9.5f, 0, 10);
+
+        // HESCO wall closing the back, staggered; low corners at the front; all four streets stay open.
+        At(Sand, -2.4f, 3.6f, 3, true, 9.5f, 0, 4); At(Sand, -0.8f, 3.75f, -4, true, 9.5f, 0, 4); At(Sand, 0.85f, 3.55f, 5, true, 9.5f, 0, 4); At(Sand, 2.5f, 3.7f, -2, true, 9.5f, 0, 4);
+        At(Sand, -4.6f, -3.2f, 18, true, 9.5f, 0, 6); At(Sand, 4.7f, -3.0f, -23, true, 9.5f, 0, 6);
+        // Clutter that makes it lived in: small kit on the cart and chest, spare stock, tyres, a hand truck mid-delivery.
+        Top("metal_toolbox", 3.05f, 1.05f, 64); Top("portable_searchlight", -3.3f, 1.1f, 140);
+        At("wooden_crate_02", -4.5f, 1.9f, 77, true, 9.5f, 0, 6); At("wooden_crate_01", -4.45f, 1.9f, 95, true, 9.5f, 0, 6); At("plastic_crate_02", -4.7f, .6f, 20, true, 9.5f, 0, 10);
+        At("hand_truck", -4.5f, -1.1f, 112, true, 9.5f, 0, 6); At("wooden_crate_01", -4.2f, -2.2f, -17, true, 9.5f, 0, 6);   // unloaded next to it
+        At("old_tyre", 4.5f, 2.2f, 0, true, 9.5f, 90, 20); At("old_tyre", 4.5f, 2.2f, 0, true, 9.5f, 90, 20); At("old_tyre", 5.05f, 1.6f, 70, true, 9.5f, 0, 10);
+        At("Barrel_01", 4.05f, -2.85f, 0, true, 9.5f, 0, 40); At("plastic_jerrycan", 1.3f, -2.75f, -30, true, 9.5f, 0, 12); At("power_box_01", 2.45f, -3.3f, 15, true, 9.5f, 0, 4);
+        At(Pal, 5.2f, .2f, 82, true, 9.5f, 0, 6); At("plastic_crate_02", 5.2f, .2f, 10, true, 9.5f, 0, 6);
+
+        // Warming barrel at the south-west, a stool and a tyre to sit on.
+        At(FireA, -2.3f, -3.3f, 0, true, 9.5f, 0, 20); At("metal_stool_02", -3.45f, -3.75f, 25, true, 9.5f, 0, 15); At("old_tyre", -1.5f, -4.0f, 0, true, 9.5f, 90, 30);
+
+        // Outer ring: pallets and spare crates by the HESCO wall, wire coils and hedgehogs on the corners (streets stay clear).
+        At(PalSet, -4.5f, 3.4f, 18, true, 9.5f, 0, 6); At("wooden_crate_02", 4.7f, 3.4f, -14, true, 9.5f, 0, 6); At("plastic_crate_02", 4.6f, 3.4f, 30, true, 9.5f, 0, 10);
+        At(Wire, -6.0f, -4.4f, 35, true, 9.5f, 0, 8); At(Wire, 6.1f, -4.2f, -30, true, 9.5f, 0, 8);
+        At(Hog, -6.6f, 4.6f, 20, true, 9.5f, 0, 20); At(Hog, 6.8f, 4.7f, -15, true, 9.5f, 0, 20);
+
+        // Two tripod work lights at the back corners of the bench, clear of the walk-up side, angled down onto the bench top.
+        foreach (var (x, z) in new[] { (-1.85f, .75f), (1.9f, .8f) })
+        {
+            float yaw = Mathf.Atan2(-x, -z) * Mathf.Rad2Deg + 180;                                              // the heads face the model's -Z
+            var stand = At("Assets/Industrial Props/Prefabs/WorkLight.prefab", x, z, yaw, true, 9.5f, 0, 2); var tb = Tight(stand);
+            // The pack ships Built-in materials: swap in the URP floodlight ones (same lamp head) and a URP orange.
+            var orange = Mat("Armory WorkLight Orange", "Universal Render Pipeline/Lit", null, m => { m.SetColor("_BaseColor", new Color(.85f, .38f, .08f)); m.SetFloat("_Smoothness", .35f); });
+            foreach (var r in stand.GetComponentsInChildren<Renderer>())
+                r.sharedMaterials = r.sharedMaterials.Select(m => m == null ? m : m.name == "Black" ? AssetDatabase.LoadAssetAtPath<Material>("Assets/TacticalOutpost/Materials/TowerFloodlight_Black.mat")
+                    : m.name == "UnlightWhite" ? AssetDatabase.LoadAssetAtPath<Material>("Assets/TacticalOutpost/Materials/TowerFloodlight_Bulb.mat") : m.name == "Orange" ? orange : m).ToArray();
+            var l = new GameObject("Workbench light").AddComponent<Light>(); l.transform.SetParent(stand.transform, true);
+            var head = new Vector3(tb.center.x, tb.max.y - .25f, tb.center.z);
+            l.transform.SetPositionAndRotation(head, Quaternion.LookRotation(new Vector3(cx, .85f, cz) - head));
+            l.type = LightType.Spot; l.color = new Color(1f, .93f, .82f); l.intensity = 120; l.range = 12; l.spotAngle = 62; l.innerSpotAngle = 30; l.shadows = LightShadows.Soft;
+        }
+        Glow(armory, new Vector3(cx, 2.4f, cz + .6f), new Color(1f, .62f, .25f), 4, 8, "Warm fire glow (armory)");
+        string settled = Settle(armory);
+        Physics.SyncTransforms();
+        var b = Outpost.PCG.PcgArena.Measure(armory.gameObject);
+        string where = settled + "\n" + string.Join(" ", armory.Cast<Transform>().Where(t => t.GetComponent<Light>() == null).Select(t => t.name.Split(' ')[0] + "@" + (t.position.y).ToString("0.00")));
+        return "armory " + armory.childCount + " parts, bounds " + b.center.ToString("F1") + " size " + b.size.ToString("F1") + (uneven.Count > 0 ? " uneven: " + string.Join(", ", uneven) : "") + "\n" + where;
+    }
+
+    public static string Near()
+    {
+        var c = new Vector3(1, 0, 0);
+        return string.Join("; ", Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).Where(r => !r.transform.IsChildOf(GameObject.Find("Armory (objective)").transform) && Vector3.Distance(new Vector3(r.bounds.center.x, 0, r.bounds.center.z), c) < 3 && r.bounds.size.y < 1.5f).Select(r => r.name + " " + r.bounds.size.ToString("F1")).Distinct().Take(20));
+    }
+
+    /// Props against their real shapes, not their boxes: every mesh gets a temporary collider, then (1) props that sink into
+    /// another prop are pushed out (up when the overlap is from above, sideways otherwise) and (2) every prop drops until its
+    /// lowest vertex rests on whatever is under it. Shelves are skipped as obstacles (things stand inside them).
+    public static string Settle(Transform root)
+    {
+        var props = root.Cast<Transform>().Where(t => t.GetComponentInChildren<MeshFilter>() != null).ToList();
+        var own = root.GetComponentsInChildren<Collider>().Where(c => c.enabled).ToList();
+        foreach (var c in own) c.enabled = false;
+        var temp = new List<Collider>(); var hull = new Dictionary<Transform, List<MeshCollider>>();
+        foreach (var t in props)
+        {
+            hull[t] = new List<MeshCollider>();
+            foreach (var mf in t.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null || mf.GetComponent<Renderer>() == null || !mf.GetComponent<Renderer>().enabled) continue;
+                var mc = mf.gameObject.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh; temp.Add(mc);
+                var cv = mf.gameObject.AddComponent<MeshCollider>(); cv.sharedMesh = mf.sharedMesh; cv.convex = true; cv.enabled = false; temp.Add(cv); hull[t].Add(cv);
+            }
+        }
+        bool Holder(Transform t) => t.name.Contains("shelves") || t.name.Contains("rack") || t.name.Contains("tool_cart");     // open frames: things stand inside their hull
+        int mask = ~(1 << 2); var log = new System.Text.StringBuilder(); int pushed = 0, dropped = 0;
+        Physics.SyncTransforms();
+
+        // (1) overlaps between props, later prop moves (hulls on only here: a disabled collider has empty bounds)
+        foreach (var l in hull.Values) foreach (var cv in l) cv.enabled = true;
+        Physics.SyncTransforms();
+        for (int pass = 0; pass < 10; pass++)
+        {
+            int moved = 0;
+            for (int i = 0; i < props.Count; i++)
+                for (int k = i + 1; k < props.Count; k++)
+                {
+                    var a = props[i]; var b = props[k];
+                    if (Holder(a) || Holder(b)) continue;
+                    Vector3 worst = Vector3.zero; float depth = 0;
+                    foreach (var ca in hull[a]) foreach (var cb in hull[b])
+                    {
+                        if (!ca.bounds.Intersects(cb.bounds)) continue;
+                        if (Physics.ComputePenetration(cb, cb.transform.position, cb.transform.rotation, ca, ca.transform.position, ca.transform.rotation, out var dir, out float d) && d > depth) { depth = d; worst = dir; }
+                    }
+                    if (depth < .03f) continue;                                                            // under 3 cm: a prop resting between handles or on a rim
+                    Vector3 move = worst.y > .55f ? Vector3.up * (depth / worst.y) : new Vector3(worst.x, 0, worst.z).normalized * (depth / Mathf.Max(.3f, new Vector2(worst.x, worst.z).magnitude));
+                    b.position += move + move.normalized * .01f; moved++; pushed++;
+                    if (pass < 3) log.Append(pass + ":" + b.name.Split(' ')[0] + " out of " + a.name.Split(' ')[0] + " " + depth.ToString("0.00") + "; ");
+                    Physics.SyncTransforms();
+                }
+            if (moved == 0) break;
+        }
+        foreach (var l in hull.Values) foreach (var cv in l) cv.enabled = false;
+        Physics.SyncTransforms();
+
+        // (2) drop onto support, lowest props first so their tops are final before things land on them
+        for (int pass = 0; pass < 2; pass++)
+            foreach (var t in props.OrderBy(t => Tight(t.gameObject).min.y))
+            {
+                var mine = new HashSet<Collider>(t.GetComponentsInChildren<Collider>());
+                float drop = 1;
+                foreach (var mf in t.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (mf.sharedMesh == null) continue;
+                    var v = mf.sharedMesh.vertices; var m = mf.transform.localToWorldMatrix; int stride = Mathf.Max(1, v.Length / 1500);
+                    for (int i = 0; i < v.Length; i += stride)
+                    {
+                        var w = m.MultiplyPoint3x4(v[i]);
+                        foreach (var h in Physics.RaycastAll(w + Vector3.up * .02f, Vector3.down, 1.02f, mask, QueryTriggerInteraction.Ignore))
+                            if (!mine.Contains(h.collider)) drop = Mathf.Min(drop, h.distance - .02f);
+                    }
+                }
+                if (drop > .006f && drop < 1) { t.position += Vector3.down * drop; dropped++; if (pass == 0 && drop > .03f) log.Append(t.name.Split(' ')[0] + " down " + drop.ToString("0.00") + "; "); Physics.SyncTransforms(); }
+            }
+
+        foreach (var c in temp) Object.DestroyImmediate(c);
+        foreach (var c in own) if (c) c.enabled = true;
+        Physics.SyncTransforms();
+        return "settle: pushed " + pushed + ", dropped " + dropped + " | " + log;
+    }
+
+    /// Same measurements without moving anything: the largest gap under each prop and any prop-into-prop overlap left.
+    public static string Audit()
+    {
+        var root = GameObject.Find("Armory (objective)").transform;
+        var before = root.Cast<Transform>().ToDictionary(t => t, t => t.position);
+        string r = Settle(root);
+        foreach (var kv in before) kv.Key.position = kv.Value;           // report only
+        Physics.SyncTransforms();
+        return r;
+    }
+
+    /// One atomic run, so nothing in the editor can swap the scene halfway: build the armory, audit it, rebake the
+    /// NavMeshes and the junction reflection probe, check every street spawn still reaches the armory, save, and go back
+    /// to the scene that was open before.
+    public static string Finalize()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode) return "editor is in Play Mode, nothing done";
+        string back = UnityEngine.SceneManagement.SceneManager.GetActiveScene().path;
+        EditorSceneManager.OpenScene(ScenePath);
+        string built = Armory().Split('\n')[0];
+        string audit = Audit();
+        if (!audit.StartsWith("settle: pushed 0, dropped 0")) return "audit not clean, not saved: " + audit;
+        string nav = Rebake();
+        var probe = Object.FindObjectsByType<ReflectionProbe>(FindObjectsSortMode.None).First(x => x.name == "Reflection Junction");
+        string exr = AssetDatabase.GetAssetPath(probe.customBakedTexture); Lightmapping.BakeReflectionProbe(probe, exr); AssetDatabase.ImportAsset(exr);
+        probe.customBakedTexture = AssetDatabase.LoadAssetAtPath<Texture>(exr);
+
+        var map = Object.FindFirstObjectByType<Outpost.Final.CityMap>(); int ok = 0, all = 0; var bad = new List<string>();
+        var goal = new Vector3(1, 0, -2.2f);
+        foreach (int agent in new[] { 0, -1372625422 })
+        {
+            var f = new UnityEngine.AI.NavMeshQueryFilter { agentTypeID = agent, areaMask = UnityEngine.AI.NavMesh.AllAreas };
+            UnityEngine.AI.NavMesh.SamplePosition(goal, out var g, 3, f);
+            foreach (var l in map.lanes)
+                foreach (var t in l.street.Where(t => t != null))
+                {
+                    all++; var path = new UnityEngine.AI.NavMeshPath();
+                    UnityEngine.AI.NavMesh.SamplePosition(t.position, out var s0, 4, f);
+                    if (UnityEngine.AI.NavMesh.CalculatePath(s0.position, g.position, f, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete) ok++;
+                    else bad.Add(l.lane + "/" + t.name + "/agent" + agent);
+                }
+        }
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene(); EditorSceneManager.MarkSceneDirty(scene); bool saved = EditorSceneManager.SaveScene(scene);
+        ArmoryShots();
+        if (!string.IsNullOrEmpty(back) && back != ScenePath) EditorSceneManager.OpenScene(back);
+        return built + "\n" + audit + "\nnav " + nav + "\npaths " + ok + "/" + all + (bad.Count > 0 ? " FAIL " + string.Join(", ", bad) : "") + "\nsaved " + saved + ", back to " + back;
+    }
+
+    /// Rebuild the two city NavMeshes in place (after props moved).
+    public static string Rebake()
+    {
+        string s = "";
+        foreach (var n in Object.FindObjectsByType<Unity.AI.Navigation.NavMeshSurface>(FindObjectsSortMode.None))
+        {
+            string path = AssetDatabase.GetAssetPath(n.navMeshData);
+            n.BuildNavMesh();
+            if (path != "") { AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(n.navMeshData, path); }
+            s += n.name + " ok; ";
+        }
+        AssetDatabase.SaveAssets();
+        foreach (var n in Object.FindObjectsByType<Unity.AI.Navigation.NavMeshSurface>(FindObjectsSortMode.None)) { n.RemoveData(); n.AddData(); }
+        return s;
+    }
+
+    public static string ArmoryShots()
+    {
+        var c = new Vector3(1, 0, 0);
+        Shot("arm_close_bench", c + new Vector3(0.2f, 1.05f, -1.3f), Quaternion.LookRotation(c + new Vector3(-.2f, .85f, 0) - (c + new Vector3(0.2f, 1.05f, -1.3f))), 50, false, 1200, 700);
+        Shot("arm_close_east", c + new Vector3(2.6f, 1.3f, -4.6f), Quaternion.LookRotation(c + new Vector3(4f, .3f, -1.5f) - (c + new Vector3(2.6f, 1.3f, -4.6f))), 55, false, 1200, 700);
+        Shot("arm_close_west", c + new Vector3(-1.2f, 1.4f, -4.4f), Quaternion.LookRotation(c + new Vector3(-3.6f, .3f, -.6f) - (c + new Vector3(-1.2f, 1.4f, -4.4f))), 55, false, 1200, 700);
+        Shot("arm_eye", c + new Vector3(0, 1.7f, -9), Quaternion.Euler(8, 0, 0), 62);
+        Shot("arm_high", c + new Vector3(-9, 7.5f, -9), Quaternion.LookRotation(c + Vector3.up * .5f - (c + new Vector3(-9, 7.5f, -9))), 55);
+        Shot("arm_side", c + new Vector3(9, 2.6f, 4), Quaternion.LookRotation(c + Vector3.up * .6f - (c + new Vector3(9, 2.6f, 4))), 55);
+        Shot("arm_top", c + new Vector3(0, 60, 0), Quaternion.Euler(90, 0, 0), 9, true, 1200, 1200);
+        Shot("arm_bench", c + new Vector3(-1.6f, 1.9f, -2.4f), Quaternion.LookRotation(c + new Vector3(0, .8f, 0) - (c + new Vector3(-1.6f, 1.9f, -2.4f))), 50);
+        return "ok";
     }
 }

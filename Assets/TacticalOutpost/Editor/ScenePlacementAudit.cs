@@ -27,6 +27,7 @@ namespace Outpost.EditorTools
         const string PendingFixFlag = "Logs/SceneAudit/.run_fix";
         const string PendingGraffitiFlag = "Logs/SceneAudit/.restore_graffiti";
         const string PendingBaseCampGapFlag = "Logs/SceneAudit/.fix_basecamp_gap";
+        const string PendingPostMergeFlag = "Logs/SceneAudit/.post_merge_sync";
 
         static ScenePlacementAudit()
         {
@@ -44,6 +45,12 @@ namespace Outpost.EditorTools
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
             {
                 EditorApplication.delayCall += TryRunPending;
+                return;
+            }
+            if (File.Exists(PendingPostMergeFlag))
+            {
+                try { File.Delete(PendingPostMergeFlag); } catch { }
+                ReapplyCityFixesPostMerge();
                 return;
             }
             if (File.Exists(PendingBaseCampGapFlag))
@@ -254,8 +261,8 @@ namespace Outpost.EditorTools
 
             if (isCity)
             {
-                // Audit everything placed under Grid, Dressing, Armory, Street lamps (skip base City buildings/roads).
-                string[] groupNames = { "Grid", "Dressing", "Street lamps", "Armory (objective)" };
+                // Audit everything placed under Grid, Dressing, Street lamps (leave Poly Haven Armory workbench untouched).
+                string[] groupNames = { "Grid", "Dressing", "Street lamps" };
                 foreach (var gn in groupNames)
                 {
                     var root = GameObject.Find(gn);
@@ -681,6 +688,49 @@ namespace Outpost.EditorTools
             Debug.Log("[AUDIT_FIX] CloseBaseCampGap done:\n" + log);
 
             if (!alreadyOpen && !string.IsNullOrEmpty(prev) && File.Exists(prev))
+                EditorSceneManager.OpenScene(prev, OpenSceneMode.Single);
+        }
+
+        static void ReapplyCityFixesPostMerge()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            Directory.CreateDirectory(OutDir);
+            var prev = SceneManager.GetActiveScene().path;
+            var log = new StringBuilder();
+
+            // 1) Open team/main BlackoutCity fresh from disk (preserves Poly Haven Armory workbench & NavMesh)
+            //    and re-apply prop grounding, Corner Tower SE, Quarantine boundaries, and clean Cables.asset.
+            FixBlackoutCity(log);
+
+            // 2) Fit Graffiti_Lights ("KEEP THE LIGHTS ON") cleanly inside its concrete retaining wall.
+            var scene = EditorSceneManager.OpenScene(CityScene, OpenSceneMode.Single);
+            Physics.SyncTransforms();
+            var signs = GameObject.Find("Signs and graffiti");
+            if (signs != null)
+            {
+                var lights = signs.transform.Find("Graffiti_Lights");
+                if (lights != null)
+                {
+                    lights.position = new Vector3(lights.position.x, 1.42f, lights.position.z);
+                    lights.localScale = new Vector3(3.1f, 1.55f, 0.03f);
+                    log.AppendLine($"FITTED Graffiti_Lights -> pos={lights.position:F2} scale={lights.localScale:F2}");
+                }
+            }
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+
+            // 3) Close Base Camp alley gap with container #6 and mount NO HELP COMING front-and-center.
+            CloseBaseCampGap();
+
+            // 4) Capture verification shot of teammate's Poly Haven Armory + zero floating cables!
+            scene = EditorSceneManager.OpenScene(CityScene, OpenSceneMode.Single);
+            Physics.SyncTransforms();
+            CaptureLookAt(new Vector3(13.5f, 4.2f, 9.5f), new Vector3(2.5f, 1.4f, 0.0f), Path.Combine(OutDir, "after_merge_armory.png"));
+
+            File.WriteAllText(Path.Combine(OutDir, "post_merge_sync.txt"), log.ToString());
+            Debug.Log("[AUDIT_FIX] Post-merge BlackoutCity sync complete!");
+
+            if (!string.IsNullOrEmpty(prev) && File.Exists(prev))
                 EditorSceneManager.OpenScene(prev, OpenSceneMode.Single);
         }
 

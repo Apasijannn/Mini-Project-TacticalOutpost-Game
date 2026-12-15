@@ -175,7 +175,7 @@ MonoBehaviour:
   - id: bloater
     description: The heaviest infected. Slow, wide and hard to bring down; keep moving
       and never let it pin you in a corner.
-    visual: {fileID: 9168961726369195363, guid: 729094bffe4bec84ba2bd7a4a5fa2aa0, type: 3}
+    visual: {fileID: 1163519193988508609, guid: 729094bffe4bec84ba2bd7a4a5fa2aa0, type: 3}
     enemy: {fileID: 11400000, guid: b5f14f69107eef74388c1031e8dea703, type: 2}
     weapon: {fileID: 0}
     inCurrentWaves: 1
