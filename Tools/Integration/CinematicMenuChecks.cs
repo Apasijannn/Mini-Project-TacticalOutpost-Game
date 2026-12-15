@@ -93,7 +93,7 @@ public static class CinematicMenuChecks
             Button("HOSTILES").onClick.Invoke(); await Task.Delay(180);
             var inspector=GameMenu.Instance.GetComponentInChildren<FieldManualViewer>();
             Check(inspector!=null&&inspector.Model!=null,"3D hostile preview is missing.");
-            Check(GameMenu.Instance.manualEntries.Length==9,"Expected seven hostiles and two weapons.");
+            Check(GameMenu.Instance.manualEntries.Length==8,"Expected six hostiles and two weapons.");
             var rotation=inspector.Model.localRotation;
             var drag=new PointerEventData(EventSystem.current){button=PointerEventData.InputButton.Left,delta=new Vector2(100,0)};
             inspector.OnBeginDrag(drag);inspector.OnDrag(drag);await Task.Delay(100);
@@ -135,7 +135,7 @@ public static class CinematicMenuChecks
             await Press(keyboard,Key.Escape);Button("EXIT").onClick.Invoke();
             await Until(()=>GameMenu.Instance!=null&&GameMenu.Instance.mainMenu&&GameMenu.Instance.GetComponent<MenuBackdrop>()!=null&&GameMenu.Instance.GetComponent<MenuBackdrop>().Ready,"Main menu did not reload.");
             Check(PlayerHealth.Instance==null&&EnemyHealth.Alive.Count==0&&Time.timeScale==1&&!AudioListener.pause,"Gameplay/pause state leaked into menu.");
-            var result=new{passed=true,cinematicCameraMoving=true,decorativeZombies=30,previewIsolatedFromCombat=true,manualEntries=9,dragRotatesModel=true,idleAutoRotation=true,menuPages=4,keyboardDiagram=true,settingsSavedAndApplied=true,previewDiscarded=true,mapEscapePriority=true,pauseStopsMovement=true,resumeRestoresInput=true,exitReturnsToMenu=true,viewport=new[]{Screen.width,Screen.height},noClippedText=true,pointerRaycastsPass=true};
+            var result=new{passed=true,cinematicCameraMoving=true,decorativeZombies=30,previewIsolatedFromCombat=true,manualEntries=8,dragRotatesModel=true,idleAutoRotation=true,menuPages=4,keyboardDiagram=true,settingsSavedAndApplied=true,previewDiscarded=true,mapEscapePriority=true,pauseStopsMovement=true,resumeRestoresInput=true,exitReturnsToMenu=true,viewport=new[]{Screen.width,Screen.height},noClippedText=true,pointerRaycastsPass=true};
             Directory.CreateDirectory("Docs/Integration");File.WriteAllText("Docs/Integration/CinematicMenuChecks.json",Newtonsoft.Json.JsonConvert.SerializeObject(result,Newtonsoft.Json.Formatting.Indented));return result;
         }
         finally

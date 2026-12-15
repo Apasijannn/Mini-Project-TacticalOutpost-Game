@@ -62,5 +62,7 @@ namespace Outpost.Enemy
         public float throwRelease = 0.55f;      // detik sejak animasi mulai sampai batu lepas dari tangan
         public float throwSpread = 0.7f;        // meleset (m) per 10 m jarak, supaya bisa dihindari
         public float throwRockScale = 0.3f;
+        public GameObject[] throwVariety;       // extra rock shapes, picked at random with throwProjectile
+        public float keepDistance = 0f;         // ranged zombies hold position inside this range and only close in when the target comes nearer than throwMinRange
     }
 }

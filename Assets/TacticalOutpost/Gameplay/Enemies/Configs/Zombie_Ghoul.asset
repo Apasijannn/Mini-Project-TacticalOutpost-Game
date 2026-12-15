@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Outpost.Enemy.EnemyConfig
   displayName: Ghoul Thrower
   kind: 0
-  maxHealth: 150
+  maxHealth: 130
   walkSpeed: 1.3
   runSpeed: 3.5
   acceleration: 10
@@ -44,10 +44,17 @@ MonoBehaviour:
   enrageCooldownMultiplier: 0.7
   throwProjectile: {fileID: 1604413879457636381, guid: 7cb1a6b5b01d08b449d57dfddf54dd44, type: 3}
   throwRange: 21
-  throwMinRange: 6
-  throwCooldown: 4.2
-  throwDamage: 16
-  throwSpeed: 15
+  throwMinRange: 5
+  throwCooldown: 5.4
+  throwDamage: 22
+  throwSpeed: 10
   throwRelease: 0.62
   throwSpread: 0.7
-  throwRockScale: 0.38
+  throwRockScale: 0.58
+  throwVariety:
+  - {fileID: 7105557981267009923, guid: 8b2f7789077f69f458e3919626d6ea22, type: 3}
+  - {fileID: 1604413879457636381, guid: 7cb1a6b5b01d08b449d57dfddf54dd44, type: 3}
+  - {fileID: 2586713759252572031, guid: 87123ac33e4f0f04bacc28c3d2dcb0f6, type: 3}
+  - {fileID: 6819962056721478856, guid: 6b03fd5ce97ca2449b3b9a92cfce1ec5, type: 3}
+  - {fileID: 1418860561918544383, guid: 21440718d3f07344e841a649af5745d8, type: 3}
+  keepDistance: 15

@@ -122,6 +122,51 @@ public static class SetupCinematicMenu
         }
         EditorUtility.SetDirty(asset); return asset;
     }
+    /// The six hostiles the player meets today: three melee infected, two rock throwers (Dead District) and the mutant boss.
+    static List<ManualEntry> Hostiles()
+    {
+        const string E = "Assets/TacticalOutpost/Gameplay/Enemies/";
+        var list = new (string id, string path, string text)[] {
+            ("walker", E+"Prefabs/Zombie_Walker.prefab", "The common infected. Slow but relentless; they arrive in numbers, so thin the pack before it reaches you."),
+            ("skinless", E+"Prefabs/Zombie_Skinless.prefab", "A fast, fragile hunter. Low health and exposed flesh: one clean headshot drops it before it closes in."),
+            ("bloater", E+"Prefabs/Zombie_Bloater.prefab", "The heaviest infected. Slow, wide and hard to bring down; keep moving and never let it pin you in a corner."),
+            ("ghoul", E+"Prefabs/Zombie_Ghoul.prefab", "A ranged thrower. Keeps its distance and hurls large rocks: slow to wind up, but each hit hurts. Close in to break its aim."),
+            ("female", E+"Prefabs/Zombie_Female.prefab", "A quick ranged thrower. Darts around and flings small rocks at a fast rate. Light damage that adds up; strafe and push in."),
+            ("boss_v1", E+"Adapted/boss_v1.prefab", "The mutant boss. Arrives every third wave, soaks a full magazine and enrages as its health drops. Focus fire on the head."),
+        };
+        return list.Select(h => { var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(h.path); var visual = Visual(prefab, h.id);
+            if (h.id == "bloater") ShowBindPose(visual);
+            return new ManualEntry { id = h.id, visual = visual, enemy = prefab.GetComponent<EnemyHealth>().config, inCurrentWaves = true, description = h.text }; }).ToList();
+    }
+
+    /// The fat zombie's idle presses its arms into the belly; its own A pose reads the silhouette better in the dossier.
+    static void ShowBindPose(GameObject visual)
+    {
+        string path = AssetDatabase.GetAssetPath(visual); var root = PrefabUtility.LoadPrefabContents(path);
+        foreach (var animator in root.GetComponentsInChildren<Animator>(true)) UnityEngine.Object.DestroyImmediate(animator);
+        PrefabUtility.SaveAsPrefabAsset(root, path); PrefabUtility.UnloadPrefabContents(root);
+    }
+
+    /// Refresh only the field manual in the menu and game scenes: current hostiles, existing weapon entries kept.
+    public static string Manual()
+    {
+        if (Application.isPlaying) throw new InvalidOperationException("Stop Play Mode first.");
+        AssetDatabase.DeleteAsset(Models + "bloater.prefab"); AssetDatabase.DeleteAsset(Models + "runner.prefab");   // bloater has a new body; runner is gone
+        var hostiles = Hostiles(); string log = "";
+        foreach (string path in new[] { GameMenu.MenuScene, GameMenu.GameScene })
+        {
+            var scene = SceneManager.GetSceneByPath(path); bool opened = !scene.IsValid() || !scene.isLoaded;
+            if (opened) scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+            var controller = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<GameMenu>(true)).Single();
+            Undo.RecordObject(controller, "Refresh field manual");
+            controller.manualEntries = hostiles.Concat(controller.manualEntries.Where(e => e != null && e.weapon != null)).ToArray();
+            EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+            log += scene.name + " " + controller.manualEntries.Length + " entries; ";
+            if (opened) EditorSceneManager.CloseScene(scene, true);
+        }
+        return log;
+    }
+
     public static string Apply()
     {
         if (Application.isPlaying) throw new InvalidOperationException("Stop Play Mode first.");
@@ -132,19 +177,7 @@ public static class SetupCinematicMenu
         var session=UnityEngine.Object.FindObjectsByType<IndustrialGameSession>(FindObjectsInactive.Include,FindObjectsSortMode.None).Single();
         var wave=session.systems.GetComponentInChildren<WaveDirector>(true);
         var entries=new List<ManualEntry>();
-        string[] descriptions={
-            "A steady close-range threat. Never let a group reach the station unchecked.",
-            "A heavy shambler. Use open lanes to keep distance and aim for the head.",
-            "A fast pursuer. Track your flanks and avoid reloading in the open.",
-            "An exposed infected. Keep moving and exploit its headshot multiplier.",
-            "The final-wave heavy. One enters through each gate. Enrages as its health drops.",
-            "An alternate heavy variant in the catalog. Not selected by the current wave director.",
-            "An alternate heavy variant in the catalog. Not selected by the current wave director."};
-        for(int i=0;i<wave.catalog.variants.Count;i++)
-        {
-            var v=wave.catalog.variants[i];
-            entries.Add(new ManualEntry{id=v.id,visual=Visual(v.prefab,v.id),enemy=v.prefab.GetComponent<EnemyHealth>().config,inCurrentWaves=v.kind==EnemyKind.Normal || v.id==wave.bossVariantId,description=descriptions[i]});
-        }
+        entries.AddRange(Hostiles());
         var player=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/TacticalOutpost/Gameplay/Prefabs/Adapted/Player_Industrial.prefab");
         foreach(var weapon in player.GetComponentsInChildren<FpsWeapon>(true))
             entries.Add(new ManualEntry{id=weapon.name,visual=Visual(weapon.gameObject,weapon.name),weapon=weapon,inCurrentWaves=true,description=weapon.kind==WeaponKind.Rifle ? "Your primary automatic rifle. Fire short bursts for control; aim down sights for distant contacts." : "A semi-automatic backup. Switch when the rifle runs dry and make each shot count."});

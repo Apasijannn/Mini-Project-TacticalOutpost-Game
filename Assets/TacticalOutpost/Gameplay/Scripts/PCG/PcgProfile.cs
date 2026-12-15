@@ -101,7 +101,6 @@ namespace Outpost.PCG
         public EnemyEntry[] enemyTable =
         {
             new EnemyEntry { id = "walker",   weight = 50f, cost = 1, minWave = 1 },
-            new EnemyEntry { id = "runner",   weight = 25f, cost = 2, minWave = 1 },
             new EnemyEntry { id = "skinless", weight = 15f, cost = 2, minWave = 1 },
             new EnemyEntry { id = "bloater",  weight = 10f, cost = 3, minWave = 2 },
         };
