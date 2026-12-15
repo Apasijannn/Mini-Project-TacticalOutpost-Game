@@ -124,7 +124,7 @@ namespace Outpost.Final
                 badges[i]=Patch(card,new Vector2(-121,0),76,primary?Amber:Ivory,0);
                 var key = Block(card,"Hotkey",-59,21,32,32,primary?Amber:Ivory);
                 if (primary) Glow(key);
-                Label(key,(i+3).ToString(),0,0,30,34,23,GameMenu.Ink);
+                Label(key,(i+4).ToString(),0,0,30,34,23,GameMenu.Ink);
                 perkTitle[i]=Label(card,"",62,21,194,42,25,primary?Amber:Ivory,false,Left);
                 perkDesc[i]=Label(card,"",42,-19,234,54,20,Muted,false,Left);
                 var font=GameMenu.Instance?.bodyFont;
@@ -191,7 +191,7 @@ namespace Outpost.Final
             if (Endless && atArmory)
             {
                 ShowArmory();
-                remaining.text = $"POINTS  <color=#FFFFFF>{points:N0}</color>    /    [3] [4] [5]  BUY";
+                remaining.text = $"POINTS  <color=#FFFFFF>{points:N0}</color>    /    [4] [5] [6]  BUY";
                 remaining.color = Time.time - shopFlash < .6f ? Danger : Amber;
                 countdown.rectTransform.sizeDelta = new Vector2(1072,3);
             }
@@ -201,7 +201,7 @@ namespace Outpost.Final
             if (choosing)
             {
                 float left = Mathf.Max(0,recoveryEnd-Time.time);
-                remaining.text = $"AUTO SELECT   [3]    /    {Mathf.CeilToInt(left):00}s";
+                remaining.text = $"AUTO SELECT   [4]    /    {Mathf.CeilToInt(left):00}s";
                 countdown.rectTransform.sizeDelta = new Vector2(1072*Mathf.Clamp01(left/wave.IntermissionSeconds),3);
             }
             bool down = ally != null && ally.Action == AllyAction.Down;

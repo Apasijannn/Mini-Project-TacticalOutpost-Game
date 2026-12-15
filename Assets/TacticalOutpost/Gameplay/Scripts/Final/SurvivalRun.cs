@@ -269,9 +269,9 @@ namespace Outpost.Final
                 if (kb.f12Key.wasPressedThisFrame) session.Forest.Enabled = !session.Forest.Enabled;
                 if (choosing && !Endless)
                 {
-                    if (kb.digit3Key.wasPressedThisFrame) SelectPerk(0);
-                    else if (kb.digit4Key.wasPressedThisFrame) SelectPerk(1);
-                    else if (kb.digit5Key.wasPressedThisFrame) SelectPerk(2);
+                    if (kb.digit4Key.wasPressedThisFrame) SelectPerk(0);
+                    else if (kb.digit5Key.wasPressedThisFrame) SelectPerk(1);
+                    else if (kb.digit6Key.wasPressedThisFrame) SelectPerk(2);
                 }
             }
             UpdateMission(kb);

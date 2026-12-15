@@ -14,6 +14,7 @@ namespace Outpost.Final
             cameraRotation = cam.rotation;
             motor.enabled = false;
             foreach (var item in motor.GetComponentsInChildren<FpsWeapon>(true)) item.gameObject.SetActive(false);
+            foreach (var grenade in motor.GetComponentsInChildren<FpsGrenade>(true)) grenade.ForceStow();
             foreach (var source in motor.GetComponents<AudioSource>()) source.Stop();
             foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
                 if (canvas != hud && canvas.renderMode == RenderMode.ScreenSpaceOverlay) canvas.enabled = false;

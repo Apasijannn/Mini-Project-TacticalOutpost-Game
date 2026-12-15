@@ -99,7 +99,7 @@ namespace Outpost.Final
                 else cards.gameObject.SetActive(false);
             }
             if (!near || kb == null || !motor.InputEnabled) return;
-            int pick = kb.digit3Key.wasPressedThisFrame ? 0 : kb.digit4Key.wasPressedThisFrame ? 1 : kb.digit5Key.wasPressedThisFrame ? 2 : -1;
+            int pick = kb.digit4Key.wasPressedThisFrame ? 0 : kb.digit5Key.wasPressedThisFrame ? 1 : kb.digit6Key.wasPressedThisFrame ? 2 : -1;
             if (pick >= 0) Buy(pick);
         }
 

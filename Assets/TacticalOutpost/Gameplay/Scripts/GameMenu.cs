@@ -379,15 +379,15 @@ namespace Outpost.UI
                 var key = Box(arrowNames[i], arrows, x, y, 57, 34, new Color(.28f,.125f,.043f));
                 Label("Key label", key.transform, arrowNames[i], 0, 0, 57, 34, 13, Amber, monoFont, TextAlignmentOptions.Center);
             }
-            string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R / I", "1 / 2 / Q", "M", "ESC" };
-            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire / aim down sights", "Reload / inspect", "Select / swap weapon", "Expand the minimap", "Pause / close menu" };
+            string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R / I", "1 / 2 / 3 / Q", "M", "ESC" };
+            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire / aim (or throw / cancel)", "Reload / inspect", "Weapons / grenade / swap", "Expand the minimap", "Pause / close menu" };
             for (int i = 0; i < keys.Length; i++)
             {
                 float x = 40 + i % 3 * 390, y = 565 + i / 3 * 48;
                 Label("Binding " + keys[i], panel, keys[i], x, y, 170, 35, 17, Amber, monoFont);
                 Label("Action " + keys[i], panel, actions[i], x + 174, y - 1, 210, 40, 22, Ivory);
             }
-            Label("Debug hint", panel, "SURVIVAL    3 / 4 / 5  UPGRADE     G / H / J / K  VIPER     V  REVIVE     T  RELAY     X  EXTRACT     F10  DIRECTOR", 40, 744, 1140, 32, 16, Signal, monoFont);
+            Label("Debug hint", panel, "SURVIVAL    4 / 5 / 6  UPGRADE     G / H / J / K  VIPER     V  REVIVE     T  RELAY     X  EXTRACT     F10  DIRECTOR", 40, 744, 1140, 32, 16, Signal, monoFont);
         }
         void KeyRow(Transform parent, float y, string row, float width)
         {
@@ -395,7 +395,7 @@ namespace Outpost.UI
             foreach (string key in row.Split(' '))
             {
                 float w = key == "SPACE" ? 320 : key == "LSHIFT" || key == "RSHIFT" ? 94 : key == "ENTER" || key == "BKSP" ? 82 : key == "TAB" || key == "CAPS" || key == "LCTRL" || key == "RCTRL" ? 76 : width;
-                bool bound = " ESC 1 2 3 4 5 Q W A S D LSHIFT LCTRL C SPACE R I M F8 F10 G H J K E F V T X ".Contains(" " + key + " ");
+                bool bound = " ESC 1 2 3 4 5 6 Q W A S D LSHIFT LCTRL C SPACE R I M F8 F10 G H J K E F V T X ".Contains(" " + key + " ");
                 var box = Box("Key " + key, parent, x, y, w - 4, 42, bound ? new Color(.28f,.125f,.043f) : new Color(.072f,.095f,.123f));
                 Box("Key edge", box.transform, 0, 40, w - 4, 2, bound ? Amber : new Color(.23f, .29f, .27f));
                 Label("Key label", box.transform, key, 0, 0, w - 4, 40, key.Length > 3 ? 15 : 18, bound ? Amber : Muted, monoFont, TextAlignmentOptions.Center); x += w;
