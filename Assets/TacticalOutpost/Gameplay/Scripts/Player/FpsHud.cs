@@ -8,11 +8,13 @@ using Outpost.UI;
 
 namespace Outpost.Player
 {
-    /// <summary>Pesan singkat di HUD (mis. "+60 AMUNISI"). Dipanggil dari pickup dsb.</summary>
+    /// <summary>Pesan singkat di HUD (mis. "+60 AMUNISI") dan notifikasi ledakan terdekat.</summary>
     public static class HudEvents
     {
         public static event Action<string, Color> Toast;
+        public static event Action<Vector3, float> Blast;
         public static void ShowToast(string text, Color color) { if (Toast != null) Toast(text, color); }
+        public static void NotifyBlast(Vector3 center, float radius) { if (Blast != null) Blast(center, radius); }
     }
 
     /// <summary>HUD lewat kode: crosshair, hit marker, daftar slot senjata (kanan bawah), amunisi, darah, layar damage, pesan gugur.</summary>
@@ -39,8 +41,17 @@ namespace Outpost.Player
         Image[] cross = new Image[4];
         Image[] hitMark = new Image[4];
         Image healthFill, healthTrail, deathPanel, dot, crossImg, hitImg, headImg, blastFlash;
+        Image reloadTrack, reloadFill;
         HudFade damageFlash;
-        float headUntil;
+        float headUntil, killMarkUntil;
+        AudioSource combatAudio, heartbeatAudio;
+        AudioLowPassFilter camLowPass;
+        float concussion, nextHeartbeat, heartbeatPulse;
+        float lastHitSfxTime = -10f, lastKillSfxTime = -10f;
+        bool lastHitWasHead;
+        class DamageArc { public RectTransform pivot; public Image img; public Vector3 worldDir; public float alpha; }
+        DamageArc[] damageArcs;
+        static Sprite damageArcSprite;
         TMP_Text ammoText, healthText, msgText, deathText, nameText, toastText;
         MilitaryText promptTyping, toastTyping, deathTyping;
         HudFade toastPanel, promptPanel;
@@ -48,7 +59,7 @@ namespace Outpost.Player
         CanvasGroup visibility;
         GameObject viper;
         TMP_Text viperText, viperState;
-        Image viperFill;
+        Image viperFill, viperAccent;
         string lastAction;
         int lastAllyHp, lastHealth = -1, lastMax = -1, lastAmmo = -1, lastReserve = -1;
         bool lastWasGrenade;
@@ -67,6 +78,37 @@ namespace Outpost.Player
             if (health == null) health = GetComponent<PlayerHealth>();
             if (controller == null) controller = GetComponent<FpsController>();
             Build();
+            SetupCombatAudio();
+        }
+
+        void SetupCombatAudio()
+        {
+            combatAudio = canvas.gameObject.AddComponent<AudioSource>();
+            combatAudio.playOnAwake = false; combatAudio.loop = false; combatAudio.spatialBlend = 0f; combatAudio.priority = 36;
+            heartbeatAudio = canvas.gameObject.AddComponent<AudioSource>();
+            heartbeatAudio.playOnAwake = false; heartbeatAudio.loop = false; heartbeatAudio.spatialBlend = 0f; heartbeatAudio.priority = 60;
+
+            AudioListener listener = controller != null && controller.playerCamera != null
+                ? controller.playerCamera.GetComponent<AudioListener>() : null;
+            if (listener == null) listener = FindFirstObjectByType<AudioListener>();
+            if (listener != null)
+            {
+                camLowPass = listener.GetComponent<AudioLowPassFilter>();
+                if (camLowPass == null) camLowPass = listener.gameObject.AddComponent<AudioLowPassFilter>();
+                camLowPass.cutoffFrequency = 22000f;
+                camLowPass.lowpassResonanceQ = 1f;
+                camLowPass.enabled = false;
+            }
+        }
+
+        void ResetAudioMuffle()
+        {
+            concussion = 0f;
+            if (camLowPass != null)
+            {
+                camLowPass.cutoffFrequency = 22000f;
+                camLowPass.enabled = false;
+            }
         }
 
         void OnEnable()
@@ -75,7 +117,9 @@ namespace Outpost.Player
             if (manager != null && manager.weapons != null) foreach (var w in manager.weapons) if (w != null) w.OnHit += OnHit;
             FragGrenadeProjectile.OnAnyHit += OnHit;
             FragGrenadeProjectile.OnAnyDetonated += OnBlastDetonated;
+            Outpost.Enemy.EnemyHealth.AnyDied += OnEnemyDied;
             HudEvents.Toast += OnToast;
+            HudEvents.Blast += OnBlastDetonated;
         }
         void OnDisable()
         {
@@ -83,19 +127,81 @@ namespace Outpost.Player
             if (manager != null && manager.weapons != null) foreach (var w in manager.weapons) if (w != null) w.OnHit -= OnHit;
             FragGrenadeProjectile.OnAnyHit -= OnHit;
             FragGrenadeProjectile.OnAnyDetonated -= OnBlastDetonated;
+            Outpost.Enemy.EnemyHealth.AnyDied -= OnEnemyDied;
             HudEvents.Toast -= OnToast;
+            HudEvents.Blast -= OnBlastDetonated;
+            ResetAudioMuffle();
         }
+        void OnDestroy() => ResetAudioMuffle();
 
         void OnHit()
         {
             hitUntil = Time.time + 0.14f;
-            if (Time.time - Outpost.Enemy.EnemyHealth.LastHeadshotTime < 0.08f)
+            bool isHead = Time.time - Outpost.Enemy.EnemyHealth.LastHeadshotTime < 0.08f;
+            if (isHead)
             {
                 headUntil = Time.time + 0.28f;
                 OnToast("HEADSHOT", new Color(1f, 0.82f, 0.25f, 1f));
+                if (combatAudio != null && (!lastHitWasHead || Time.time - lastHitSfxTime >= 0.045f))
+                {
+                    lastHitSfxTime = Time.time;
+                    lastHitWasHead = true;
+                    combatAudio.pitch = UnityEngine.Random.Range(0.97f, 1.04f);
+                    combatAudio.PlayOneShot(CombatAudio.HeadshotHit, 0.46f);
+                }
+            }
+            else if (combatAudio != null && Time.time - lastHitSfxTime >= 0.038f)
+            {
+                lastHitSfxTime = Time.time;
+                lastHitWasHead = false;
+                combatAudio.pitch = UnityEngine.Random.Range(0.96f, 1.05f);
+                combatAudio.PlayOneShot(CombatAudio.BodyHit, 0.34f);
             }
         }
-        void OnDamaged(Vector3 d) { flashAlpha = Mathf.Min(0.55f, flashAlpha + 0.35f); }
+
+        void OnEnemyDied(Outpost.Enemy.EnemyHealth enemy)
+        {
+            if (Outpost.Enemy.EnemyBrain.DamageSource != null) return;
+            if (health != null && health.IsDead) return;
+            killMarkUntil = Time.time + 0.24f;
+            hitUntil = Mathf.Max(hitUntil, Time.time + 0.18f);
+            if (combatAudio != null && Time.time - lastKillSfxTime >= 0.065f)
+            {
+                lastKillSfxTime = Time.time;
+                combatAudio.pitch = 1f;
+                combatAudio.PlayOneShot(CombatAudio.KillConfirm, 0.44f);
+            }
+        }
+
+        void OnDamaged(Vector3 d)
+        {
+            flashAlpha = Mathf.Min(0.55f, flashAlpha + 0.35f);
+            if (damageArcs == null || d.sqrMagnitude <= 0.0001f) return;
+            // All PlayerHealth.TakeDamage callers pass incoming travel vector (attacker -> player), so -d points to threat.
+            Vector3 threatDir = -d.normalized;
+            Vector3 flatThreat = Vector3.ProjectOnPlane(threatDir, Vector3.up);
+            if (flatThreat.sqrMagnitude > 0.0001f) flatThreat.Normalize();
+
+            int chosen = 0;
+            float lowestAlpha = float.MaxValue;
+            for (int i = 0; i < damageArcs.Length; i++)
+            {
+                var slot = damageArcs[i];
+                if (slot.alpha > 0.1f && flatThreat.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 flatExisting = Vector3.ProjectOnPlane(slot.worldDir, Vector3.up);
+                    if (flatExisting.sqrMagnitude > 0.0001f && Vector3.Dot(flatExisting.normalized, flatThreat) > 0.88f)
+                    {
+                        chosen = i;
+                        break;
+                    }
+                }
+                if (slot.alpha < lowestAlpha) { lowestAlpha = slot.alpha; chosen = i; }
+            }
+            damageArcs[chosen].worldDir = threatDir;
+            damageArcs[chosen].alpha = 1f;
+        }
+
         void OnBlastDetonated(Vector3 center, float radius)
         {
             Camera cam = controller != null ? controller.playerCamera : Camera.main;
@@ -103,15 +209,24 @@ namespace Outpost.Player
             Vector3 toBlast = center - cam.transform.position;
             float dist = toBlast.magnitude;
             const float maxRange = 28f;
-            if (dist >= maxRange) return;
-            float prox = 1f - dist / maxRange;
-            float look = dist > 0.01f ? Mathf.Clamp01(Vector3.Dot(cam.transform.forward, toBlast / dist)) : 1f;
-            float intensity = prox * prox * (0.45f + 0.55f * look);
-            blastFlashAlpha = Mathf.Max(blastFlashAlpha, Mathf.Clamp(intensity * 0.38f, 0.06f, 0.38f));
+            if (dist < maxRange)
+            {
+                float prox = 1f - dist / maxRange;
+                float look = dist > 0.01f ? Mathf.Clamp01(Vector3.Dot(cam.transform.forward, toBlast / dist)) : 1f;
+                float intensity = prox * prox * (0.45f + 0.55f * look);
+                blastFlashAlpha = Mathf.Max(blastFlashAlpha, Mathf.Clamp(intensity * 0.38f, 0.06f, 0.38f));
+            }
+            float earRange = Mathf.Max(15f, radius * 2.2f);
+            if (dist < earRange)
+            {
+                float earProx = 1f - dist / earRange;
+                concussion = Mathf.Max(concussion, Mathf.Clamp01(earProx * earProx * 1.15f));
+            }
         }
         void OnToast(string s, Color c) { if (toastText == null) return; toastTyping.Speak(s); toastText.color = c; toastUntil = Time.time + 1.6f; }
         void OnDied()
         {
+            ResetAudioMuffle();
             var view = GetComponent<PlayerDeathView>();
             if (view != null)
             {
@@ -158,6 +273,41 @@ namespace Outpost.Player
             return disc = Sprite.Create(t, new Rect(0, 0, n, n), Vector2.one * .5f, 100);
         }
 
+        /// Anti-aliased tapered tactical threat crescent pointing upward (rotated around center reticle per hit).
+        static Sprite GetDamageArcSprite()
+        {
+            if (damageArcSprite != null) return damageArcSprite;
+            const int w = 160, h = 44;
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            float cx = (w - 1) * 0.5f;
+            float arcRadius = 112f;
+            float centerY = -arcRadius + (h - 9f);
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = x - cx;
+                    float dy = y - centerY;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ang = Mathf.Abs(Mathf.Atan2(dx, dy)); // 0 at apex, increases toward tips
+                    const float maxAng = 0.54f; // ~31 deg half-span
+                    if (ang >= maxAng) { t.SetPixel(x, y, Color.clear); continue; }
+
+                    float tipTaper = Mathf.SmoothStep(0f, 1f, 1f - ang / maxAng);
+                    float halfThick = Mathf.Lerp(1.2f, 6.5f, Mathf.Pow(tipTaper, 0.7f));
+                    float radialDist = Mathf.Abs(r - arcRadius);
+                    float core = Mathf.Clamp01(1f - Mathf.Max(0f, radialDist - halfThick * 0.42f) / Mathf.Max(1.5f, halfThick * 0.95f));
+                    float glow = Mathf.Exp(-(radialDist * radialDist) / (halfThick * halfThick * 1.4f)) * 0.45f;
+                    float alpha = Mathf.Clamp01((core * 0.92f + glow) * tipTaper);
+                    // Bright crisp inner spine with saturated red-orange edge
+                    float spine = Mathf.Clamp01(1f - radialDist / Mathf.Max(1f, halfThick * 0.55f)) * tipTaper;
+                    t.SetPixel(x, y, new Color(1f, Mathf.Lerp(0.18f, 0.58f, spine * 0.65f), Mathf.Lerp(0.10f, 0.34f, spine * 0.45f), alpha));
+                }
+            }
+            t.Apply();
+            return damageArcSprite = Sprite.Create(t, new Rect(0, 0, w, h), Vector2.one * 0.5f, 100);
+        }
+
         /// Framed portrait (Resources/Portraits/name) with a round numbered badge on its lower-left corner.
         void Portrait(Transform parent, string name, Vector2 at, float size, string number, Color color)
         {
@@ -201,6 +351,29 @@ namespace Outpost.Player
             blastFlash = MakeImage("BlastFlash", root, Color.clear, Vector2.zero, Vector2.zero, mid);
             var bfr = (RectTransform)blastFlash.transform; bfr.anchorMin = Vector2.zero; bfr.anchorMax = Vector2.one; bfr.offsetMin = bfr.offsetMax = Vector2.zero;
 
+            // Directional damage indicator ring (4 pooled rotating threat arcs around reticle)
+            var arcHolder = new GameObject("DamageArcs", typeof(RectTransform));
+            arcHolder.transform.SetParent(root, false);
+            var ahr = (RectTransform)arcHolder.transform;
+            ahr.anchorMin = ahr.anchorMax = ahr.pivot = mid; ahr.anchoredPosition = Vector2.zero; ahr.sizeDelta = Vector2.zero;
+            var arcSprite = GetDamageArcSprite();
+            damageArcs = new DamageArc[4];
+            for (int i = 0; i < damageArcs.Length; i++)
+            {
+                var pivGo = new GameObject("DamageArcPivot" + i, typeof(RectTransform));
+                pivGo.transform.SetParent(arcHolder.transform, false);
+                var pivRt = (RectTransform)pivGo.transform;
+                pivRt.anchorMin = pivRt.anchorMax = pivRt.pivot = mid; pivRt.anchoredPosition = Vector2.zero; pivRt.sizeDelta = Vector2.zero;
+                var img = MakeImage("Arc", pivGo.transform, Color.clear, new Vector2(138, 36), new Vector2(0, 108), mid);
+                img.sprite = arcSprite;
+                damageArcs[i] = new DamageArc { pivot = pivRt, img = img };
+            }
+
+            // Sleek tactical reload progress bar directly beneath the reticle
+            reloadTrack = MakeImage("ReloadTrack", root, new Color(0.02f, 0.03f, 0.05f, 0.72f), new Vector2(68, 4), new Vector2(0, -34), mid);
+            reloadFill = HudStyle.Box("ReloadFill", reloadTrack.transform, Vector2.zero, Vector2.zero, new Vector2(0, 4), HudStyle.Amber);
+            reloadTrack.gameObject.SetActive(false);
+
             Color cc = new Color(1f, 1f, 1f, 0.9f);
             for (int i = 0; i < 4; i++)
             {
@@ -220,11 +393,12 @@ namespace Outpost.Player
             if (sprHeadCross != null) { headImg = MakeImage("HeadSprite", root, new Color(1f, 1f, 1f, 0f), new Vector2(84, 84), Vector2.zero, mid); headImg.sprite = sprHeadCross; }
 
             compass = new HudCompass(root);
-            promptPanel = HudStyle.Fade("Prompt panel", root, new Vector2(.5f, .39f), Vector2.zero, new Vector2(520, 45));
-            toastPanel = HudStyle.Fade("Message panel", root, new Vector2(.5f, .365f), Vector2.zero, new Vector2(850, 40));
+            // Lowered into the lower-third band so grenade, reload, and revive hints never block center FOV.
+            promptPanel = HudStyle.Fade("Prompt panel", root, new Vector2(.5f, .195f), Vector2.zero, new Vector2(580, 42));
+            toastPanel = HudStyle.Fade("Message panel", root, new Vector2(.5f, .248f), Vector2.zero, new Vector2(850, 38));
             promptPanel.enabled = toastPanel.enabled = false;
-            msgText = MakeText("Msg", promptPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(496, 44), true);
-            toastText = MakeText("Toast", toastPanel.transform, 21, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(700, 40), false);
+            msgText = MakeText("Msg", promptPanel.transform, 20, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(556, 40), true);
+            toastText = MakeText("Toast", toastPanel.transform, 20, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(700, 38), false);
             promptTyping = msgText.gameObject.AddComponent<MilitaryText>();
             toastTyping = toastText.gameObject.AddComponent<MilitaryText>();
 
@@ -282,7 +456,7 @@ namespace Outpost.Player
 
             var squad = HudStyle.Fade("Squad", root, bl, new Vector2(44, 160), new Vector2(380, 70));
             viper = squad.gameObject;
-            HudStyle.Box("Ally accent", squad.transform, bl, Vector2.zero, new Vector2(3, 70), HudStyle.Ally);
+            viperAccent = HudStyle.Box("Ally accent", squad.transform, bl, Vector2.zero, new Vector2(3, 70), HudStyle.Ally);
             Portrait(squad.transform, "Viper", new Vector2(14, 8), 54, "2", HudStyle.Ally);
             viperText = MakeText("Ally name", squad.transform, 21, TextAnchor.MiddleLeft, bl, new Vector2(82, 34), new Vector2(150, 30));
             viperText.text = "VIPER"; viperText.color = Color.white; viperText.characterSpacing = 4;
@@ -334,6 +508,8 @@ namespace Outpost.Player
             visibility.alpha = mapOpen && !deathShown ? 0 : 1;
             if (controller != null && controller.playerCamera != null && !mapOpen)
                 compass.SetHeading(controller.playerCamera.transform.eulerAngles.y);
+            string reviveHint = "";
+            bool nearDownedViper = false;
             if (health != null && !health.IsDead)
             {
                 var ally = Outpost.Final.FinalViperOrders.FindViper();
@@ -346,6 +522,8 @@ namespace Outpost.Player
                     var tone = ally.IsTargetable ? HudStyle.Ally : HudStyle.Danger;
                     viperFill.rectTransform.sizeDelta = new Vector2(280 * Mathf.Clamp01(ally.Health / Mathf.Max(1, ally.MaxHealth)), 7);
                     viperFill.color = tone;
+                    if (viperAccent != null)
+                        viperAccent.color = ally.IsTargetable ? HudStyle.Ally : Color.Lerp(HudStyle.Danger, new Color(1f, .55f, .45f), 0.5f + 0.5f * Mathf.Sin(Time.time * 7.5f));
                     if (lastAction != action || hp != lastAllyHp)
                     {
                         viperText.text = ally.Callsign;
@@ -353,6 +531,15 @@ namespace Outpost.Player
                         viperState.color = tone;
                         lastAction = action;
                         lastAllyHp = hp;
+                    }
+                    if (!ally.IsTargetable)
+                    {
+                        float distSq = (health.transform.position - ally.transform.position).sqrMagnitude;
+                        nearDownedViper = distSq < 10f;
+                        bool holdingV = nearDownedViper && Keyboard.current != null && Keyboard.current.vKey.isPressed;
+                        reviveHint = holdingV ? "REVIVING VIPER..."
+                            : nearDownedViper ? "HOLD [V] TO REVIVE VIPER"
+                            : "VIPER DOWN  /  HOLD [V] NEARBY TO REVIVE";
                     }
                 }
             }
@@ -372,8 +559,11 @@ namespace Outpost.Player
                     ammoText.text = lastAmmo + "<size=26><color=#FFA14A> / </color><color=#E1E7EB>" + lastReserve + "</color></size>";
                     ammoText.color = lastAmmo == 0 ? HudStyle.Danger : lastAmmo == 1 ? HudStyle.Amber : HudStyle.Ivory;
                 }
-                string hint = gr.IsAiming ? "Release LMB throw / RMB cancel"
-                    : gr.CurrentState == FpsGrenade.State.Ready ? "Hold LMB to aim" : "";
+                bool showRevive = !gr.IsAiming && (nearDownedViper || (gr.CurrentState != FpsGrenade.State.Ready && reviveHint.Length > 0));
+                string hint = gr.IsAiming ? "RELEASE [LMB] THROW   /   [RMB] CANCEL"
+                    : showRevive ? reviveHint
+                    : gr.CurrentState == FpsGrenade.State.Ready ? "HOLD [LMB] TO AIM" : "";
+                msgText.color = showRevive ? HudStyle.Ally : HudStyle.Ivory;
                 promptTyping.Speak(hint);
                 promptPanel.enabled = msgText.text.Length > 0;
 
@@ -406,8 +596,11 @@ namespace Outpost.Player
                     ammoText.text = lastAmmo + "<size=26><color=#FFA14A> / </color><color=#E1E7EB>" + lastReserve + "</color></size>";
                     ammoText.color = lastAmmo == 0 ? HudStyle.Danger : lastAmmo <= wp.magazineSize * .2f ? HudStyle.Amber : HudStyle.Ivory;
                 }
-                promptTyping.Speak((!wp.IsReloading && wp.Ammo == 0 && wp.Reserve > 0) ? "Press R to reload" :
-                               (!wp.IsReloading && wp.Ammo == 0 && wp.Reserve == 0) ? "Out of ammo. Find a resupply." : "");
+                string wpHint = (!wp.IsReloading && wp.Ammo == 0 && wp.Reserve > 0) ? "PRESS [R] TO RELOAD"
+                    : (!wp.IsReloading && wp.Ammo == 0 && wp.Reserve == 0) ? "OUT OF AMMO  —  FIND A RESUPPLY" : "";
+                bool showRevive = nearDownedViper || (wpHint.Length == 0 && reviveHint.Length > 0);
+                msgText.color = showRevive ? HudStyle.Ally : HudStyle.Ivory;
+                promptTyping.Speak(showRevive ? reviveHint : wpHint);
                 promptPanel.enabled = msgText.text.Length > 0;
 
                 // crosshair melebar saat bergerak/menembak
@@ -432,13 +625,68 @@ namespace Outpost.Player
                 dot.color = new Color(1, 1, 1, a);
             }
             bool hit = Time.time < hitUntil;
-            if (hitImg != null) hitImg.color = new Color(1f, 1f, 1f, hit ? 1f : 0f);
-            if (headImg != null) headImg.color = new Color(1f, 1f, 1f, Mathf.Clamp01((headUntil - Time.time) / 0.28f));
+            bool killFlash = Time.time < killMarkUntil;
+            float hitT = Mathf.Clamp01((hitUntil - Time.time) / 0.14f);
+            float markScale = 1f + 0.22f * hitT * hitT;
+            Color hitTint = killFlash ? new Color(1f, 0.22f, 0.14f, 1f)
+                : Time.time < headUntil ? new Color(1f, 0.84f, 0.28f, 1f)
+                : Color.white;
+            if (hitImg != null)
+            {
+                hitImg.color = new Color(hitTint.r, hitTint.g, hitTint.b, hit ? 1f : 0f);
+                hitImg.transform.localScale = Vector3.one * markScale;
+            }
+            if (headImg != null)
+            {
+                float headA = Mathf.Clamp01((headUntil - Time.time) / 0.28f);
+                headImg.color = new Color(1f, 1f, 1f, headA);
+                headImg.transform.localScale = Vector3.one * (1f + 0.16f * headA * headA);
+            }
+            float hOff = 9f + 2.5f * hitT;
             for (int i = 0; i < 4; i++)
             {
-                Vector2[] hd = { new Vector2(-9, 9), new Vector2(9, 9), new Vector2(-9, -9), new Vector2(9, -9) };
+                Vector2[] hd = { new Vector2(-hOff, hOff), new Vector2(hOff, hOff), new Vector2(-hOff, -hOff), new Vector2(hOff, -hOff) };
                 ((RectTransform)hitMark[i].transform).anchoredPosition = hd[i];
-                hitMark[i].color = new Color(1f, 0.25f, 0.2f, hit ? 1f : 0f);
+                hitMark[i].color = new Color(hitTint.r, hitTint.g, hitTint.b, hit ? 1f : 0f);
+            }
+
+            if (reloadTrack != null)
+            {
+                bool showReload = !mapOpen && !grenadeOn && wp != null && wp.IsReloading && (health == null || !health.IsDead);
+                if (reloadTrack.gameObject.activeSelf != showReload) reloadTrack.gameObject.SetActive(showReload);
+                if (showReload) reloadFill.rectTransform.sizeDelta = new Vector2(68f * wp.ReloadProgress, 4f);
+            }
+
+            if (damageArcs != null)
+            {
+                Transform camT = controller != null && controller.playerCamera != null ? controller.playerCamera.transform : null;
+                Vector3 flatFwd = Vector3.forward, flatRight = Vector3.right;
+                if (camT != null)
+                {
+                    flatFwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
+                    if (flatFwd.sqrMagnitude < 0.0001f) flatFwd = Vector3.forward;
+                    flatFwd.Normalize();
+                    flatRight = Vector3.Cross(Vector3.up, flatFwd).normalized;
+                }
+                for (int i = 0; i < damageArcs.Length; i++)
+                {
+                    var arc = damageArcs[i];
+                    if (arc.alpha <= 0f) continue;
+                    arc.alpha = Mathf.MoveTowards(arc.alpha, 0f, Time.deltaTime / 1.15f);
+                    if (camT != null)
+                    {
+                        Vector3 flatThreat = Vector3.ProjectOnPlane(arc.worldDir, Vector3.up);
+                        if (flatThreat.sqrMagnitude > 0.0001f)
+                        {
+                            flatThreat.Normalize();
+                            float deg = -Mathf.Atan2(Vector3.Dot(flatRight, flatThreat), Vector3.Dot(flatFwd, flatThreat)) * Mathf.Rad2Deg;
+                            arc.pivot.localRotation = Quaternion.Euler(0f, 0f, deg);
+                        }
+                    }
+                    float a = Mathf.SmoothStep(0f, 1f, arc.alpha) * (mapOpen ? 0f : 0.92f);
+                    arc.img.color = new Color(1f, 1f, 1f, a);
+                    arc.pivot.localScale = Vector3.one * (1f + 0.10f * arc.alpha * arc.alpha);
+                }
             }
             if (toastText != null)
             {
@@ -471,8 +719,42 @@ namespace Outpost.Player
                 }
             }
             flashAlpha = Mathf.MoveTowards(flashAlpha, 0f, 0.8f * Time.deltaTime);
-            float critical = health != null && health.Health < health.maxHealth * .3f ? .22f : 0;
+            float hpFrac = health != null ? Mathf.Clamp01(health.Health / Mathf.Max(1f, health.maxHealth)) : 1f;
+            bool aliveCritical = health != null && !health.IsDead && hpFrac < 0.28f;
+            float criticalSev = aliveCritical ? Mathf.Clamp01((0.28f - hpFrac) / 0.22f) : 0f;
+            if (aliveCritical && Time.timeScale > 0f && heartbeatAudio != null)
+            {
+                if (Time.time >= nextHeartbeat)
+                {
+                    nextHeartbeat = Time.time + Mathf.Lerp(0.96f, 0.64f, criticalSev);
+                    heartbeatAudio.PlayOneShot(CombatAudio.Heartbeat, Mathf.Lerp(0.18f, 0.36f, criticalSev));
+                    heartbeatPulse = 1f;
+                }
+            }
+            heartbeatPulse = Mathf.MoveTowards(heartbeatPulse, 0f, Time.deltaTime * 2.4f);
+
+            float critical = aliveCritical ? (0.18f + 0.10f * criticalSev + 0.08f * heartbeatPulse)
+                : (health != null && health.Health < health.maxHealth * .3f ? .22f : 0f);
             damageFlash.color = new Color(.85f, .012f, 0, Mathf.Max(critical, flashAlpha * 1.5f));
+
+            concussion = Mathf.MoveTowards(concussion, 0f, Time.deltaTime * 0.72f);
+            if (camLowPass != null)
+            {
+                float cutoff = 22000f;
+                if (concussion > 0.005f) cutoff = Mathf.Min(cutoff, Mathf.Lerp(22000f, 1300f, concussion * concussion));
+                if (aliveCritical) cutoff = Mathf.Min(cutoff, Mathf.Lerp(22000f, 9200f, criticalSev * 0.7f));
+                if (cutoff < 21800f && Time.timeScale > 0f)
+                {
+                    if (!camLowPass.enabled) camLowPass.enabled = true;
+                    camLowPass.cutoffFrequency = cutoff;
+                }
+                else if (camLowPass.enabled)
+                {
+                    camLowPass.cutoffFrequency = 22000f;
+                    camLowPass.enabled = false;
+                }
+            }
+
             if (blastFlash != null)
             {
                 blastFlashAlpha = Mathf.MoveTowards(blastFlashAlpha, 0f, 1.15f * Time.deltaTime);

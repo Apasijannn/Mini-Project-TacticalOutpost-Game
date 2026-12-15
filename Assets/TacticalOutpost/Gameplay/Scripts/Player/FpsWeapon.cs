@@ -89,7 +89,7 @@ namespace Outpost.Player
         public int Reserve { get { EnsureInit(); return reserveAmmo; } }
         public bool NeedsAmmo { get { EnsureInit(); return reserveAmmo < maxReserve; } }
         public bool IsReloading { get; private set; }
-        float ReloadProgress => IsReloading && reloadTime > 0f ? Mathf.Clamp01(1f - (reloadEnd - Time.time) / reloadTime) : 0f;
+        public float ReloadProgress => IsReloading && reloadTime > 0f ? Mathf.Clamp01(1f - (reloadEnd - Time.time) / reloadTime) : 0f;
         public bool IsAiming { get; private set; }
         public float AdsWeight { get { return adsT; } }
         public event Action OnHit;          // peluru/tebasan kena target yang bisa dilukai
@@ -297,6 +297,12 @@ namespace Outpost.Player
             burstShot++; lastShot = Time.time;
             slideK = 1f;
             Sfx(shootClip, shootVolume, 0.04f);
+            int lowThreshold = Mathf.Max(2, Mathf.CeilToInt(magazineSize * 0.2f));
+            if (magazineSize >= 5 && ammo <= lowThreshold && sfx != null)
+            {
+                float urgency = 1f - (float)ammo / Mathf.Max(1, lowThreshold);
+                sfx.PlayOneShot(CombatAudio.LowAmmoTick, Mathf.Lerp(0.14f, 0.28f, urgency));
+            }
 
             if (muzzleFlash != null)
             {

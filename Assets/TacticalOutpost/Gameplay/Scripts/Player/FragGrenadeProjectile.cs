@@ -86,10 +86,11 @@ namespace Outpost.Player
             {
                 sharedPhysMat = new PhysicsMaterial("MK2 Grenade Physics")
                 {
-                    bounciness = 0.36f,
-                    dynamicFriction = 0.58f,
-                    staticFriction = 0.76f,
-                    bounceCombine = PhysicsMaterialCombine.Minimum,
+                    bounciness = 0.54f,
+                    dynamicFriction = 0.44f,
+                    staticFriction = 0.66f,
+                    // Maximum ensures walls/props with default 0-bounce colliders still reflect the grenade cleanly.
+                    bounceCombine = PhysicsMaterialCombine.Maximum,
                     frictionCombine = PhysicsMaterialCombine.Average,
                 };
             }
@@ -181,25 +182,50 @@ namespace Outpost.Player
             bounceCount++;
             bool softSurface = IsSoftSurface(collision.collider);
 
-            // Surface-aware damping so grenades feel heavy (cast-iron) instead of bouncy rubber balls.
+            // Surface-aware rebound: crisp bank/rebound off walls & steep obstacles, heavier cast-iron hop on floors.
             Vector3 normal = collision.contactCount > 0 ? collision.GetContact(0).normal : Vector3.up;
+            bool isWall = Mathf.Abs(normal.y) < 0.55f;
             Vector3 v = rb.linearVelocity;
             float vn = Vector3.Dot(v, normal);
+            float incomingNormal = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal));
+            if (isWall && !softSurface && incomingNormal > 1.2f && vn < incomingNormal * 0.42f)
+            {
+                // Guarantee realistic outward rebound off hard walls even against unusual collider materials.
+                vn = incomingNormal * 0.50f;
+            }
             Vector3 vNormal = normal * vn;
-            Vector3 vTangent = v - vNormal;
+            Vector3 vTangent = v - normal * Vector3.Dot(v, normal);
 
-            float normalKeep = softSurface ? 0.52f : (bounceCount >= 3 ? 0.55f : 0.82f);
-            float tangentKeep = softSurface ? 0.65f : (bounceCount >= 2 ? 0.78f : 0.88f);
+            float normalKeep = isWall
+                ? (softSurface ? 0.58f : 0.96f)
+                : (softSurface ? 0.40f : (bounceCount <= 1 ? 0.72f : 0.48f));
+            float tangentKeep = isWall
+                ? (softSurface ? 0.72f : 0.84f)
+                : (softSurface ? 0.62f : (bounceCount <= 1 ? 0.84f : 0.72f));
             rb.linearVelocity = vNormal * normalKeep + vTangent * tangentKeep;
-            rb.angularVelocity *= softSurface ? 0.65f : 0.82f;
+            rb.angularVelocity *= isWall ? 0.88f : (softSurface ? 0.65f : 0.80f);
 
-            if (Time.time - lastBounceAudio >= 0.065f && audioSrc != null)
+            if (Time.time - lastBounceAudio >= 0.080f && audioSrc != null)
             {
                 lastBounceAudio = Time.time;
-                float vol = Mathf.Clamp(Mathf.InverseLerp(0.55f, 11f, impactSpeed), 0.14f, 0.92f);
-                audioSrc.pitch = UnityEngine.Random.Range(softSurface ? 0.86f : 0.94f, softSurface ? 1.04f : 1.14f);
-                audioSrc.PlayOneShot(softSurface ? GrenadeAudio.BounceSoft : GrenadeAudio.BounceHard, vol);
+                bool metalSurface = !softSurface && IsMetalSurface(collision.collider);
+                float vol = Mathf.Clamp(Mathf.InverseLerp(0.55f, 11.5f, impactSpeed), 0.12f, 0.90f);
+                float speedPitch = Mathf.Lerp(0.88f, 1.04f, Mathf.Clamp01(impactSpeed / 12f));
+                audioSrc.pitch = speedPitch * UnityEngine.Random.Range(0.94f, 1.07f);
+                AudioClip bounceClip = softSurface ? GrenadeAudio.BounceSoft : (metalSurface ? GrenadeAudio.BounceMetal : GrenadeAudio.BounceHard);
+                audioSrc.PlayOneShot(bounceClip, vol);
             }
+        }
+
+        static bool IsMetalSurface(Collider c)
+        {
+            if (c == null) return false;
+            string n = (c.sharedMaterial != null ? c.sharedMaterial.name + " " : "") + c.name;
+            n = n.ToLowerInvariant();
+            return n.Contains("metal") || n.Contains("steel") || n.Contains("container") || n.Contains("cargo")
+                || n.Contains("barrel") || n.Contains("truck") || n.Contains("car") || n.Contains("vehicle")
+                || n.Contains("bike") || n.Contains("tank") || n.Contains("pipe") || n.Contains("fence")
+                || n.Contains("tower") || n.Contains("generator") || n.Contains("gate");
         }
 
         static bool IsSoftSurface(Collider c)

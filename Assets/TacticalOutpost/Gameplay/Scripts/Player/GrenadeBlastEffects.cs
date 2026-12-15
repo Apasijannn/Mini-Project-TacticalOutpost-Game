@@ -90,9 +90,15 @@ namespace Outpost.Player
             {
                 if (scorchPrefab != null)
                 {
-                    var decal = Object.Instantiate(scorchPrefab, groundPoint + groundNormal * 0.018f,
-                        Quaternion.FromToRotation(Vector3.up, groundNormal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
-                    decal.transform.localScale *= 1.38f;
+                    // Preserve the prefab's flat-on-ground Quad orientation (Euler(90, 0, 0) maps Quad -Z face to +Y up)
+                    // before applying random yaw and tilting to match the ground surface normal.
+                    Quaternion baseRot = scorchPrefab.transform.localRotation;
+                    Quaternion surfaceRot = Quaternion.FromToRotation(Vector3.up, groundNormal)
+                        * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f)
+                        * baseRot;
+                    var decal = Object.Instantiate(scorchPrefab, groundPoint + groundNormal * 0.025f, surfaceRot);
+                    Vector3 s = decal.transform.localScale;
+                    decal.transform.localScale = new Vector3(s.x * 1.38f, s.y * 1.38f, s.z);
                     Object.Destroy(decal, 35f);
                 }
                 SpawnCraterSmolder(root.transform, groundPoint + groundNormal * 0.08f, smokeMat ?? GetSparkMat(), dotMat ?? GetSparkMat());

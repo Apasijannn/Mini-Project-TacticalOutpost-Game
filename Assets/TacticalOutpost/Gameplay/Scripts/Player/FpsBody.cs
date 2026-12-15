@@ -576,6 +576,171 @@ namespace Outpost.Player
             }
         }
 
+        /// <summary>
+        /// Blends VIPER smoothly from combat stance into a natural grounded downed posture:
+        /// head resting sideways, torso slumped, left arm sprawled on the asphalt, right arm
+        /// bent across ribs, and asymmetrical bent knees instead of a stiff mannequin board.
+        /// </summary>
+        internal void PoseDowned(float weight)
+        {
+            weight = Mathf.Clamp01(weight);
+            if (!Ready || body == null || weight <= 0.0001f) return;
+
+            Vector3 bRight = body.right;
+            Vector3 bUp = body.up;
+            Vector3 bFwd = body.forward;
+
+            // Save standing pose before authoring the downed target so transitions (collapse & revive) are seamless.
+            Quaternion sSpine1 = spine1 != null ? spine1.localRotation : Quaternion.identity;
+            Quaternion sSpine2 = spine2 != null ? spine2.localRotation : Quaternion.identity;
+            Quaternion sChest = chest != null ? chest.localRotation : Quaternion.identity;
+            Quaternion sNeck = neck != null ? neck.localRotation : Quaternion.identity;
+            Quaternion sHead = head != null ? head.localRotation : Quaternion.identity;
+
+            if (spine1 != null) spine1.localRotation = spine1Rest;
+            if (spine2 != null) spine2.localRotation = spine2Rest;
+            if (chest != null) chest.localRotation = chestRest;
+            if (neck != null) neck.localRotation = neckRest;
+            if (head != null) head.localRotation = headRest;
+
+            // Gentle organic spine slump & head resting turned sideways on the pavement.
+            if (spine1 != null) spine1.rotation = Quaternion.AngleAxis(-4f, bUp) * Quaternion.AngleAxis(4f, bRight) * spine1.rotation;
+            if (spine2 != null) spine2.rotation = Quaternion.AngleAxis(-5f, bUp) * Quaternion.AngleAxis(5f, bRight) * spine2.rotation;
+            if (chest != null) chest.rotation = Quaternion.AngleAxis(-4f, bUp) * Quaternion.AngleAxis(3f, bRight) * chest.rotation;
+            if (neck != null) neck.rotation = Quaternion.AngleAxis(16f, bUp) * Quaternion.AngleAxis(8f, bFwd) * Quaternion.AngleAxis(-6f, bRight) * neck.rotation;
+            if (head != null) head.rotation = Quaternion.AngleAxis(26f, bUp) * Quaternion.AngleAxis(12f, bFwd) * Quaternion.AngleAxis(-10f, bRight) * head.rotation;
+
+            if (spine1 != null) spine1.localRotation = Quaternion.Slerp(sSpine1, spine1.localRotation, weight);
+            if (spine2 != null) spine2.localRotation = Quaternion.Slerp(sSpine2, spine2.localRotation, weight);
+            if (chest != null) chest.localRotation = Quaternion.Slerp(sChest, chest.localRotation, weight);
+            if (neck != null) neck.localRotation = Quaternion.Slerp(sNeck, neck.localRotation, weight);
+            if (head != null) head.localRotation = Quaternion.Slerp(sHead, head.localRotation, weight);
+
+            // Left arm: sprawled loosely outward onto the asphalt beside left hip.
+            if (armL.sh != null)
+            {
+                float reachL = armL.la + armL.lb;
+                Vector3 targetL = armL.sh.position - bRight * (reachL * 0.56f) - bUp * (reachL * 0.62f) - bFwd * 0.04f;
+                Vector3 poleL = (-bRight * 0.85f - bFwd * 0.45f - bUp * 0.25f).normalized;
+                Vector3 palmL = (bFwd * 0.82f + bRight * 0.38f).normalized;
+                PoseDownedArm(armL, targetL, poleL, palmL, weight);
+            }
+
+            // Right arm: bent softly across lower chest/ribs, elbow resting out-back on the asphalt.
+            if (armR.sh != null)
+            {
+                Vector3 chestCenter = chest != null ? chest.position : (armR.sh.position - bRight * 0.16f);
+                Vector3 targetR = chestCenter - bUp * 0.16f + bRight * 0.04f + bFwd * 0.16f;
+                Vector3 poleR = (bRight * 0.88f - bFwd * 0.55f - bUp * 0.15f).normalized;
+                Vector3 palmR = (-bFwd * 0.85f - bRight * 0.35f).normalized;
+                PoseDownedArm(armR, targetR, poleR, palmR, weight);
+            }
+
+            // Asymmetrical relaxed bent knees (never stiff straight mannequin legs).
+            if (legL.hip != null)
+            {
+                float reachL = legL.la + legL.lb;
+                Vector3 ankleL = legL.hip.position - bUp * (reachL * 0.78f) - bRight * 0.22f - bFwd * 0.02f;
+                Vector3 poleL = (bFwd * 0.82f - bRight * 0.58f).normalized;
+                Vector3 toeDirL = (bFwd * 0.42f - bUp * 0.82f - bRight * 0.38f).normalized;
+                PoseDownedLeg(legL, ankleL, poleL, toeDirL, weight);
+            }
+            if (legR.hip != null)
+            {
+                float reachR = legR.la + legR.lb;
+                Vector3 ankleR = legR.hip.position - bUp * (reachR * 0.92f) + bRight * 0.20f - bFwd * 0.03f;
+                Vector3 poleR = (bFwd * 0.56f + bRight * 0.82f).normalized;
+                Vector3 toeDirR = (bFwd * 0.32f - bUp * 0.80f + bRight * 0.50f).normalized;
+                PoseDownedLeg(legR, ankleR, poleR, toeDirR, weight);
+            }
+        }
+
+        void PoseDownedArm(ArmChain a, Vector3 wristTarget, Vector3 poleDir, Vector3 palmDir, float weight)
+        {
+            Quaternion sScap = a.scapula != null ? a.scapula.localRotation : Quaternion.identity;
+            Quaternion sSh = a.sh.localRotation;
+            Quaternion sEl = a.el.localRotation;
+            Quaternion sElP1 = a.elPart1 != null ? a.elPart1.localRotation : Quaternion.identity;
+            Quaternion sWr = a.wr.localRotation;
+
+            ResetArm(a);
+
+            Vector3 S = a.sh.position;
+            Vector3 d = wristTarget - S;
+            float dist = Mathf.Clamp(d.magnitude, Mathf.Abs(a.la - a.lb) + 0.03f, a.la + a.lb - 0.01f);
+            Vector3 dir = d.sqrMagnitude > 1e-6f ? d.normalized : -body.up;
+            float x = (dist * dist + a.la * a.la - a.lb * a.lb) / (2f * dist);
+            float h = Mathf.Sqrt(Mathf.Max(0f, a.la * a.la - x * x));
+            Vector3 perp = poleDir - Vector3.Dot(poleDir, dir) * dir;
+            if (perp.sqrMagnitude < 1e-5f) perp = body.right * a.outwardSign;
+            perp.Normalize();
+
+            Vector3 E = S + dir * x + perp * h;
+            Vector3 T = S + dir * dist;
+            Vector3 upper = (E - S).normalized;
+            Vector3 lower = (T - E).normalized;
+
+            AimBone(a.sh, a.el, upper);
+            Vector3 targetNormal = Vector3.Cross(upper, lower);
+            if (targetNormal.sqrMagnitude > 1e-4f)
+            {
+                targetNormal.Normalize();
+                Vector3 curNormal = a.sh.rotation * a.restBendNormalInSh;
+                curNormal -= Vector3.Dot(curNormal, upper) * upper;
+                if (curNormal.sqrMagnitude > 1e-4f)
+                    a.sh.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(curNormal.normalized, targetNormal, upper), upper) * a.sh.rotation;
+            }
+            AimBone(a.el, a.wr, lower);
+
+            Vector3 orthoPalm = Vector3.ProjectOnPlane(palmDir, lower);
+            if (orthoPalm.sqrMagnitude < 1e-4f) orthoPalm = body.forward;
+            Quaternion desiredWrist = Quaternion.LookRotation(lower, orthoPalm.normalized) * a.inverseHandBasis;
+            if (a.elPart1 != null)
+            {
+                Vector3 restPalm = Vector3.ProjectOnPlane(a.el.rotation * a.restPalmInElbow, lower);
+                float twist = Mathf.Clamp(Vector3.SignedAngle(restPalm, orthoPalm.normalized, lower), -110f, 110f);
+                a.elPart1.rotation = Quaternion.AngleAxis(twist * 0.45f, lower) * a.elPart1.rotation;
+            }
+            a.wr.rotation = desiredWrist;
+
+            if (a.scapula != null) a.scapula.localRotation = Quaternion.Slerp(sScap, a.scapula.localRotation, weight);
+            a.sh.localRotation = Quaternion.Slerp(sSh, a.sh.localRotation, weight);
+            a.el.localRotation = Quaternion.Slerp(sEl, a.el.localRotation, weight);
+            if (a.elPart1 != null) a.elPart1.localRotation = Quaternion.Slerp(sElP1, a.elPart1.localRotation, weight);
+            a.wr.localRotation = Quaternion.Slerp(sWr, a.wr.localRotation, weight);
+            if (a.cuff) a.cuff.localRotation = Quaternion.Slerp(a.wrRest, a.wr.localRotation, 0.5f);
+
+            // Softly relax fingers from tight weapon grip into natural loose curl when downed.
+            if (weight > 0.25f)
+            {
+                var pose = HandGripPose.GrenadeLeftAim;
+                float curl = Mathf.Lerp(1f, 0.52f, weight);
+                a.heldPose = null;
+                a.index.Apply(pose.index, pose.index, curl, 0f);
+                a.middle.Apply(pose.middle, pose.middle, curl, 0f);
+                a.ring.Apply(pose.ring, pose.ring, curl, 0f);
+                a.pinky.Apply(pose.pinky, pose.pinky, curl, 0f);
+                a.thumb.Apply(pose.thumb, pose.thumb, curl, 0f, pose.thumbOpposition * curl);
+            }
+        }
+
+        void PoseDownedLeg(LegChain leg, Vector3 ankleTarget, Vector3 kneePole, Vector3 toeDir, float weight)
+        {
+            Quaternion sHip = leg.hip.localRotation;
+            Quaternion sKnee = leg.knee.localRotation;
+            Quaternion sAnkle = leg.ankle.localRotation;
+            Quaternion sToes = leg.toes != null ? leg.toes.localRotation : Quaternion.identity;
+
+            ResetLeg(leg);
+            TwoBoneSimple(leg.hip, leg.knee, leg.ankle, leg.la, leg.lb, ankleTarget, kneePole);
+            if (leg.toes != null) AimBone(leg.ankle, leg.toes, toeDir);
+
+            leg.hip.localRotation = Quaternion.Slerp(sHip, leg.hip.localRotation, weight);
+            leg.knee.localRotation = Quaternion.Slerp(sKnee, leg.knee.localRotation, weight);
+            leg.ankle.localRotation = Quaternion.Slerp(sAnkle, leg.ankle.localRotation, weight);
+            if (leg.toes != null) leg.toes.localRotation = Quaternion.Slerp(sToes, leg.toes.localRotation, weight);
+        }
+
         public string ReachReport(Transform gripL, Transform gripR)
         {
             if (!Ready) return "not ready";
