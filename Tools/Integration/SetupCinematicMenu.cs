@@ -144,6 +144,7 @@ public static class SetupCinematicMenu
     {
         string path = AssetDatabase.GetAssetPath(visual); var root = PrefabUtility.LoadPrefabContents(path);
         foreach (var animator in root.GetComponentsInChildren<Animator>(true)) UnityEngine.Object.DestroyImmediate(animator);
+        var model = root.transform.Find("Model"); if (model != null) model.localScale = Vector3.one;   // in-game widening squashes the dossier view
         PrefabUtility.SaveAsPrefabAsset(root, path); PrefabUtility.UnloadPrefabContents(root);
     }
 
