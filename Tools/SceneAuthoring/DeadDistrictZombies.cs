@@ -14,6 +14,37 @@ public static class DeadDistrictZombies
     const string Rock = "Assets/PolyOne/Rocks Stylized/Prefabs/SM_Rocks_04.prefab";
     const float GhoulHeight = 2.05f;
 
+    /// Skins for the two new zombies. The FBX import gives them blank default materials: the female gets the asset's
+    /// own URP materials (matched by renderer name from its sample prefab), the ghoul a URP Lit built from its Volume4 maps.
+    public static string Skins()
+    {
+        var log = new System.Text.StringBuilder();
+        var source = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Female Zombie/Prefabs/Female Zombie.prefab");
+        var byName = source.GetComponentsInChildren<Renderer>(true).ToDictionary(r => r.name, r => r.sharedMaterials);
+        var root = PrefabUtility.LoadPrefabContents(Enemies + "Prefabs/Zombie_Female.prefab");
+        foreach (var r in root.transform.Find("Model").GetComponentsInChildren<Renderer>(true))
+            if (byName.TryGetValue(r.name, out var mats)) { r.sharedMaterials = mats; log.Append(r.name + "=" + string.Join("+", mats.Select(m => m.name)) + " "); }
+            else { r.sharedMaterials = byName["Hair"]; log.Append(r.name + "=hair "); }
+        PrefabUtility.SaveAsPrefabAsset(root, Enemies + "Prefabs/Zombie_Female.prefab"); PrefabUtility.UnloadPrefabContents(root);
+
+        string G = "Assets/_GhoulZombie/Ghoul_Volume4_", path = Enemies + "Materials/Zombie_Ghoul.mat";
+        System.IO.Directory.CreateDirectory(Enemies + "Materials");
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null) { mat = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(mat, path); }
+        Texture2D T(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>(G + n + ".png");
+        mat.SetTexture("_BaseMap", T("color")); mat.SetColor("_BaseColor", Color.white);
+        mat.SetTexture("_BumpMap", T("nmap")); mat.SetFloat("_BumpScale", 1); mat.EnableKeyword("_NORMALMAP");
+        mat.SetTexture("_MetallicGlossMap", T("metalness")); mat.EnableKeyword("_METALLICSPECGLOSSMAP"); mat.SetFloat("_Smoothness", .35f);
+        mat.SetTexture("_EmissionMap", T("emissive")); mat.SetColor("_EmissionColor", Color.white); mat.EnableKeyword("_EMISSION");
+        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        EditorUtility.SetDirty(mat);
+        root = PrefabUtility.LoadPrefabContents(Enemies + "Prefabs/Zombie_Ghoul.prefab");
+        foreach (var r in root.transform.Find("Model").GetComponentsInChildren<Renderer>(true)) { r.sharedMaterials = Enumerable.Repeat(mat, r.sharedMaterials.Length).ToArray(); log.Append(r.name + "=Zombie_Ghoul "); }
+        PrefabUtility.SaveAsPrefabAsset(root, Enemies + "Prefabs/Zombie_Ghoul.prefab"); PrefabUtility.UnloadPrefabContents(root);
+        AssetDatabase.SaveAssets();
+        return log.ToString();
+    }
+
     public static string Build()
     {
         var log = new System.Text.StringBuilder();

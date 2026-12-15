@@ -64,6 +64,7 @@ namespace Outpost.Final
             agent.updateRotation = false; agent.stoppingDistance = DefaultStopDistance; agent.radius = 0.35f; agent.height = 1.8f;
             agent.avoidancePriority = 10;
             Health = MaxHealth; Ammo = p.allyMagazine;
+            if (GetComponent<AllyTag>() == null) gameObject.AddComponent<AllyTag>();
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.spatialBlend = 1f; sfx.minDistance = 4f; sfx.maxDistance = 70f; sfx.dopplerLevel = 0f; sfx.playOnAwake = false;
             var player = PlayerHealth.Instance;

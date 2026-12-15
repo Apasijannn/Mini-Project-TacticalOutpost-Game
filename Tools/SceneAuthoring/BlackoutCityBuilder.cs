@@ -227,6 +227,7 @@ public static partial class BlackoutCityBuilder
         if (solid) Outpost.PCG.PcgArena.EnsureSolid(go);
         else foreach (var c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
         foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) if (solid) GameObjectUtility.SetStaticEditorFlags(r.gameObject, StaticEditorFlags.BatchingStatic);
+        if (solid) Separate(go);
         Physics.SyncTransforms();
         return go;
     }
@@ -287,7 +288,7 @@ public static partial class BlackoutCityBuilder
 
     public static string Dress()
     {
-        rng = new System.Random(2612); AssetDatabase.Refresh(); uneven.Clear();
+        rng = new System.Random(2612); AssetDatabase.Refresh(); uneven.Clear(); separated.Clear();
         foreach (var n in new[] { "Dressing", "Atmosphere", "Grid", "Gameplay" }) { var old = GameObject.Find(n); if (old) Object.DestroyImmediate(old); }
         Physics.SyncTransforms();
         var dress = Root("Dressing");
@@ -330,7 +331,7 @@ public static partial class BlackoutCityBuilder
         Wreck(n1, TruckB, 8.6f, 41.5f, 24, true); Wreck(n1, TruckB, -4.4f, 54.4f, 152, false); Wreck(n1, Truck, -3.6f, 29.5f, 196, false); Put(n1, BikeB, 1.2f, 35.4f, 70, 1, 78, .12f); Put(n1, Dump, -5.8f, 35.6f, 84);
         Put(n1, Jersey1, -4.6f, 61.6f, 8); Put(n1, Jersey3, -6.6f, 59.0f, -38); Put(n1, Jersey2, 9.2f, 62.0f, -12); Put(n1, Jersey1, 12.9f, 61.2f, 10); Put(n1, Hog, -1.2f, 59.4f, 30); Put(n1, Hog, 7.0f, 59.0f, 66); Put(n1, Wire, 10.8f, 58.6f, 14);
         Put(n1, Box1, -13.6f, 62.4f, -7); Put(n1, Box2, -21.8f, 63.2f, 5); Put(n1, Dump, -26.4f, 60.2f, 70);
-        Put(n1, DumpE, 19.0f, 61.8f, 12); Put(n1, Box2, 25.2f, 62.2f, -6); Put(n1, Box1, 37.6f, 62.6f, 9); Put(n1, Dump, 43.6f, 61.0f, 20);
+        Put(n1, DumpE, 19.0f, 61.8f, 12); Put(n1, Box2, 24.2f, 62.2f, -4); Put(n1, Box1, 38.6f, 62.6f, 6); Put(n1, Dump, 43.6f, 61.0f, 20);
         Put(n1, Crate, -10.4f, 47.2f, 22); Put(n1, FireB, 13.4f, 49.4f, 0); Put(n1, FireA, -12.8f, 30.6f, 0);
 
         // --- South avenue
@@ -376,7 +377,7 @@ public static partial class BlackoutCityBuilder
         BuildGrid(); Fires(dress);
         Atmosphere();
         EditorSceneManager.MarkSceneDirty(dress.gameObject.scene); EditorSceneManager.SaveScene(dress.gameObject.scene);
-        return "uneven " + uneven.Count + ": " + string.Join("; ", uneven) + "\nprops " + dress.GetComponentsInChildren<MeshRenderer>().Length + " lights " + Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length;
+        return "uneven " + uneven.Count + ": " + string.Join("; ", uneven) + "\nstuck " + separated.Count + ": " + string.Join("; ", separated) + "\nprops " + dress.GetComponentsInChildren<MeshRenderer>().Length + " lights " + Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length;
     }
 
     static void BuildGrid()
@@ -428,7 +429,7 @@ public static partial class BlackoutCityBuilder
         pad.GetComponent<MeshRenderer>().sharedMaterial = Mat("City Pad", "Universal Render Pipeline/Lit", null, m => { m.CopyPropertiesFromMaterial(AssetDatabase.LoadAssetAtPath<Material>("Assets/TacticalOutpost/Materials/Outpost_Concrete_Foundation.mat")); m.SetColor("_BaseColor", new Color(.42f, .42f, .41f)); m.SetFloat("_Smoothness", .55f); m.mainTextureScale = new Vector2(5, 7); Grime(m, 4, 1.4f, 1); });
         Physics.SyncTransforms();
         var armory = Root("Armory (objective)", grid);
-        Put(armory, Crate2, 1, 0, 20); Put(armory, Crate, 1.15f, .1f, 64);                   // weapon crates, the second rests on the first
+        Put(armory, Crate2, 1, 0, 20); Put(armory, Crate, -.5f, -1.3f, 64);                  // weapon crates side by side
         Put(armory, Bags, -1.6f, 1.6f, 15); Put(armory, Bags2, 3.4f, 1.8f, -30); Put(armory, PalSet, -1.8f, -1.6f, 40);
         Put(armory, Drum, 3.3f, -1.5f, 0); Put(armory, Drum2, 3.9f, -.9f, 50); Put(armory, Genset, 1, -3.2f, 90); Put(armory, EBox, -.8f, -3.3f, 180);
         Put(armory, Sand, -2.8f, 3.4f, 40); Put(armory, Sand, 4.8f, 3.2f, -40); Put(armory, Sand, -3.4f, -.2f, 92);
@@ -918,7 +919,7 @@ public static partial class BlackoutCityBuilder
         GameObject Gate(Transform parent, float x, float z, float yaw)
         {
             var g = Kit(parent, "Flank gate", (Jersey1, -2.3f, .1f, 4, 0), (Jersey3, .1f, -.15f, -5, 0), (Jersey2, 2.4f, .1f, 3, 0), (Wire, -1.2f, 1.1f, 6, 0), (Wire, 1.8f, 1.0f, -4, 0), (Hog, .2f, -1.5f, 25, 0));
-            g.transform.SetPositionAndRotation(new Vector3(x, Ground(new Vector3(x, 0, z)), z), Quaternion.Euler(0, yaw, 0)); return g;
+            g.transform.SetPositionAndRotation(new Vector3(x, Ground(new Vector3(x, 0, z)), z), Quaternion.Euler(0, yaw, 0)); Separate(g); return g;
         }
         var lanes = Root("Lanes", root);
         map.lanes = new[]
@@ -1015,12 +1016,79 @@ public static partial class BlackoutCityBuilder
 
     public const string Out = "C:/Users/Lenovo/AppData/Local/Temp/claude/s/913841952633/scratchpad/";
     /// Close-ups of the props the grounding check flagged (and the armory), for a look before the scene is accepted.
-    public static string Probe() { Shot("probe", new Vector3(10, 1.6f, 48.5f), Quaternion.Euler(-3, 202, 0), 60, false, 640, 400); return "ok"; }
+    public static string Probe() { Shot("probe", new Vector3(31.3f, 5.2f, 54f), Quaternion.Euler(12, 0, 0), 60, false, 960, 600); Shot("probe2", new Vector3(31.3f, 6.5f, 70f), Quaternion.Euler(18, 180, 0), 60, false, 960, 600); return "ok"; }
+
+    /// Lineup of the city zombies under a work light, to check their skins.
+    public static string Lineup()
+    {
+        var made = new List<GameObject>(); var at = new Vector3(6, 0, 14);
+        if (Physics.Raycast(at + Vector3.up * 9, Vector3.down, out var h, 30, solidMask)) at.y = h.point.y;
+        string[] names = { "Zombie_Female", "Zombie_Ghoul", "Zombie_Walker" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/TacticalOutpost/Gameplay/Enemies/Prefabs/" + names[i] + ".prefab"));
+            go.transform.SetPositionAndRotation(at + Vector3.right * (i - 1) * 1.6f, Quaternion.Euler(0, 180, 0)); made.Add(go);
+        }
+        var key = new GameObject("lineup light").AddComponent<Light>(); key.type = LightType.Spot; key.range = 14; key.spotAngle = 70; key.intensity = 18; key.color = new Color(1, .9f, .8f);
+        key.transform.SetPositionAndRotation(at + new Vector3(1.5f, 3.2f, -3.5f), Quaternion.LookRotation(at + Vector3.up - (at + new Vector3(1.5f, 3.2f, -3.5f)))); made.Add(key.gameObject);
+        var eye = at + new Vector3(0, 1.3f, -4.6f);
+        Shot("lineup", eye, Quaternion.LookRotation(at + Vector3.up * 1.05f - eye), 42, false, 1280, 800);
+        foreach (var m in made) Object.DestroyImmediate(m);
+        return "lineup " + at;
+    }
+
+    /// Slide a freshly placed prop sideways out of any other prop it sinks into. Stacking (the overlap points up) is
+    /// left alone, and the base city (buildings, kerbs) never moves anything: the ground check already handles those.
+    static void Separate(GameObject go)
+    {
+        var city = GameObject.Find("City");
+        var mine = go.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger).ToArray();
+        for (int pass = 0; pass < 6; pass++)
+        {
+            Physics.SyncTransforms();
+            Vector3 push = Vector3.zero;
+            foreach (var a in mine)
+                foreach (var b in Physics.OverlapBox(a.bounds.center, a.bounds.extents, Quaternion.identity, solidMask | 1, QueryTriggerInteraction.Ignore))
+                {
+                    if (b.isTrigger || b.transform.IsChildOf(go.transform) || city != null && b.transform.IsChildOf(city.transform) || b.bounds.size.magnitude > 14 || b.gameObject.layer == 2) continue;
+                    if (!Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, b, b.transform.position, b.transform.rotation, out var dir, out float d) || d < .02f) continue;
+                    if (Mathf.Abs(dir.y) > .7f) continue;
+                    dir.y = 0; push += dir.normalized * (d + .03f);
+                }
+            if (push.sqrMagnitude < .0001f) return;
+            go.transform.position += push;
+        }
+        separated.Add(go.name + " " + go.transform.position.ToString("F1"));
+    }
+    static readonly List<string> separated = new List<string>();
+
+    /// Pairs of props whose colliders sink into each other (more than 6 cm), outside the base city geometry.
+    public static string Overlaps()
+    {
+        Physics.SyncTransforms();
+        var city = GameObject.Find("City");
+        bool Prop(Collider c) => !c.isTrigger && c.enabled && c.gameObject.activeInHierarchy && (city == null || !c.transform.IsChildOf(city.transform)) && c.bounds.size.magnitude < 14 && c.gameObject.layer != 2;
+        var all = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None).Where(Prop).ToList();
+        var sb = new System.Text.StringBuilder(); int n = 0; var seen = new HashSet<(int, int)>();
+        foreach (var a in all)
+            foreach (var b in Physics.OverlapBox(a.bounds.center, a.bounds.extents, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (b == a || !Prop(b) || a.transform.root == b.transform.root && Top(a) == Top(b)) continue;
+                var key = a.GetInstanceID() < b.GetInstanceID() ? (a.GetInstanceID(), b.GetInstanceID()) : (b.GetInstanceID(), a.GetInstanceID());
+                if (!seen.Add(key)) continue;
+                if (!Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, b, b.transform.position, b.transform.rotation, out _, out float d) || d < .06f) continue;
+                n++; sb.Append(Top(a).name + " x " + Top(b).name + " " + d.ToString("0.00") + " @" + a.bounds.center.ToString("F1") + "\n");
+            }
+        return "overlaps " + n + "\n" + sb;
+    }
+
+    // The placed object a collider belongs to: the child right under its group root.
+    static Transform Top(Collider c) { var t = c.transform; while (t.parent != null && t.parent.parent != null && t.parent.GetComponent<Collider>() != null) t = t.parent; while (t.parent != null && t.parent.parent != null && t.parent.parent.parent != null) t = t.parent; return t; }
 
     public static string Check()
     {
         var sb = new System.Text.StringBuilder(); int i = 0;
-        foreach (var q in new[] { (31.4f, -8.7f), (52.4f, -9.4f), (59.4f, 11.9f), (53.0f, 10.4f), (-6.6f, 59.0f), (42.4f, -57.4f), (13.3f, -46.6f), (-6.0f, -28.8f), (-9.1f, -26f), (33.3f, 11.7f), (1.2f, 35.4f), (1f, 0f) })
+        foreach (var q in new[] { (31.4f, -8.7f), (52.4f, -9.4f), (59.4f, 11.9f), (53.0f, 10.4f), (-6.6f, 59.0f), (42.4f, -57.4f), (13.3f, -46.6f), (-6.0f, -28.8f), (-9.1f, -26f), (33.3f, 11.7f), (20.6f, 3.4f), (1f, 0f) })
         {
             float y = Physics.Raycast(new Vector3(q.Item1, 9.5f, q.Item2), Vector3.down, out var h, 30, solidMask) ? h.point.y : 0;
             var p = new Vector3(q.Item1, y, q.Item2); var eye = p + new Vector3(4.2f, 2.4f, -4.2f);

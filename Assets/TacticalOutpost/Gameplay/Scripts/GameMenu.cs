@@ -251,7 +251,7 @@ namespace Outpost.UI
             home.transform.SetAsFirstSibling();
             Box("Art edge",home.transform,880,145,960,2,Signal);
             Box("Art caption",home.transform,880,841,960,94,new Color(.02f,.026f,.038f,.88f));
-            Label("Operation",home.transform,"TACTICAL OUTPOST   /   BLACKOUT",912,855,850,60,23,Paper,monoFont);
+            Label("Operation",home.transform,"BLACKOUT",912,855,850,60,23,Paper,monoFont);
         }
         RectTransform PagePanel(string name, string category, string title, string summary)
         {

@@ -338,7 +338,7 @@ namespace Outpost.Final
             if (plan.Has(WaveEvent.SupplyDrop)) DropSupplies(plan.wave);
             var info = WaveEventPlanner.Info(plan.primary);
             bool danger = info.cost >= 1.5f;
-            string title = plan.Title, description = info.subtitle;
+            string title = plan.Title, description = Endless ? info.subtitle.Replace("the generator", "the armory") : info.subtitle;
             if (plan.primary == WaveEvent.ClearNight && wave.Survival.Modifier.Length > 0)
             {
                 title = wave.Survival.Modifier;
@@ -379,7 +379,7 @@ namespace Outpost.Final
                 if (prefab != null) Instantiate(prefab, hit.position, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f));
                 placed++;
             }
-            Log("Supply drop: " + placed + " crates near the generator.");
+            Log("Supply drop: " + placed + " crates near the " + (Endless ? "armory." : "generator."));
         }
 
         // ---------------------------------------------------------------- sekutu
