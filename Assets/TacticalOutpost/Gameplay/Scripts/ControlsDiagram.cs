@@ -9,39 +9,35 @@ namespace Outpost.UI
 {
     /// <summary>
     /// Full-scale direct-read tactical Controls diagram pairing realistic 3D PBT mechanical
-    /// keycaps and an ergonomic gaming mouse with cohesive military color coding (Warm-Stone
-    /// Movement, Tactical Amber Combat/Loadout, Military Olive-Sage Survival/VIPER, Steel System).
+    /// keycaps and an ergonomic gaming mouse with 5 distinct military categories:
+    /// Movement (Warm-Stone), Combat (Tactical Amber), Objectives (Olive-Sage),
+    /// VIPER Ally (Squad Blue-Teal), and System (Obsidian-Steel).
     /// </summary>
     internal sealed class ControlsDiagram : MonoBehaviour
     {
-        enum Category { None, Move, Combat, Squad, System }
+        enum Category { None, Move, Combat, Objective, Viper, System }
 
         sealed class KeySpec
         {
             public readonly string id;
             public readonly string legend;
             public readonly string action;
-            public readonly string cornerTag; // optional subtle top-right micro tag (e.g. VPR on G/H/J/K)
             public readonly float units;
             public readonly Key inputKey;
             public readonly Category category;
             public readonly float arrowRot;
-            public readonly bool homingBar;
             public readonly float fadeAlpha;
 
             public KeySpec(string id, string legend, string action = null, float units = 1f, Key inputKey = Key.None,
-                Category category = Category.None, float arrowRot = float.NaN, bool homingBar = false,
-                float fadeAlpha = 1f, string cornerTag = null)
+                Category category = Category.None, float arrowRot = float.NaN, float fadeAlpha = 1f)
             {
                 this.id = id;
                 this.legend = legend;
                 this.action = action;
-                this.cornerTag = cornerTag;
                 this.units = units;
                 this.inputKey = inputKey;
                 this.category = category;
                 this.arrowRot = arrowRot;
-                this.homingBar = homingBar;
                 this.fadeAlpha = fadeAlpha;
             }
 
@@ -75,9 +71,7 @@ namespace Outpost.UI
             public Image capImage;
             public TMP_Text legendText;
             public TMP_Text actionText;
-            public TMP_Text cornerTagText;
             public Image arrowImage;
-            public Image homingBar;
             public bool hovered;
             public bool catLit;
             public bool pressed;
@@ -107,11 +101,12 @@ namespace Outpost.UI
         // Restrained, high-contrast tactical military color system cohesive with BLACKOUT
         static readonly Color ColIdleText   = new Color(.34f, .40f, .48f, .76f);
         static readonly Color ColCombat     = new Color(1f, .52f, .16f, 1f);      // Hero Tactical Amber (#FF7D1F)
-        static readonly Color ColMove       = new Color(.84f, .88f, .92f, 1f);    // Matte Two-Tone Stone-Ivory
-        static readonly Color ColMoveChip   = new Color(.52f, .58f, .64f, 1f);    // Warm-Stone chip (clearly distinct from System)
-        static readonly Color ColSquad      = new Color(.56f, .82f, .61f, 1f);    // Muted Military Olive-Sage (Ground Branch vibe)
-        static readonly Color ColSystem     = new Color(.62f, .69f, .78f, 1f);    // Dark Steel-Silver
-        static readonly Color ColSystemChip = new Color(.28f, .33f, .40f, 1f);    // Distinct dark steel chip
+        static readonly Color ColMove       = new Color(.86f, .90f, .94f, 1f);    // Matte Two-Tone Stone-Ivory
+        static readonly Color ColMoveChip   = new Color(.56f, .62f, .68f, 1f);    // Warm-Stone chip (clearly lighter than System)
+        static readonly Color ColObjective  = new Color(.56f, .82f, .61f, 1f);    // Muted Military Olive-Sage (Objectives & Upgrades)
+        static readonly Color ColViper      = new Color(.40f, .80f, .94f, 1f);    // Refined Tactical VIPER Blue-Teal (matches HUD ally)
+        static readonly Color ColSystem     = new Color(.62f, .69f, .78f, 1f);    // Obsidian-Steel Silver
+        static readonly Color ColSystemChip = new Color(.25f, .29f, .35f, 1f);    // Distinct dark obsidian chip
         static readonly Color ColHotText    = new Color(1f, .98f, .94f, 1f);
         static readonly Color ColActionText = new Color(.95f, .96f, .98f, .98f);
         static readonly Color ColSubText    = new Color(.70f, .76f, .82f, .92f);
@@ -121,41 +116,41 @@ namespace Outpost.UI
 
         static readonly Dictionary<string, DetailInfo> Details = new Dictionary<string, DetailInfo>
         {
-            { "ESC",    new DetailInfo("ESC",          "PAUSE OPERATION  /  CLOSE ACTIVE MENU",                            "SYSTEM",           Category.System) },
-            { "F10",    new DetailInfo("F10",          "TOGGLE AI DIRECTOR & DDA DIFFICULTY TELEMETRY",                    "SYSTEM",           Category.System) },
-            { "1",      new DetailInfo("1",            "EQUIP AK-47 ASSAULT RIFLE  (PRIMARY SLOT)",                        "COMBAT / LOADOUT", Category.Combat) },
-            { "2",      new DetailInfo("2",            "EQUIP M1911 SIDEARM  (SECONDARY SLOT)",                            "COMBAT / LOADOUT", Category.Combat) },
-            { "3",      new DetailInfo("3",            "EQUIP MK2 FRAG GRENADE  /  HOLD LMB TO AIM, RMB TO CANCEL",        "COMBAT / LOADOUT", Category.Combat) },
-            { "4",      new DetailInfo("4",            "SELECT SURVIVAL PERK OR ARMORY UPGRADE SLOT 1",                    "SURVIVAL / VIPER", Category.Squad) },
-            { "5",      new DetailInfo("5",            "SELECT SURVIVAL PERK OR ARMORY UPGRADE SLOT 2",                    "SURVIVAL / VIPER", Category.Squad) },
-            { "6",      new DetailInfo("6",            "SELECT SURVIVAL PERK OR ARMORY UPGRADE SLOT 3",                    "SURVIVAL / VIPER", Category.Squad) },
-            { "Q",      new DetailInfo("Q",            "QUICK-SWAP PREVIOUS WEAPON  /  RETURN FROM GRENADE",               "COMBAT / LOADOUT", Category.Combat) },
-            { "W",      new DetailInfo("W / UP",       "MOVE FORWARD  (ARROW KEYS ALSO SUPPORTED)",                        "MOVEMENT",         Category.Move) },
-            { "A",      new DetailInfo("A / LEFT",     "STRAFE LEFT  (ARROW KEYS ALSO SUPPORTED)",                         "MOVEMENT",         Category.Move) },
-            { "S",      new DetailInfo("S / DOWN",     "MOVE BACKWARD  (ARROW KEYS ALSO SUPPORTED)",                       "MOVEMENT",         Category.Move) },
-            { "D",      new DetailInfo("D / RIGHT",    "STRAFE RIGHT  (ARROW KEYS ALSO SUPPORTED)",                        "MOVEMENT",         Category.Move) },
-            { "E",      new DetailInfo("E",            "REPAIR POWER GENERATOR  /  INTERACT WITH OBJECTIVE",               "SURVIVAL / VIPER", Category.Squad) },
-            { "R",      new DetailInfo("R",            "RELOAD EQUIPPED FIREARM",                                          "COMBAT / LOADOUT", Category.Combat) },
-            { "T",      new DetailInfo("T",            "ACTIVATE TACTICAL SIGNAL RELAY",                                   "SURVIVAL / VIPER", Category.Squad) },
-            { "I",      new DetailInfo("I",            "INSPECT EQUIPPED WEAPON",                                          "COMBAT / LOADOUT", Category.Combat) },
-            { "F",      new DetailInfo("F",            "ARM LANE FUSE DEFENSE  (SURVIVAL BLACKOUT)",                       "SURVIVAL / VIPER", Category.Squad) },
-            { "G",      new DetailInfo("G",            "VIPER SQUAD ORDER: HOLD CURRENT DEFENSIVE POSITION",               "SURVIVAL / VIPER", Category.Squad) },
-            { "H",      new DetailInfo("H",            "VIPER SQUAD ORDER: PRIORITIZE GENERATOR REPAIR",                   "SURVIVAL / VIPER", Category.Squad) },
-            { "J",      new DetailInfo("J",            "VIPER SQUAD ORDER: AUTONOMOUS UTILITY AI",                         "SURVIVAL / VIPER", Category.Squad) },
-            { "K",      new DetailInfo("K",            "VIPER SQUAD ORDER: FOLLOW OPERATOR",                               "SURVIVAL / VIPER", Category.Squad) },
-            { "LSHIFT", new DetailInfo("L-SHIFT",      "SPRINT FORWARD  (TACTICAL RUN)",                                   "MOVEMENT",         Category.Move) },
-            { "X",      new DetailInfo("X",            "CONFIRM EXTRACTION AT HELIPAD / EXIT ZONE",                        "SURVIVAL / VIPER", Category.Squad) },
-            { "C",      new DetailInfo("C",            "CROUCH  (ALTERNATE TO L-CTRL)",                                    "MOVEMENT",         Category.Move) },
-            { "V",      new DetailInfo("V",            "REVIVE DOWNED ALLY VIPER",                                         "SURVIVAL / VIPER", Category.Squad) },
-            { "M",      new DetailInfo("M",            "EXPAND / COLLAPSE TACTICAL MINIMAP",                               "SYSTEM",           Category.System) },
-            { "LCTRL",  new DetailInfo("L-CTRL",       "CROUCH  /  STEADY AIM STANCE",                                     "MOVEMENT",         Category.Move) },
-            { "SPACE",  new DetailInfo("SPACE",        "JUMP  /  CLEAR LOW OBSTACLES",                                     "MOVEMENT",         Category.Move) },
-            { "LMB",    new DetailInfo("LMB",          "FIRE WEAPON  /  HOLD TO PULL PIN & AIM GRENADE, RELEASE TO THROW", "COMBAT / LOADOUT", Category.Combat) },
-            { "RMB",    new DetailInfo("RMB",          "AIM DOWN SIGHTS (ADS)  /  CANCEL GRENADE THROW",                   "COMBAT / LOADOUT", Category.Combat) },
-            { "WHEEL",  new DetailInfo("SCROLL WHEEL", "CYCLE AK-47, M1911 SIDEARM & MK2 FRAG GRENADE",                    "COMBAT / LOADOUT", Category.Combat) },
+            { "ESC",    new DetailInfo("ESC",          "PAUSE OPERATION  /  CLOSE ACTIVE MENU",                            "SYSTEM",     Category.System) },
+            { "F10",    new DetailInfo("F10",          "TOGGLE AI DIRECTOR & DDA DIFFICULTY TELEMETRY",                    "SYSTEM",     Category.System) },
+            { "1",      new DetailInfo("1",            "EQUIP AK-47 ASSAULT RIFLE  (PRIMARY SLOT)",                        "COMBAT",     Category.Combat) },
+            { "2",      new DetailInfo("2",            "EQUIP M1911 SIDEARM  (SECONDARY SLOT)",                            "COMBAT",     Category.Combat) },
+            { "3",      new DetailInfo("3",            "EQUIP MK2 FRAG GRENADE  /  HOLD LMB TO AIM, RMB TO CANCEL",        "COMBAT",     Category.Combat) },
+            { "4",      new DetailInfo("4",            "SELECT FIELD PERK OR ARMORY UPGRADE SLOT 1",                       "OBJECTIVES", Category.Objective) },
+            { "5",      new DetailInfo("5",            "SELECT FIELD PERK OR ARMORY UPGRADE SLOT 2",                       "OBJECTIVES", Category.Objective) },
+            { "6",      new DetailInfo("6",            "SELECT FIELD PERK OR ARMORY UPGRADE SLOT 3",                       "OBJECTIVES", Category.Objective) },
+            { "Q",      new DetailInfo("Q",            "QUICK-SWAP PREVIOUS WEAPON  /  RETURN FROM GRENADE",               "COMBAT",     Category.Combat) },
+            { "W",      new DetailInfo("W / UP",       "MOVE FORWARD  (ARROW KEYS ALSO SUPPORTED)",                        "MOVEMENT",   Category.Move) },
+            { "A",      new DetailInfo("A / LEFT",     "STRAFE LEFT  (ARROW KEYS ALSO SUPPORTED)",                         "MOVEMENT",   Category.Move) },
+            { "S",      new DetailInfo("S / DOWN",     "MOVE BACKWARD  (ARROW KEYS ALSO SUPPORTED)",                       "MOVEMENT",   Category.Move) },
+            { "D",      new DetailInfo("D / RIGHT",    "STRAFE RIGHT  (ARROW KEYS ALSO SUPPORTED)",                        "MOVEMENT",   Category.Move) },
+            { "E",      new DetailInfo("E",            "REPAIR POWER GENERATOR  /  INTERACT WITH OBJECTIVE",               "OBJECTIVES", Category.Objective) },
+            { "R",      new DetailInfo("R",            "RELOAD EQUIPPED FIREARM",                                          "COMBAT",     Category.Combat) },
+            { "T",      new DetailInfo("T",            "ACTIVATE TACTICAL SIGNAL RELAY",                                   "OBJECTIVES", Category.Objective) },
+            { "I",      new DetailInfo("I",            "INSPECT EQUIPPED WEAPON",                                          "COMBAT",     Category.Combat) },
+            { "F",      new DetailInfo("F",            "ARM LANE FUSE DEFENSE  (BLACKOUT GRID)",                           "OBJECTIVES", Category.Objective) },
+            { "G",      new DetailInfo("G",            "VIPER ALLY ORDER: HOLD CURRENT DEFENSIVE POSITION",                "VIPER ALLY", Category.Viper) },
+            { "H",      new DetailInfo("H",            "VIPER ALLY ORDER: PRIORITIZE GENERATOR REPAIR",                    "VIPER ALLY", Category.Viper) },
+            { "J",      new DetailInfo("J",            "VIPER ALLY ORDER: AUTONOMOUS UTILITY AI",                          "VIPER ALLY", Category.Viper) },
+            { "K",      new DetailInfo("K",            "VIPER ALLY ORDER: FOLLOW OPERATOR",                                "VIPER ALLY", Category.Viper) },
+            { "LSHIFT", new DetailInfo("L-SHIFT",      "SPRINT FORWARD  (TACTICAL RUN)",                                   "MOVEMENT",   Category.Move) },
+            { "X",      new DetailInfo("X",            "CONFIRM EXTRACTION AT HELIPAD / EXIT ZONE",                        "OBJECTIVES", Category.Objective) },
+            { "C",      new DetailInfo("C",            "CROUCH  (ALTERNATE TO L-CTRL)",                                    "MOVEMENT",   Category.Move) },
+            { "V",      new DetailInfo("V",            "REVIVE DOWNED ALLY VIPER",                                         "VIPER ALLY", Category.Viper) },
+            { "M",      new DetailInfo("M",            "EXPAND / COLLAPSE TACTICAL MINIMAP",                               "SYSTEM",     Category.System) },
+            { "LCTRL",  new DetailInfo("L-CTRL",       "CROUCH  /  STEADY AIM STANCE",                                     "MOVEMENT",   Category.Move) },
+            { "SPACE",  new DetailInfo("SPACE",        "JUMP  /  CLEAR LOW OBSTACLES",                                     "MOVEMENT",   Category.Move) },
+            { "LMB",    new DetailInfo("LMB",          "FIRE WEAPON  /  HOLD TO PULL PIN & AIM GRENADE, RELEASE TO THROW", "COMBAT",     Category.Combat) },
+            { "RMB",    new DetailInfo("RMB",          "AIM DOWN SIGHTS (ADS)  /  CANCEL GRENADE THROW",                   "COMBAT",     Category.Combat) },
+            { "WHEEL",  new DetailInfo("SCROLL WHEEL", "CYCLE AK-47, M1911 SIDEARM & MK2 FRAG GRENADE",                    "COMBAT",     Category.Combat) },
         };
 
-        Sprite sprChassisFade, sprIdle, sprCombat, sprMove, sprSquad, sprSystem, sprHover, sprArrow;
+        Sprite sprChassisFade, sprIdle, sprCombat, sprMove, sprObjective, sprViper, sprSystem, sprHover, sprArrow;
         Sprite sprMouseBase, sprMouseLmb, sprMouseRmb, sprMouseWheel;
 
         readonly Dictionary<string, KeyVisual> keysById = new Dictionary<string, KeyVisual>();
@@ -191,7 +186,8 @@ namespace Outpost.UI
             sprIdle        = LoadSprite("UI/Controls/KeycapIdle");
             sprCombat      = LoadSprite("UI/Controls/KeycapBound");
             sprMove        = LoadSprite("UI/Controls/KeycapMove");
-            sprSquad       = LoadSprite("UI/Controls/KeycapSquad");
+            sprObjective   = LoadSprite("UI/Controls/KeycapSquad");
+            sprViper       = LoadSprite("UI/Controls/KeycapViper");
             sprSystem      = LoadSprite("UI/Controls/KeycapSystem");
             sprHover       = LoadSprite("UI/Controls/KeycapHover");
             sprArrow       = LoadSprite("UI/Controls/KeyArrow");
@@ -256,13 +252,13 @@ namespace Outpost.UI
                 KeySpec.Gap(0.35f),
                 new KeySpec("F5",  "F5",  null,    1f, Key.F5),
                 new KeySpec("F6",  "F6",  null,    1f, Key.F6),
-                new KeySpec("F7",  "F7",  null,    1f, Key.F7, Category.None, float.NaN, false, 0.72f),
-                new KeySpec("F8",  "F8",  null,    1f, Key.F8, Category.None, float.NaN, false, 0.36f),
+                new KeySpec("F7",  "F7",  null,    1f, Key.F7, Category.None, float.NaN, 0.72f),
+                new KeySpec("F8",  "F8",  null,    1f, Key.F8, Category.None, float.NaN, 0.36f),
             });
 
-            // Crisp overhead group brackets in channel between F-row and Number row
-            DrawGroupBracket(menu, chassisRect, LeftPad + 1f * U + 5f, LeftPad + 4f * U - 5f, 82f, "LOADOUT",           ColCombat, LeaderAmber);
-            DrawGroupBracket(menu, chassisRect, LeftPad + 4f * U + 5f, LeftPad + 7f * U - 5f, 82f, "SURVIVAL UPGRADES", ColSquad,  LeaderSage);
+            // Crisp symmetric overhead group brackets in channel between F-row and Number row
+            DrawGroupBracket(menu, chassisRect, LeftPad + 1f * U + 5f, LeftPad + 4f * U - 5f, 82f, "LOADOUT",  ColCombat,    LeaderAmber);
+            DrawGroupBracket(menu, chassisRect, LeftPad + 4f * U + 5f, LeftPad + 7f * U - 5f, 82f, "UPGRADES", ColObjective, LeaderSage);
 
             // Row 1: Number row (75 x 72px keycaps!)
             BuildKeyRow(menu, chassisRect, LeftPad, 106f, 72f, U, new[]
@@ -271,13 +267,13 @@ namespace Outpost.UI
                 new KeySpec("1",     "1", "AK-47",  1f, Key.Digit1, Category.Combat),
                 new KeySpec("2",     "2", "PISTOL", 1f, Key.Digit2, Category.Combat),
                 new KeySpec("3",     "3", "FRAG",   1f, Key.Digit3, Category.Combat),
-                new KeySpec("4",     "4", "SLOT 1", 1f, Key.Digit4, Category.Squad),
-                new KeySpec("5",     "5", "SLOT 2", 1f, Key.Digit5, Category.Squad),
-                new KeySpec("6",     "6", "SLOT 3", 1f, Key.Digit6, Category.Squad),
+                new KeySpec("4",     "4", "SLOT 1", 1f, Key.Digit4, Category.Objective),
+                new KeySpec("5",     "5", "SLOT 2", 1f, Key.Digit5, Category.Objective),
+                new KeySpec("6",     "6", "SLOT 3", 1f, Key.Digit6, Category.Objective),
                 new KeySpec("7",     "7", null,     1f, Key.Digit7),
-                new KeySpec("8",     "8", null,     1f, Key.Digit8, Category.None, float.NaN, false, 0.78f),
-                new KeySpec("9",     "9", null,     1f, Key.Digit9, Category.None, float.NaN, false, 0.44f),
-                new KeySpec("0",     "0", null,     0.7f, Key.Digit0, Category.None, float.NaN, false, 0.18f),
+                new KeySpec("8",     "8", null,     1f, Key.Digit8, Category.None, float.NaN, 0.78f),
+                new KeySpec("9",     "9", null,     1f, Key.Digit9, Category.None, float.NaN, 0.44f),
+                new KeySpec("0",     "0", null,     0.7f, Key.Digit0, Category.None, float.NaN, 0.18f),
             });
 
             // Row 2: QWERTY row
@@ -286,47 +282,43 @@ namespace Outpost.UI
                 new KeySpec("TAB", "TAB", null,      1.45f, Key.Tab),
                 new KeySpec("Q",   "Q",   "SWAP",    1f,    Key.Q, Category.Combat),
                 new KeySpec("W",   "W",   null,      1f,    Key.W, Category.Move, arrowRot: 0f),
-                new KeySpec("E",   "E",   "REPAIR",  1f,    Key.E, Category.Squad),
+                new KeySpec("E",   "E",   "REPAIR",  1f,    Key.E, Category.Objective),
                 new KeySpec("R",   "R",   "RELOAD",  1f,    Key.R, Category.Combat),
-                new KeySpec("T",   "T",   "RELAY",   1f,    Key.T, Category.Squad),
+                new KeySpec("T",   "T",   "RELAY",   1f,    Key.T, Category.Objective),
                 new KeySpec("Y",   "Y",   null,      1f,    Key.Y),
                 new KeySpec("U",   "U",   null,      1f,    Key.U),
                 new KeySpec("I",   "I",   "INSPECT", 1f,    Key.I, Category.Combat),
-                new KeySpec("O",   "O",   null,      1f,    Key.O, Category.None, float.NaN, false, 0.44f),
+                new KeySpec("O",   "O",   null,      1f,    Key.O, Category.None, float.NaN, 0.44f),
             });
 
-            // Row 3: Home row (WASD arrows, F=Fuse, G/H/J/K=VIPER Orders with subtle VPR corner tag)
+            // Row 3: Home row (WASD arrows, F=Fuse, G/H/J/K=VIPER Ally orders in dedicated VIPER Blue-Teal)
             BuildKeyRow(menu, chassisRect, LeftPad, 254f, 72f, U, new[]
             {
                 new KeySpec("CAPS", "CAPS", null,     1.68f, Key.CapsLock),
                 new KeySpec("A",    "A",    null,     1f,    Key.A, Category.Move, arrowRot: 90f),
                 new KeySpec("S",    "S",    null,     1f,    Key.S, Category.Move, arrowRot: 180f),
                 new KeySpec("D",    "D",    null,     1f,    Key.D, Category.Move, arrowRot: -90f),
-                new KeySpec("F",    "F",    "FUSE",   1f,    Key.F, Category.Squad, float.NaN, homingBar: true),
-                new KeySpec("G",    "G",    "HOLD",   1f,    Key.G, Category.Squad, float.NaN, false, 1f, "VPR"),
-                new KeySpec("H",    "H",    "REPAIR", 1f,    Key.H, Category.Squad, float.NaN, false, 1f, "VPR"),
-                new KeySpec("J",    "J",    "AUTO",   1f,    Key.J, Category.Squad, float.NaN, homingBar: true, 1f, "VPR"),
-                new KeySpec("K",    "K",    "FOLLOW", 1f,    Key.K, Category.Squad, float.NaN, false, 1f, "VPR"),
-                new KeySpec("L",    "L",    null,     1f,    Key.L, Category.None,  float.NaN, false, 0.36f),
+                new KeySpec("F",    "F",    "FUSE",   1f,    Key.F, Category.Objective),
+                new KeySpec("G",    "G",    "HOLD",   1f,    Key.G, Category.Viper),
+                new KeySpec("H",    "H",    "REPAIR", 1f,    Key.H, Category.Viper),
+                new KeySpec("J",    "J",    "AUTO",   1f,    Key.J, Category.Viper),
+                new KeySpec("K",    "K",    "FOLLOW", 1f,    Key.K, Category.Viper),
+                new KeySpec("L",    "L",    null,     1f,    Key.L, Category.None, float.NaN, 0.36f),
             });
 
-            // Subtle continuous olive-sage link strip right beneath G-H-J-K tying the VIPER cluster together
-            float gStartX = LeftPad + (1.68f + 4f) * U + 6f;
-            menu.Box("Viper link bar", chassisRect, gStartX, 325.5f, 4f * U - 12f, 2f, new Color(ColSquad.r, ColSquad.g, ColSquad.b, .72f));
-
-            // Row 4: Shift row
+            // Row 4: Shift row (X=Extract Objective, V=Revive VIPER Ally, M=Map System)
             BuildKeyRow(menu, chassisRect, LeftPad, 328f, 72f, U, new[]
             {
                 new KeySpec("LSHIFT", "SHIFT", "SPRINT",  2.18f, Key.LeftShift, Category.Move),
                 new KeySpec("Z",      "Z",     null,      1f,    Key.Z),
-                new KeySpec("X",      "X",     "EXTRACT", 1f,    Key.X, Category.Squad),
+                new KeySpec("X",      "X",     "EXTRACT", 1f,    Key.X, Category.Objective),
                 new KeySpec("C",      "C",     "CROUCH",  1f,    Key.C, Category.Move),
-                new KeySpec("V",      "V",     "REVIVE",  1f,    Key.V, Category.Squad),
+                new KeySpec("V",      "V",     "REVIVE",  1f,    Key.V, Category.Viper),
                 new KeySpec("B",      "B",     null,      1f,    Key.B),
                 new KeySpec("N",      "N",     null,      1f,    Key.N),
                 new KeySpec("M",      "M",     "MAP",     1f,    Key.M, Category.System),
-                new KeySpec("COMMA",  ",",     null,      1f,    Key.Comma,  Category.None, float.NaN, false, 0.50f),
-                new KeySpec("PERIOD", ".",     null,      0.52f, Key.Period, Category.None, float.NaN, false, 0.20f),
+                new KeySpec("COMMA",  ",",     null,      1f,    Key.Comma,  Category.None, float.NaN, 0.50f),
+                new KeySpec("PERIOD", ".",     null,      0.52f, Key.Period, Category.None, float.NaN, 0.20f),
             });
 
             // Row 5: Bottom modifier row
@@ -336,7 +328,7 @@ namespace Outpost.UI
                 new KeySpec("WIN",   "WIN",   null,     1.15f, Key.LeftMeta),
                 new KeySpec("LALT",  "ALT",   null,     1.15f, Key.LeftAlt),
                 new KeySpec("SPACE", "SPACE", "JUMP",   5.85f, Key.Space, Category.Move),
-                new KeySpec("RALT",  "ALT",   null,     1.2f,  Key.RightAlt, Category.None, float.NaN, false, 0.34f),
+                new KeySpec("RALT",  "ALT",   null,     1.2f,  Key.RightAlt, Category.None, float.NaN, 0.34f),
             });
         }
 
@@ -387,21 +379,12 @@ namespace Outpost.UI
                         legFs, legCol, menu.monoFont, TextAlignmentOptions.TopLeft);
                     kv.legendText = legLbl;
 
-                    // Optional subtle top-right micro tag (e.g. VPR on G/H/J/K)
-                    if (!string.IsNullOrEmpty(spec.cornerTag))
-                    {
-                        var tagCol = new Color(accent.r, accent.g, accent.b, 0.72f * spec.fadeAlpha);
-                        var tagLbl = menu.Label("Tag", keyRect, spec.cornerTag, Pad + 6f, Pad + 8f, cellW - 16f, 16f,
-                            8.5f, tagCol, menu.monoFont, TextAlignmentOptions.TopRight);
-                        kv.cornerTagText = tagLbl;
-                    }
-
-                    // Large, crisp direct action indicator inside the keycap dish
+                    // Large, crisp direct action indicator balanced cleanly inside the sculpted top dish
                     if (!float.IsNaN(spec.arrowRot) && sprArrow != null)
                     {
                         var iconRect = menu.At("Arrow", keyRect, 0, 0, 19f, 19f);
                         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
-                        iconRect.anchoredPosition = new Vector2(0f, -3.5f);
+                        iconRect.anchoredPosition = new Vector2(0f, -2.5f);
                         iconRect.localRotation = Quaternion.Euler(0f, 0f, spec.arrowRot);
                         var arrowImg = iconRect.gameObject.AddComponent<Image>();
                         arrowImg.sprite = sprArrow;
@@ -412,25 +395,12 @@ namespace Outpost.UI
                     else if (!string.IsNullOrEmpty(spec.action))
                     {
                         bool wideKey = spec.units >= 1.3f;
-                        float actFs = spec.id == "SPACE" ? 15f : wideKey ? 13.5f : spec.action.Length >= 7 ? 10.5f : 11.8f;
-                        float actTop = height < 66f ? Pad + 24f : Pad + 28f;
-                        float actH = height - (height < 66f ? 30f : 35f);
+                        float actFs = spec.id == "SPACE" ? 15f : wideKey ? 13.5f : spec.action.Length >= 7 ? 10.8f : 12f;
+                        float actTop = height < 66f ? Pad + 22f : Pad + 25f;
+                        float actH = height - (height < 66f ? 28f : 33f);
                         var actLbl = menu.Label("Action", keyRect, spec.action, Pad + 5f, actTop, cellW - 10f, actH,
                             actFs, ColActionText, menu.monoFont, TextAlignmentOptions.Center);
                         kv.actionText = actLbl;
-                    }
-
-                    if (spec.homingBar)
-                    {
-                        var bar = menu.Box("Homing", keyRect, Pad + cellW * 0.5f - 6f, Pad + height - 13f, 12f, 2f,
-                            new Color(accent.r, accent.g, accent.b, .58f));
-                        kv.homingBar = bar;
-                    }
-                    else if (spec.id == "SPACE")
-                    {
-                        var bar = menu.Box("SpaceBar", keyRect, Pad + cellW * 0.5f - 34f, Pad + height - 13f, 68f, 2f,
-                            new Color(accent.r, accent.g, accent.b, .45f));
-                        kv.homingBar = bar;
                     }
 
                     if (spec.fadeAlpha >= 0.65f)
@@ -511,15 +481,16 @@ namespace Outpost.UI
 
         void BuildCategoryStrip(GameMenu menu, RectTransform panel)
         {
-            // Clean horizontal category color key (hover to spotlight!) + compact F10 & Arrows indicators on right
+            // Five clean, distinct category chips (hover any chip to spotlight its keys!) + F10 & Arrows on right
             float x = 28f;
             const float y = 690f;
-            x = AddCategoryChip(menu, panel, x, y, "MOVEMENT",               ColMoveChip,   Category.Move);
-            x = AddCategoryChip(menu, panel, x, y, "COMBAT / LOADOUT",       ColCombat,     Category.Combat);
-            x = AddCategoryChip(menu, panel, x, y, "SURVIVAL / VIPER (G-K)", ColSquad,      Category.Squad);
-            AddCategoryChip(menu, panel, x, y,     "SYSTEM",                 ColSystemChip, Category.System);
+            x = AddCategoryChip(menu, panel, x, y, "MOVEMENT",   ColMoveChip,   Category.Move);
+            x = AddCategoryChip(menu, panel, x, y, "COMBAT",     ColCombat,     Category.Combat);
+            x = AddCategoryChip(menu, panel, x, y, "OBJECTIVES", ColObjective,  Category.Objective);
+            x = AddCategoryChip(menu, panel, x, y, "VIPER ALLY", ColViper,      Category.Viper);
+            AddCategoryChip(menu, panel, x, y,     "SYSTEM",     ColSystemChip, Category.System);
 
-            // Compact interactive [F10] DIRECTOR pill + ARROW KEYS note on right side
+            // Compact interactive [F10] DIRECTOR pill + ARROW KEYS note aligned cleanly beneath Mouse pad
             f10PillBg = menu.Box("F10 pill", panel, 864, y, 146, 26, new Color(.11f, .13f, .17f, .94f));
             menu.Box("F10 edge", f10PillBg.transform, 0, 24, 146, 2, ColSystem);
             f10PillText = menu.Label("F10 txt", f10PillBg.transform, "F10   DIRECTOR", 0, 0, 146, 25, 12.5f,
@@ -620,20 +591,22 @@ namespace Outpost.UI
 
         Sprite SpriteForCategory(Category cat) => cat switch
         {
-            Category.Combat => sprCombat,
-            Category.Move   => sprMove,
-            Category.Squad  => sprSquad,
-            Category.System => sprSystem,
-            _               => sprIdle,
+            Category.Combat    => sprCombat,
+            Category.Move      => sprMove,
+            Category.Objective => sprObjective,
+            Category.Viper     => sprViper,
+            Category.System    => sprSystem,
+            _                  => sprIdle,
         };
 
         static Color ColorForCategory(Category cat) => cat switch
         {
-            Category.Combat => ColCombat,
-            Category.Move   => ColMove,
-            Category.Squad  => ColSquad,
-            Category.System => ColSystem,
-            _               => ColIdleText,
+            Category.Combat    => ColCombat,
+            Category.Move      => ColMove,
+            Category.Objective => ColObjective,
+            Category.Viper     => ColViper,
+            Category.System    => ColSystem,
+            _                  => ColIdleText,
         };
 
         void OnElementEnter(string id) { hoveredId = id; RefreshAllVisuals(); }
@@ -722,10 +695,8 @@ namespace Outpost.UI
                 Color accent = hot ? ColHotText : ColorForCategory(kv.category);
                 accent.a *= alpha;
                 if (kv.legendText != null) kv.legendText.color = accent;
-                if (kv.cornerTagText != null) kv.cornerTagText.color = new Color(accent.r, accent.g, accent.b, 0.72f * alpha);
                 if (kv.actionText != null) kv.actionText.color = new Color(ColActionText.r, ColActionText.g, ColActionText.b, alpha);
                 if (kv.arrowImage != null) kv.arrowImage.color = new Color(ColActionText.r, ColActionText.g, ColActionText.b, alpha);
-                if (kv.homingBar != null) kv.homingBar.color = new Color(accent.r, accent.g, accent.b, 0.58f * alpha);
 
                 float dip = kv.pressed ? 2.4f : kv.hovered ? 1.2f : 0f;
                 kv.rect.anchoredPosition = kv.restPos + new Vector2(0f, -dip);
