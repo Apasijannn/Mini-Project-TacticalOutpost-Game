@@ -380,12 +380,12 @@ namespace Outpost.UI
                 Label("Key label", key.transform, arrowNames[i], 0, 0, 57, 34, 13, Amber, monoFont, TextAlignmentOptions.Center);
             }
             string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R / I", "1 / 2 / 3 / Q", "M", "ESC" };
-            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire / aim (or throw / cancel)", "Reload / inspect", "Weapons / grenade / swap", "Expand the minimap", "Pause / close menu" };
+            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire, throw / aim, cancel", "Reload / inspect", "Weapons / grenade / swap", "Expand the minimap", "Pause / close menu" };
             for (int i = 0; i < keys.Length; i++)
             {
                 float x = 40 + i % 3 * 390, y = 565 + i / 3 * 48;
-                Label("Binding " + keys[i], panel, keys[i], x, y, 170, 35, 17, Amber, monoFont);
-                Label("Action " + keys[i], panel, actions[i], x + 174, y - 1, 210, 40, 22, Ivory);
+                Label("Binding " + keys[i], panel, keys[i], x, y, 154, 35, 17, Amber, monoFont);
+                Label("Action " + keys[i], panel, actions[i], x + 158, y - 1, 226, 40, 22, Ivory);
             }
             Label("Debug hint", panel, "SURVIVAL    4 / 5 / 6  UPGRADE     G / H / J / K  VIPER     V  REVIVE     T  RELAY     X  EXTRACT     F10  DIRECTOR", 40, 744, 1140, 32, 16, Signal, monoFont);
         }

@@ -81,7 +81,7 @@ namespace Outpost.Pickups
                 int beforeFrag = wm.grenade != null ? wm.grenade.Count : 0;
                 int n = wm.GiveAmmoPickup();
                 int addedFrag = wm.grenade != null ? wm.grenade.Count - beforeFrag : 0;
-                string msg = n > 0 && addedFrag > 0 ? "+" + n + " AMMO  ·  +" + addedFrag + " FRAG"
+                string msg = n > 0 && addedFrag > 0 ? "+" + n + " AMMO / +" + addedFrag + " FRAG"
                     : addedFrag > 0 ? "+" + addedFrag + " FRAG"
                     : "+" + n + " AMMO";
                 HudEvents.ShowToast(msg, new Color(1f, 0.85f, 0.35f));

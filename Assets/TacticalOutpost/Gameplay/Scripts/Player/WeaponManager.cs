@@ -79,7 +79,7 @@ namespace Outpost.Player
                 else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) SelectGrenade();
                 else if (kb.qKey.wasPressedThisFrame)
                 {
-                    if (GrenadeActive) ReturnFromGrenade();
+                    if (GrenadeActive) { if (grenade.CanSwitchAway) ReturnFromGrenade(); }
                     else if (lastIndex >= 0) Select(lastIndex);
                 }
             }

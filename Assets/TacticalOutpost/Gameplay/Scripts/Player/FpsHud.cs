@@ -165,10 +165,10 @@ namespace Outpost.Player
             if (sprHeadCross != null) { headImg = MakeImage("HeadSprite", root, new Color(1f, 1f, 1f, 0f), new Vector2(84, 84), Vector2.zero, mid); headImg.sprite = sprHeadCross; }
 
             compass = new HudCompass(root);
-            promptPanel = HudStyle.Fade("Prompt panel", root, new Vector2(.5f, .39f), Vector2.zero, new Vector2(480, 45));
+            promptPanel = HudStyle.Fade("Prompt panel", root, new Vector2(.5f, .39f), Vector2.zero, new Vector2(520, 45));
             toastPanel = HudStyle.Fade("Message panel", root, new Vector2(.5f, .365f), Vector2.zero, new Vector2(850, 40));
             promptPanel.enabled = toastPanel.enabled = false;
-            msgText = MakeText("Msg", promptPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(455, 44), true);
+            msgText = MakeText("Msg", promptPanel.transform, 23, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(496, 44), true);
             toastText = MakeText("Toast", toastPanel.transform, 21, TextAnchor.MiddleCenter, mid, Vector2.zero, new Vector2(700, 40), false);
             promptTyping = msgText.gameObject.AddComponent<MilitaryText>();
             toastTyping = toastText.gameObject.AddComponent<MilitaryText>();
@@ -309,8 +309,8 @@ namespace Outpost.Player
                     ammoText.text = lastAmmo + "<size=26><color=#FFA14A> / </color><color=#E1E7EB>" + lastReserve + "</color></size>";
                     ammoText.color = lastAmmo == 0 ? HudStyle.Danger : lastAmmo == 1 ? HudStyle.Amber : HudStyle.Ivory;
                 }
-                string hint = gr.IsAiming ? "Release LMB to throw  ·  RMB cancel"
-                    : gr.CurrentState == FpsGrenade.State.Ready ? "Hold LMB to aim  ·  RMB cancel" : "";
+                string hint = gr.IsAiming ? "Release LMB throw / RMB cancel"
+                    : gr.CurrentState == FpsGrenade.State.Ready ? "Hold LMB to aim" : "";
                 promptTyping.Speak(hint);
                 promptPanel.enabled = msgText.text.Length > 0;
 
