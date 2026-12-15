@@ -296,10 +296,10 @@ namespace Outpost.Player
                     if (!lmbHeld) releaseQueued = true;
 
                     float pullT = Mathf.Clamp01(stateTimer / PullPinDuration);
-                    if (pullT >= 0.30f && !pinPulledAudio)
+                    if (pullT >= 0.08f && !pinPulledAudio)
                     {
                         pinPulledAudio = true;
-                        PlayFoley(GrenadeAudio.PinPull, 0.85f);
+                        PlayFoley(GrenadeAudio.PinPull, 0.90f);
                     }
                     // Two-stage realistic pin pull: brief tension resistance (0.32..0.54) then crisp metallic yank (0.54..0.95).
                     if (pullT < 0.54f)
@@ -388,7 +388,7 @@ namespace Outpost.Player
             waitLmbReleaseAfterCancel = true;
             preview?.Hide();
             SetPinObjectsVisible(true);
-            PlayFoley(GrenadeAudio.PinCancel, 0.65f);
+            PlayFoley(GrenadeAudio.PinCancel, 0.42f);
         }
 
         void BeginThrowWhip()
@@ -412,7 +412,6 @@ namespace Outpost.Player
             OnCountChanged?.Invoke(Count);
 
             SetHeldVisible(false);
-            PlayFoley(GrenadeAudio.ThrowSpoon, 0.92f);
             if (controller != null) controller.AddThrowImpulse(1.7f, -2.2f);
 
             Camera cam = controller != null ? controller.playerCamera : Camera.main;
