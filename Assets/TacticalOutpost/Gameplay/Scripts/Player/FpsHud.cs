@@ -38,7 +38,7 @@ namespace Outpost.Player
         Canvas canvas;
         Image[] cross = new Image[4];
         Image[] hitMark = new Image[4];
-        Image healthFill, healthTrail, deathPanel, dot, crossImg, hitImg, headImg;
+        Image healthFill, healthTrail, deathPanel, dot, crossImg, hitImg, headImg, blastFlash;
         HudFade damageFlash;
         float headUntil;
         TMP_Text ammoText, healthText, msgText, deathText, nameText, toastText;
@@ -54,7 +54,7 @@ namespace Outpost.Player
         FpsWeapon lastWeapon;
         float trail = 1f;
         bool deathShown;
-        float hitUntil, flashAlpha, toastUntil;
+        float hitUntil, flashAlpha, blastFlashAlpha, toastUntil;
         float spreadVis;
 
         class Slot { public Image bg, accent, icon; public RawImage glow; public TMP_Text num; public float t; }
@@ -73,6 +73,7 @@ namespace Outpost.Player
             if (health != null) { health.OnDamaged += OnDamaged; health.OnDied += OnDied; }
             if (manager != null && manager.weapons != null) foreach (var w in manager.weapons) if (w != null) w.OnHit += OnHit;
             FragGrenadeProjectile.OnAnyHit += OnHit;
+            FragGrenadeProjectile.OnAnyDetonated += OnBlastDetonated;
             HudEvents.Toast += OnToast;
         }
         void OnDisable()
@@ -80,6 +81,7 @@ namespace Outpost.Player
             if (health != null) { health.OnDamaged -= OnDamaged; health.OnDied -= OnDied; }
             if (manager != null && manager.weapons != null) foreach (var w in manager.weapons) if (w != null) w.OnHit -= OnHit;
             FragGrenadeProjectile.OnAnyHit -= OnHit;
+            FragGrenadeProjectile.OnAnyDetonated -= OnBlastDetonated;
             HudEvents.Toast -= OnToast;
         }
 
@@ -93,6 +95,19 @@ namespace Outpost.Player
             }
         }
         void OnDamaged(Vector3 d) { flashAlpha = Mathf.Min(0.55f, flashAlpha + 0.35f); }
+        void OnBlastDetonated(Vector3 center, float radius)
+        {
+            Camera cam = controller != null ? controller.playerCamera : Camera.main;
+            if (cam == null) return;
+            Vector3 toBlast = center - cam.transform.position;
+            float dist = toBlast.magnitude;
+            const float maxRange = 28f;
+            if (dist >= maxRange) return;
+            float prox = 1f - dist / maxRange;
+            float look = dist > 0.01f ? Mathf.Clamp01(Vector3.Dot(cam.transform.forward, toBlast / dist)) : 1f;
+            float intensity = prox * prox * (0.45f + 0.55f * look);
+            blastFlashAlpha = Mathf.Max(blastFlashAlpha, Mathf.Clamp(intensity * 0.38f, 0.06f, 0.38f));
+        }
         void OnToast(string s, Color c) { if (toastText == null) return; toastTyping.Speak(s); toastText.color = c; toastUntil = Time.time + 1.6f; }
         void OnDied()
         {
@@ -145,6 +160,9 @@ namespace Outpost.Player
             damageFlash.edgeOnly = true;
             damageFlash.color = Color.clear;
             var fr = (RectTransform)damageFlash.transform; fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one; fr.offsetMin = fr.offsetMax = Vector2.zero;
+
+            blastFlash = MakeImage("BlastFlash", root, Color.clear, Vector2.zero, Vector2.zero, mid);
+            var bfr = (RectTransform)blastFlash.transform; bfr.anchorMin = Vector2.zero; bfr.anchorMax = Vector2.one; bfr.offsetMin = bfr.offsetMax = Vector2.zero;
 
             Color cc = new Color(1f, 1f, 1f, 0.9f);
             for (int i = 0; i < 4; i++)
@@ -410,6 +428,11 @@ namespace Outpost.Player
             flashAlpha = Mathf.MoveTowards(flashAlpha, 0f, 0.8f * Time.deltaTime);
             float critical = health != null && health.Health < health.maxHealth * .3f ? .22f : 0;
             damageFlash.color = new Color(.85f, .012f, 0, Mathf.Max(critical, flashAlpha * 1.5f));
+            if (blastFlash != null)
+            {
+                blastFlashAlpha = Mathf.MoveTowards(blastFlashAlpha, 0f, 1.15f * Time.deltaTime);
+                blastFlash.color = new Color(1f, 0.84f, 0.58f, blastFlashAlpha);
+            }
         }
     }
 }

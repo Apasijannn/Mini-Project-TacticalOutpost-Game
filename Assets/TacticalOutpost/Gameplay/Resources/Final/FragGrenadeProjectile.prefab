@@ -391,11 +391,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Outpost.Player.FragGrenadeProjectile
   fuseSeconds: 3
-  blastRadius: 7.5
-  enemyDamage: 240
-  playerDamage: 52
-  cameraShakeRange: 22
-  noiseRadius: 34
+  blastRadius: 8.5
+  enemyDamage: 280
+  playerDamage: 55
+  cameraShakeRange: 36
+  noiseRadius: 46
   blastVfxPrefab: {fileID: 1273269909415466378, guid: 85bede958a8e8ae49a1329ecf4af4135, type: 3}
   scorchPrefab: {fileID: 744102932492988842, guid: 07727125f69febf41a53049b51daa212, type: 3}
   blastClip: {fileID: 8300000, guid: 2645ebfef35016e4a8d3d2d7e8d4edca, type: 3}

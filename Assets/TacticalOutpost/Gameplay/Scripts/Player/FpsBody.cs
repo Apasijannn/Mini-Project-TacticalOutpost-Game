@@ -798,10 +798,12 @@ namespace Outpost.Player
 
         void PoseGrenadeHands(InsurgentRig skeleton, FpsGrenade grenade)
         {
-            skeleton.PoseRightHand(grenade.GripRight, HandGripPose.GrenadeRight,
+            var rightPose = grenade.UseOverhandPose ? HandGripPose.GrenadeRightOverhand : HandGripPose.GrenadeRight;
+            var leftPose = grenade.UsePinPinchPose ? HandGripPose.GrenadeLeft : HandGripPose.GrenadeLeftAim;
+            skeleton.PoseRightHand(grenade.GripRight, rightPose,
                 transform.TransformPoint(0.2f, 1.15f, 0.3f), grenade.RightRelease);
-            skeleton.PoseSupportHand(grenade.GripLeft, HandGripPose.GrenadeLeft,
-                transform.TransformPoint(-0.22f, 1.05f, 0.25f), default, 0f, grenade.LeftRelease, 0f);
+            skeleton.PoseSupportHand(grenade.GripLeft, leftPose,
+                transform.TransformPoint(-0.26f, 0.98f, 0.18f), default, 0f, grenade.LeftRelease, 0f);
         }
 
         /// <summary>Kembalikan seluruh tulang ke rest pose sebelum di-clone oleh AllyBody saat runtime.</summary>

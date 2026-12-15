@@ -15,14 +15,15 @@ namespace Outpost.Player
     public sealed class FragGrenadeProjectile : MonoBehaviour
     {
         public static event Action OnAnyHit;
+        public static event Action<Vector3, float> OnAnyDetonated;
 
         [Header("Fuse & Blast")]
         public float fuseSeconds = 3.0f;
-        public float blastRadius = 7.5f;
-        public float enemyDamage = 240f;
-        public float playerDamage = 52f;
-        public float cameraShakeRange = 22f;
-        public float noiseRadius = 34f;
+        public float blastRadius = 8.5f;
+        public float enemyDamage = 280f;
+        public float playerDamage = 55f;
+        public float cameraShakeRange = 36f;
+        public float noiseRadius = 46f;
 
         [Header("Assets (optional overrides; fallback to Resources/Final)")]
         public GameObject blastVfxPrefab;
@@ -32,6 +33,7 @@ namespace Outpost.Player
         static int groundMask = -1;
         static int GroundMask => groundMask >= 0 ? groundMask : (groundMask = LayerMask.GetMask("Default", "Ground", "Obstacle", "Cover"));
         static PhysicsMaterial sharedPhysMat;
+        static Material sharedSparkMat;
 
         Rigidbody rb;
         SphereCollider col;
@@ -51,11 +53,11 @@ namespace Outpost.Player
         internal void Launch(Vector3 velocity, Vector3 angularVelocity, Collider ignoreThrower, AudioClip explosionAudio = null)
         {
             if (fuseSeconds <= 0.1f) fuseSeconds = 3.0f;
-            if (blastRadius <= 0.1f) blastRadius = 7.5f;
-            if (enemyDamage <= 0.1f) enemyDamage = 240f;
-            if (playerDamage <= 0.1f) playerDamage = 52f;
-            if (cameraShakeRange <= 0.1f) cameraShakeRange = 22f;
-            if (noiseRadius <= 0.1f) noiseRadius = 34f;
+            if (blastRadius <= 0.1f) blastRadius = 8.5f;
+            if (enemyDamage <= 0.1f) enemyDamage = 280f;
+            if (playerDamage <= 0.1f) playerDamage = 55f;
+            if (cameraShakeRange <= 0.1f) cameraShakeRange = 36f;
+            if (noiseRadius <= 0.1f) noiseRadius = 46f;
 
             throwerCollider = ignoreThrower;
             if (explosionAudio != null) blastClip = explosionAudio;
@@ -113,27 +115,49 @@ namespace Outpost.Player
             audioSrc.maxDistance = 30f;
             audioSrc.dopplerLevel = 0.1f;
 
-            // Subtle amber spark emitter at the top fuse cap so live grenades read in blackout darkness.
+            // Subtle crisp circular amber spark emitter at the top fuse cap (zero square quad artifacts).
             var node = new GameObject("Fuse Sparks");
             node.transform.SetParent(transform, false);
             node.transform.localPosition = new Vector3(0f, 0.108f, 0f);
             fuseSparks = node.AddComponent<ParticleSystem>();
             var main = fuseSparks.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.24f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.35f, 1.1f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.024f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.72f, 0.22f), new Color(1f, 0.96f, 0.8f));
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.09f, 0.19f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.28f, 0.85f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.007f, 0.015f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.78f, 0.28f), new Color(1f, 0.98f, 0.85f));
             main.gravityModifier = 0.45f;
-            main.maxParticles = 24;
+            main.maxParticles = 18;
             var em = fuseSparks.emission;
-            em.rateOverTime = 22f;
+            em.rateOverTime = 20f;
             var shape = fuseSparks.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
             shape.angle = 32f;
-            shape.radius = 0.012f;
+            shape.radius = 0.010f;
             var rend = node.GetComponent<ParticleSystemRenderer>();
-            rend.sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+            rend.sharedMaterial = GetCircularSparkMat();
+        }
+
+        static Material GetCircularSparkMat()
+        {
+            if (sharedSparkMat != null) return sharedSparkMat;
+            const int sz = 32;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - r);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                }
+            }
+            tex.Apply(false, true);
+            sharedSparkMat = new Material(Shader.Find("Sprites/Default")) { name = "Grenade Fuse Spark Circle", mainTexture = tex };
+            return sharedSparkMat;
         }
 
         void Update()
@@ -202,47 +226,89 @@ namespace Outpost.Player
             SpawnVisualsAndAudio(center);
             ApplyBlastDamage(blastOrigin);
             FpsWeapon.EmitNoise(center, noiseRadius);
+            OnAnyDetonated?.Invoke(center, blastRadius);
 
-            StartCoroutine(FadeAndCleanup(center));
+            StartCoroutine(WaitAndCleanup());
         }
 
         void SpawnVisualsAndAudio(Vector3 center)
         {
             var fxPrefab = blastVfxPrefab != null ? blastVfxPrefab : Resources.Load<GameObject>("Final/BarrelBlast");
-            if (fxPrefab != null)
-            {
-                var fx = Instantiate(fxPrefab, center, Quaternion.identity);
-                fx.transform.localScale = Vector3.one * 0.72f;
-                Destroy(fx, 6f);
-            }
-
             var scorch = scorchPrefab != null ? scorchPrefab : Resources.Load<GameObject>("Final/GrenadeScorch");
-            if (scorch != null && Physics.Raycast(center + Vector3.up * 0.2f, Vector3.down, out var ground, 1.4f, GroundMask, QueryTriggerInteraction.Ignore))
-            {
-                var decal = Instantiate(scorch, ground.point + ground.normal * 0.015f,
-                    Quaternion.FromToRotation(Vector3.up, ground.normal) * Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
-                decal.transform.localScale *= 0.62f;
-                Destroy(decal, 28f);
-            }
 
+            bool hasGround = Physics.Raycast(center + Vector3.up * 0.35f, Vector3.down, out var ground, 1.8f, GroundMask, QueryTriggerInteraction.Ignore);
+            Vector3 groundPoint = hasGround ? ground.point : center;
+            Vector3 groundNormal = hasGround ? ground.normal : Vector3.up;
+
+            GrenadeBlastEffects.Spawn(center, groundPoint, groundNormal, hasGround, fxPrefab, scorch);
+
+            // Layer 1: Primary deep thunderous explosion boom (heavier pitch + long carry across the outpost).
             AudioClip clip = blastClip;
             if (clip == null)
             {
                 var genFx = FindFirstObjectByType<GeneratorDestruction>();
-                if (genFx != null) clip = genFx.tankBlastSound;
+                if (genFx != null) clip = genFx.buildingBlastSound != null ? genFx.buildingBlastSound : genFx.tankBlastSound;
             }
             if (clip != null && audioSrc != null)
             {
                 audioSrc.Stop();
                 audioSrc.transform.position = center;
                 audioSrc.clip = clip;
-                audioSrc.pitch = 1.18f;
-                audioSrc.priority = 36;
-                audioSrc.minDistance = 0.8f;
-                audioSrc.maxDistance = 58f;
+                audioSrc.volume = 1f;
+                audioSrc.pitch = UnityEngine.Random.Range(0.86f, 0.94f);
+                audioSrc.spatialBlend = 0.72f;
+                audioSrc.spread = 55f;
+                audioSrc.priority = 24;
+                audioSrc.minDistance = 5.5f;
+                audioSrc.maxDistance = 105f;
                 audioSrc.rolloffMode = AudioRolloffMode.Custom;
                 audioSrc.SetCustomCurve(AudioSourceCurveType.CustomRolloff, GrenadeAudio.BlastRolloff);
                 audioSrc.Play();
+            }
+
+            // Layer 2: Supersonic frag crack + chest-rattling sub-bass drop + shrapnel zip + falling debris rain.
+            var punchClip = GrenadeAudio.BlastPunch;
+            if (punchClip != null)
+            {
+                var punchGo = new GameObject("Grenade Blast Punch Audio");
+                punchGo.transform.position = center;
+                var src = punchGo.AddComponent<AudioSource>();
+                src.playOnAwake = false;
+                src.clip = punchClip;
+                src.volume = 0.96f;
+                src.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
+                src.spatialBlend = 0.62f;
+                src.spread = 65f;
+                src.priority = 20;
+                src.minDistance = 6f;
+                src.maxDistance = 95f;
+                src.rolloffMode = AudioRolloffMode.Custom;
+                src.SetCustomCurve(AudioSourceCurveType.CustomRolloff, GrenadeAudio.BlastRolloff);
+                src.Play();
+                Destroy(punchGo, punchClip.length + 0.25f);
+            }
+
+            // Layer 3: Subtle close-range shockwave pressure & brief concussion ring when player is near the blast.
+            var player = PlayerHealth.Instance;
+            if (player != null && !player.IsDead)
+            {
+                float pDist = Vector3.Distance(player.transform.position + Vector3.up, center);
+                if (pDist < 13f)
+                {
+                    var concClip = GrenadeAudio.Concussion;
+                    if (concClip != null)
+                    {
+                        float prox = 1f - pDist / 13f;
+                        var concGo = new GameObject("Grenade Concussion Audio");
+                        var csrc = concGo.AddComponent<AudioSource>();
+                        csrc.playOnAwake = false;
+                        csrc.spatialBlend = 0f;
+                        csrc.volume = Mathf.Lerp(0.10f, 0.34f, prox * prox);
+                        csrc.clip = concClip;
+                        csrc.Play();
+                        Destroy(concGo, concClip.length + 0.2f);
+                    }
+                }
             }
         }
 
@@ -280,13 +346,21 @@ namespace Outpost.Player
 
             if (hitAnyEnemy) OnAnyHit?.Invoke();
 
-            // Chain reaction: trigger explosive barrels within blast radius (skip generator & friendly actors).
-            var hits = Physics.OverlapSphere(blastOrigin, blastRadius * 0.85f, ~0, QueryTriggerInteraction.Ignore);
+            // Chain reaction: trigger explosive barrels within blast radius & kick loose dynamic rigidbodies.
+            var hits = Physics.OverlapSphere(blastOrigin, blastRadius * 1.25f, ~0, QueryTriggerInteraction.Ignore);
             var triggered = new System.Collections.Generic.HashSet<IDamageable>();
+            var pushedBodies = new System.Collections.Generic.HashSet<Rigidbody>();
             for (int i = 0; i < hits.Length; i++)
             {
                 var c = hits[i];
                 if (c == null) continue;
+
+                var dynRb = c.attachedRigidbody;
+                if (dynRb != null && dynRb != rb && !dynRb.isKinematic && pushedBodies.Add(dynRb))
+                {
+                    dynRb.AddExplosionForce(420f, blastOrigin, blastRadius * 1.35f, 1.35f, ForceMode.Impulse);
+                }
+
                 var dmgTarget = c.GetComponentInParent<IDamageable>();
                 if (dmgTarget == null || !triggered.Add(dmgTarget)) continue;
                 if (dmgTarget is EnemyHealth || dmgTarget is PlayerHealth || dmgTarget is GeneratorHealth) continue;
@@ -294,6 +368,7 @@ namespace Outpost.Player
                 Vector3 targetCenter = c.bounds.center;
                 Vector3 toTarget = targetCenter - blastOrigin;
                 float d = toTarget.magnitude;
+                if (d > blastRadius * 0.92f) continue;
                 if (d > 0.05f && Physics.Raycast(blastOrigin, toTarget / d, out var occ, d, occluders, QueryTriggerInteraction.Ignore)
                     && occ.collider.GetComponentInParent<IDamageable>() != dmgTarget)
                     continue;
@@ -303,11 +378,11 @@ namespace Outpost.Player
                 for (int k = 0; k < 3; k++) dmgTarget.TakeDamage(50f, targetCenter, dir);
             }
 
-            // Player self-damage & distance-scaled camera shake.
+            // Player self-damage & heavy multi-frequency camera shake + FOV pressure kick.
             var player = PlayerHealth.Instance;
             if (player == null || player.IsDead) return;
             var controller = player.GetComponent<FpsController>();
-            if (controller != null) controller.ShakeCamera(blastOrigin, cameraShakeRange);
+            if (controller != null) controller.ShakeCamera(blastOrigin, cameraShakeRange, 2.3f, 0.92f);
 
             Vector3 pChest = player.transform.position + Vector3.up * 1.0f;
             Vector3 pHead = player.transform.position + Vector3.up * 1.55f;
@@ -340,30 +415,13 @@ namespace Outpost.Player
         static Vector3 LaunchVelocity(Vector3 offset, float strength)
         {
             offset.y = 0f;
-            return (offset.sqrMagnitude > 0.0001f ? offset.normalized : Vector3.forward) * Mathf.Lerp(3.5f, 8.5f, strength)
-                + Vector3.up * Mathf.Lerp(1.8f, 4.2f, strength);
+            return (offset.sqrMagnitude > 0.0001f ? offset.normalized : Vector3.forward) * Mathf.Lerp(6.0f, 13.5f, strength)
+                + Vector3.up * Mathf.Lerp(3.2f, 6.8f, strength);
         }
 
-        IEnumerator FadeAndCleanup(Vector3 center)
+        IEnumerator WaitAndCleanup()
         {
-            var flashObj = new GameObject("Grenade Flash");
-            flashObj.transform.position = center + Vector3.up * 0.25f;
-            var light = flashObj.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(1f, 0.82f, 0.48f);
-            light.range = 12f;
-            light.shadows = LightShadows.None;
-
-            const float flashDuration = 0.36f;
-            for (float t = 0f; t < flashDuration; t += Time.deltaTime)
-            {
-                float fade = 1f - t / flashDuration;
-                light.intensity = 32f * fade * fade * fade;
-                yield return null;
-            }
-            Destroy(flashObj);
-
-            float wait = audioSrc != null && audioSrc.clip != null ? Mathf.Max(0.5f, audioSrc.clip.length - flashDuration) : 1.0f;
+            float wait = audioSrc != null && audioSrc.clip != null ? Mathf.Max(1.6f, audioSrc.clip.length / Mathf.Max(0.5f, audioSrc.pitch) + 0.3f) : 2.0f;
             yield return new WaitForSeconds(wait);
             Destroy(gameObject);
         }
