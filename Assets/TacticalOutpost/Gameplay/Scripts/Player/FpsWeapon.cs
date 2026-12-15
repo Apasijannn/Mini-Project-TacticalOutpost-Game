@@ -297,12 +297,6 @@ namespace Outpost.Player
             burstShot++; lastShot = Time.time;
             slideK = 1f;
             Sfx(shootClip, shootVolume, 0.04f);
-            int lowThreshold = Mathf.Max(2, Mathf.CeilToInt(magazineSize * 0.2f));
-            if (magazineSize >= 5 && ammo <= lowThreshold && sfx != null)
-            {
-                float urgency = 1f - (float)ammo / Mathf.Max(1, lowThreshold);
-                sfx.PlayOneShot(CombatAudio.LowAmmoTick, Mathf.Lerp(0.14f, 0.28f, urgency));
-            }
 
             if (muzzleFlash != null)
             {

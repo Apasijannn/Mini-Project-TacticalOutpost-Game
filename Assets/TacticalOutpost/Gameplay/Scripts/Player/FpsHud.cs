@@ -44,11 +44,8 @@ namespace Outpost.Player
         Image reloadTrack, reloadFill;
         HudFade damageFlash;
         float headUntil, killMarkUntil;
-        AudioSource combatAudio, heartbeatAudio;
         AudioLowPassFilter camLowPass;
-        float concussion, nextHeartbeat, heartbeatPulse;
-        float lastHitSfxTime = -10f, lastKillSfxTime = -10f;
-        bool lastHitWasHead;
+        float concussion;
         class DamageArc { public RectTransform pivot; public Image img; public Vector3 worldDir; public float alpha; }
         DamageArc[] damageArcs;
         static Sprite damageArcSprite;
@@ -78,16 +75,11 @@ namespace Outpost.Player
             if (health == null) health = GetComponent<PlayerHealth>();
             if (controller == null) controller = GetComponent<FpsController>();
             Build();
-            SetupCombatAudio();
+            SetupBlastLowPass();
         }
 
-        void SetupCombatAudio()
+        void SetupBlastLowPass()
         {
-            combatAudio = canvas.gameObject.AddComponent<AudioSource>();
-            combatAudio.playOnAwake = false; combatAudio.loop = false; combatAudio.spatialBlend = 0f; combatAudio.priority = 36;
-            heartbeatAudio = canvas.gameObject.AddComponent<AudioSource>();
-            heartbeatAudio.playOnAwake = false; heartbeatAudio.loop = false; heartbeatAudio.spatialBlend = 0f; heartbeatAudio.priority = 60;
-
             AudioListener listener = controller != null && controller.playerCamera != null
                 ? controller.playerCamera.GetComponent<AudioListener>() : null;
             if (listener == null) listener = FindFirstObjectByType<AudioListener>();
@@ -137,25 +129,10 @@ namespace Outpost.Player
         void OnHit()
         {
             hitUntil = Time.time + 0.14f;
-            bool isHead = Time.time - Outpost.Enemy.EnemyHealth.LastHeadshotTime < 0.08f;
-            if (isHead)
+            if (Time.time - Outpost.Enemy.EnemyHealth.LastHeadshotTime < 0.08f)
             {
                 headUntil = Time.time + 0.28f;
                 OnToast("HEADSHOT", new Color(1f, 0.82f, 0.25f, 1f));
-                if (combatAudio != null && (!lastHitWasHead || Time.time - lastHitSfxTime >= 0.045f))
-                {
-                    lastHitSfxTime = Time.time;
-                    lastHitWasHead = true;
-                    combatAudio.pitch = UnityEngine.Random.Range(0.97f, 1.04f);
-                    combatAudio.PlayOneShot(CombatAudio.HeadshotHit, 0.34f);
-                }
-            }
-            else if (combatAudio != null && Time.time - lastHitSfxTime >= 0.038f)
-            {
-                lastHitSfxTime = Time.time;
-                lastHitWasHead = false;
-                combatAudio.pitch = UnityEngine.Random.Range(0.96f, 1.05f);
-                combatAudio.PlayOneShot(CombatAudio.BodyHit, 0.34f);
             }
         }
 
@@ -165,12 +142,6 @@ namespace Outpost.Player
             if (health != null && health.IsDead) return;
             killMarkUntil = Time.time + 0.24f;
             hitUntil = Mathf.Max(hitUntil, Time.time + 0.18f);
-            if (combatAudio != null && Time.time - lastKillSfxTime >= 0.065f)
-            {
-                lastKillSfxTime = Time.time;
-                combatAudio.pitch = 1f;
-                combatAudio.PlayOneShot(CombatAudio.KillConfirm, 0.44f);
-            }
         }
 
         void OnDamaged(Vector3 d)
@@ -719,30 +690,13 @@ namespace Outpost.Player
                 }
             }
             flashAlpha = Mathf.MoveTowards(flashAlpha, 0f, 0.8f * Time.deltaTime);
-            float hpFrac = health != null ? Mathf.Clamp01(health.Health / Mathf.Max(1f, health.maxHealth)) : 1f;
-            bool aliveCritical = health != null && !health.IsDead && hpFrac < 0.28f;
-            float criticalSev = aliveCritical ? Mathf.Clamp01((0.28f - hpFrac) / 0.22f) : 0f;
-            if (aliveCritical && Time.timeScale > 0f && heartbeatAudio != null)
-            {
-                if (Time.time >= nextHeartbeat)
-                {
-                    nextHeartbeat = Time.time + Mathf.Lerp(0.96f, 0.64f, criticalSev);
-                    heartbeatAudio.PlayOneShot(CombatAudio.Heartbeat, Mathf.Lerp(0.18f, 0.36f, criticalSev));
-                    heartbeatPulse = 1f;
-                }
-            }
-            heartbeatPulse = Mathf.MoveTowards(heartbeatPulse, 0f, Time.deltaTime * 2.4f);
-
-            float critical = aliveCritical ? (0.18f + 0.10f * criticalSev + 0.08f * heartbeatPulse)
-                : (health != null && health.Health < health.maxHealth * .3f ? .22f : 0f);
+            float critical = health != null && health.Health < health.maxHealth * .3f ? .22f : 0f;
             damageFlash.color = new Color(.85f, .012f, 0, Mathf.Max(critical, flashAlpha * 1.5f));
 
             concussion = Mathf.MoveTowards(concussion, 0f, Time.deltaTime * 0.72f);
             if (camLowPass != null)
             {
-                float cutoff = 22000f;
-                if (concussion > 0.005f) cutoff = Mathf.Min(cutoff, Mathf.Lerp(22000f, 1300f, concussion * concussion));
-                if (aliveCritical) cutoff = Mathf.Min(cutoff, Mathf.Lerp(22000f, 9200f, criticalSev * 0.7f));
+                float cutoff = concussion > 0.005f ? Mathf.Lerp(22000f, 1300f, concussion * concussion) : 22000f;
                 if (cutoff < 21800f && Time.timeScale > 0f)
                 {
                     if (!camLowPass.enabled) camLowPass.enabled = true;

@@ -56,7 +56,6 @@ namespace Outpost.Final
             if (grade != null) Destroy(grade);
             if (rainMaterial != null) Destroy(rainMaterial);
             if (ringMaterial != null) Destroy(ringMaterial);
-            if (note != null) Destroy(note);
             if (pulse != null && pulse.clip != null) Destroy(pulse.clip);
         }
 
@@ -229,7 +228,6 @@ namespace Outpost.Final
             if (enemy.config != null && enemy.config.kind == EnemyKind.Boss) Medal("GIANT SLAYER");
             else if (chain == 3 || chain == 5 || chain % 10 == 0) Medal(chain + "  /  KILL CHAIN");
             else if (player.Health < 25 && Time.time - lastCall > 5) { Medal("LAST STAND"); lastCall = Time.time; }
-            if (chain >= 2) Cue(chain);
         }
 
         void Medal(string name)

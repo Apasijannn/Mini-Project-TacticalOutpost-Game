@@ -173,7 +173,7 @@ namespace Outpost.Final
         }
 
         AudioSource pulse, voice, chime;
-        AudioClip note, buyOkClip, buyDenyClip;
+        AudioClip buyOkClip, buyDenyClip;
         void SetupAudio()
         {
             pulse = gameObject.AddComponent<AudioSource>();
@@ -184,14 +184,13 @@ namespace Outpost.Final
             chime.spatialBlend = 0f;
             pulse.loop = true;
             pulse.volume = 0;
-            pulse.clip = Tone(4f, false);
-            note = Tone(.105f, true);
+            pulse.clip = AmbientPulse(4f);
             buyOkClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Lock");
             buyDenyClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Click");
             pulse.Play();
         }
 
-        static AudioClip Tone(float duration, bool cue)
+        static AudioClip AmbientPulse(float duration)
         {
             const int rate = 22050;
             float[] buffer = new float[(int)(duration * rate)];
@@ -199,12 +198,11 @@ namespace Outpost.Final
             {
                 float t = (float)i / rate, beat = t % .5f;
                 float a = 2 * Mathf.PI * t;
-                buffer[i] = cue ? Mathf.Sin(a * 880) * Mathf.Exp(-54 * t) :
-                    .45f * Mathf.Sin(55*a) * Mathf.Exp(-9*beat) + .18f * Mathf.Sin(82*a) * Mathf.Exp(-2*(t%2)) +
+                buffer[i] = .45f * Mathf.Sin(55*a) * Mathf.Exp(-9*beat) + .18f * Mathf.Sin(82*a) * Mathf.Exp(-2*(t%2)) +
                     .12f * Mathf.Sin(a * (t < 2 ? 220 : 196)) * Mathf.Exp(-16*(t%.25f));
             }
             var clip = AudioClip.Create("Outpost signal", buffer.Length, 1, rate, false);
-            clip.SetData(buffer,0);
+            clip.SetData(buffer, 0);
             return clip;
         }
 
@@ -213,12 +211,6 @@ namespace Outpost.Final
             float mix = danger || phase == "BOSS" ? 1 : Mathf.Clamp01(wave.EnemiesAlive / 18f);
             pulse.volume = Mathf.MoveTowards(pulse.volume, (.04f + mix * .21f) * (voice.isPlaying ? .35f : 1f), Time.deltaTime * .3f);
             pulse.pitch = Mathf.MoveTowards(pulse.pitch, .76f + mix * .4f, Time.deltaTime * .22f);
-        }
-
-        void Cue(int count)
-        {
-            chime.pitch = 1 + Mathf.Min(count - 1, 6) * .07f;
-            chime.PlayOneShot(note, .12f);
         }
 
         internal void PlayBuySound(bool success)
@@ -230,7 +222,6 @@ namespace Outpost.Final
                 chime.pitch = success ? 1f : 0.68f;
                 chime.PlayOneShot(clip, success ? 0.56f : 0.46f);
             }
-            else if (success) Cue(3);
         }
 
         internal void Alert(string text) => Radio("OPS", text, null);
