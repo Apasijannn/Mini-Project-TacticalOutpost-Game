@@ -268,7 +268,7 @@ namespace Outpost.Player
 
             GrenadeBlastEffects.Spawn(center, groundPoint, groundNormal, hasGround, fxPrefab, scorch);
 
-            // Layer 1: Primary deep thunderous explosion boom (heavier pitch + long carry across the outpost).
+            // Primary deep thunderous recorded explosion boom (pure recorded audio, zero synthetic chimes/pings).
             AudioClip clip = blastClip;
             if (clip == null)
             {
@@ -282,59 +282,14 @@ namespace Outpost.Player
                 audioSrc.clip = clip;
                 audioSrc.volume = 1f;
                 audioSrc.pitch = UnityEngine.Random.Range(0.86f, 0.94f);
-                audioSrc.spatialBlend = 0.72f;
-                audioSrc.spread = 55f;
+                audioSrc.spatialBlend = 0.65f;
+                audioSrc.spread = 60f;
                 audioSrc.priority = 24;
-                audioSrc.minDistance = 5.5f;
-                audioSrc.maxDistance = 105f;
+                audioSrc.minDistance = 7f;
+                audioSrc.maxDistance = 110f;
                 audioSrc.rolloffMode = AudioRolloffMode.Custom;
                 audioSrc.SetCustomCurve(AudioSourceCurveType.CustomRolloff, GrenadeAudio.BlastRolloff);
                 audioSrc.Play();
-            }
-
-            // Layer 2: Supersonic frag crack + chest-rattling sub-bass drop + shrapnel zip + falling debris rain.
-            var punchClip = GrenadeAudio.BlastPunch;
-            if (punchClip != null)
-            {
-                var punchGo = new GameObject("Grenade Blast Punch Audio");
-                punchGo.transform.position = center;
-                var src = punchGo.AddComponent<AudioSource>();
-                src.playOnAwake = false;
-                src.clip = punchClip;
-                src.volume = 0.96f;
-                src.pitch = UnityEngine.Random.Range(0.95f, 1.05f);
-                src.spatialBlend = 0.62f;
-                src.spread = 65f;
-                src.priority = 20;
-                src.minDistance = 6f;
-                src.maxDistance = 95f;
-                src.rolloffMode = AudioRolloffMode.Custom;
-                src.SetCustomCurve(AudioSourceCurveType.CustomRolloff, GrenadeAudio.BlastRolloff);
-                src.Play();
-                Destroy(punchGo, punchClip.length + 0.25f);
-            }
-
-            // Layer 3: Subtle close-range shockwave pressure & brief concussion ring when player is near the blast.
-            var player = PlayerHealth.Instance;
-            if (player != null && !player.IsDead)
-            {
-                float pDist = Vector3.Distance(player.transform.position + Vector3.up, center);
-                if (pDist < 13f)
-                {
-                    var concClip = GrenadeAudio.Concussion;
-                    if (concClip != null)
-                    {
-                        float prox = 1f - pDist / 13f;
-                        var concGo = new GameObject("Grenade Concussion Audio");
-                        var csrc = concGo.AddComponent<AudioSource>();
-                        csrc.playOnAwake = false;
-                        csrc.spatialBlend = 0f;
-                        csrc.volume = Mathf.Lerp(0.10f, 0.34f, prox * prox);
-                        csrc.clip = concClip;
-                        csrc.Play();
-                        Destroy(concGo, concClip.length + 0.2f);
-                    }
-                }
             }
         }
 
