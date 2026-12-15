@@ -26,6 +26,7 @@ namespace Outpost.EditorTools
         const string PendingAuditFlag = "Logs/SceneAudit/.run_audit";
         const string PendingFixFlag = "Logs/SceneAudit/.run_fix";
         const string PendingGraffitiFlag = "Logs/SceneAudit/.restore_graffiti";
+        const string PendingBaseCampGapFlag = "Logs/SceneAudit/.fix_basecamp_gap";
 
         static ScenePlacementAudit()
         {
@@ -43,6 +44,12 @@ namespace Outpost.EditorTools
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
             {
                 EditorApplication.delayCall += TryRunPending;
+                return;
+            }
+            if (File.Exists(PendingBaseCampGapFlag))
+            {
+                try { File.Delete(PendingBaseCampGapFlag); } catch { }
+                CloseBaseCampGap();
                 return;
             }
             if (File.Exists(PendingGraffitiFlag))
@@ -484,6 +491,196 @@ namespace Outpost.EditorTools
             else Debug.LogWarning("[AUDIT_FIX] Could not mount Graffiti_Help on Base Camp container.");
 
             if (!string.IsNullOrEmpty(prev) && File.Exists(prev))
+                EditorSceneManager.OpenScene(prev, OpenSceneMode.Single);
+        }
+
+        [MenuItem("Tactical Outpost/Close Base Camp Gap with NO HELP COMING")]
+        public static void CloseBaseCampGapMenu() => CloseBaseCampGap();
+
+        static void CloseBaseCampGap()
+        {
+            Directory.CreateDirectory(OutDir);
+            var prev = SceneManager.GetActiveScene().path;
+            bool alreadyOpen = string.Equals(prev, CityScene, StringComparison.OrdinalIgnoreCase);
+            var scene = alreadyOpen ? SceneManager.GetActiveScene() : EditorSceneManager.OpenScene(CityScene, OpenSceneMode.Single);
+            Physics.SyncTransforms();
+
+            var log = new StringBuilder();
+            int groundMask = ~LayerMask.GetMask("Ignore Raycast", "UI", "Marker", "Player", "Enemy");
+
+            var baseCamp = GameObject.Find("Dressing/Base camp");
+            if (baseCamp == null) baseCamp = GameObject.Find("Dressing");
+            if (baseCamp == null)
+            {
+                Debug.LogError("[AUDIT_FIX] Missing Dressing/Base camp");
+                return;
+            }
+
+            // Locate EVACUATION container (#3 at ~60.4, 3.0, +3.0) and lower alley container (#6 at ~63.5, 2.86, -1.27).
+            GameObject gapContainer = null;
+            GameObject evacContainer = null;
+            float bestC6 = float.MaxValue, bestC3 = float.MaxValue;
+            for (int i = 0; i < baseCamp.transform.childCount; i++)
+            {
+                var c = baseCamp.transform.GetChild(i).gameObject;
+                if (!c.name.Contains("Cargo_container")) continue;
+                var tb = TightBounds(c);
+                log.AppendLine($"EXISTING {c.name}: center={tb.center:F2} min={tb.min:F2} max={tb.max:F2}");
+                if (tb.min.y > 1.85f) continue; // lower alley containers only
+                float d6 = Vector2.Distance(new Vector2(tb.center.x, tb.center.z), new Vector2(63.5f, -1.3f));
+                float d3 = Vector2.Distance(new Vector2(tb.center.x, tb.center.z), new Vector2(60.4f, 3.0f));
+                if (d6 < bestC6) { bestC6 = d6; gapContainer = c; }
+                if (d3 < bestC3) { bestC3 = d3; evacContainer = c; }
+            }
+            if (gapContainer == null)
+            {
+                log.AppendLine("FAILED: lower alley container #6 not found.");
+                File.WriteAllText(Path.Combine(OutDir, "basecamp_gap.txt"), log.ToString());
+                Debug.LogError("[AUDIT_FIX] " + log);
+                return;
+            }
+
+            // Disable gapContainer's own colliders while measuring exact curb & floor geometry around the alley.
+            var ownCols = gapContainer.GetComponentsInChildren<Collider>(true);
+            var wasEn = new bool[ownCols.Length];
+            for (int i = 0; i < ownCols.Length; i++) { wasEn[i] = ownCols[i].enabled; ownCols[i].enabled = false; }
+            Physics.SyncTransforms();
+
+            Bounds evacB = evacContainer != null && evacContainer != gapContainer
+                ? TightBounds(evacContainer)
+                : new Bounds(new Vector3(60.4f, 3.0f, 3.0f), new Vector3(4.5f, 3.4f, 8.7f));
+            Bounds origB = TightBounds(gapContainer);
+
+            // Place container #6 cleanly behind EVAC container (min.x = evacB.max.x + 0.35m) so there is zero clipping.
+            float targetMinX = evacB.max.x + 0.35f;
+            float probeX = targetMinX + origB.extents.x;
+
+            // Measure exact Z of the concrete terrace retaining wall on the South (-Z) side of the alley!
+            float curbZ = -8.15f;
+            if (Physics.Raycast(new Vector3(probeX, 1.65f, -2.0f), Vector3.back, out var curbHit, 12f, groundMask, QueryTriggerInteraction.Ignore))
+            {
+                curbZ = curbHit.point.z;
+                log.AppendLine($"MEASURED CURB HIT: {curbHit.collider.name} at {curbHit.point:F2} (normal={curbHit.normal:F2})");
+            }
+            else
+            {
+                // Fallback: step South with downward rays to find where ground steps up >0.4m onto the terrace!
+                float baseY = 1.2f;
+                if (Physics.Raycast(new Vector3(probeX, 5f, -3f), Vector3.down, out var bh, 10f, groundMask, QueryTriggerInteraction.Ignore))
+                    baseY = bh.point.y;
+                for (float z = -3.5f; z >= -11f; z -= 0.15f)
+                {
+                    if (Physics.Raycast(new Vector3(probeX, 5f, z), Vector3.down, out var dh, 10f, groundMask, QueryTriggerInteraction.Ignore))
+                    {
+                        if (dh.point.y - baseY > 0.35f) { curbZ = z + 0.15f; break; }
+                    }
+                }
+                log.AppendLine($"MEASURED CURB STEP: curbZ={curbZ:F2} (baseY={baseY:F2})");
+            }
+
+            // Park container #6 flush 12cm clear of the terrace wall, sealing 100% of the alley from EVAC container to terrace curb!
+            float targetCenterX = targetMinX + origB.extents.x;
+            float targetCenterZ = curbZ + 0.12f + origB.extents.z;
+            Vector3 horizDelta = new Vector3(targetCenterX - origB.center.x, 0f, targetCenterZ - origB.center.z);
+
+            // Sample ground under all 4 corners + center at destination and seat to lowest corner (-0.03m) so zero gap ever shows.
+            float minGround = float.MaxValue, maxGround = float.MinValue;
+            float ex = origB.extents.x * 0.85f, ez = origB.extents.z * 0.85f;
+            Vector2[] pts = { Vector2.zero, new Vector2(-ex, -ez), new Vector2(ex, -ez), new Vector2(-ex, ez), new Vector2(ex, ez) };
+            foreach (var off in pts)
+            {
+                if (Physics.Raycast(new Vector3(targetCenterX + off.x, 4.5f, targetCenterZ + off.y), Vector3.down, out var gh, 10f, groundMask, QueryTriggerInteraction.Ignore))
+                {
+                    if (gh.point.y < 1.95f) // ignore stray curb hits
+                    {
+                        minGround = Mathf.Min(minGround, gh.point.y);
+                        maxGround = Mathf.Max(maxGround, gh.point.y);
+                    }
+                }
+            }
+            if (minGround > 100f) minGround = origB.min.y;
+            float dy = (minGround - 0.03f) - origB.min.y;
+
+            Undo.RecordObject(gapContainer.transform, "Close Base Camp Gap");
+            gapContainer.transform.position += new Vector3(horizDelta.x, dy, horizDelta.z);
+
+            for (int i = 0; i < ownCols.Length; i++) ownCols[i].enabled = wasEn[i];
+            Physics.SyncTransforms();
+
+            var cb = TightBounds(gapContainer);
+            log.AppendLine($"MOVED {gapContainer.name} -> bounds=({cb.min:F2}..{cb.max:F2}) ground=({minGround:F2}..{maxGround:F2})");
+
+            // Move Base Camp Graffiti_Help ("NO HELP COMING") cleanly onto the exposed West-facing (-X) broadside!
+            var signsRoot = GameObject.Find("Signs and graffiti");
+            if (signsRoot == null)
+            {
+                var dress = GameObject.Find("Dressing");
+                signsRoot = new GameObject("Signs and graffiti");
+                if (dress != null) signsRoot.transform.SetParent(dress.transform, false);
+            }
+            for (int i = signsRoot.transform.childCount - 1; i >= 0; i--)
+            {
+                var ch = signsRoot.transform.GetChild(i);
+                if (ch.name == "Graffiti_Help" && ch.position.x > 30f)
+                    UnityEngine.Object.DestroyImmediate(ch.gameObject);
+            }
+
+            var mat = AssetDatabase.LoadAssetAtPath<Material>("Assets/TacticalOutpost/Prefabs/City/City Graffiti_Help.mat");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/TacticalOutpost/Textures/City/Graffiti_Help.png");
+
+            Vector3 f = Vector3.ProjectOnPlane(gapContainer.transform.forward, Vector3.up).normalized;
+            Vector3 r = Vector3.ProjectOnPlane(gapContainer.transform.right, Vector3.up).normalized;
+            Vector3[] normals = { f, -f, r, -r };
+            Vector3 chosenNormal = Vector3.left;
+            float bestScore = -99f;
+            float faceSpan = cb.size.z;
+            foreach (var n in normals)
+            {
+                float dot = Vector3.Dot(n, Vector3.left); // -X facing Base Camp player
+                Vector3 perp = Vector3.Cross(Vector3.up, n).normalized;
+                float spanW = Mathf.Abs(perp.x) * cb.size.x + Mathf.Abs(perp.z) * cb.size.z;
+                float score = dot + (spanW > 5f ? 0.8f : -0.5f);
+                if (score > bestScore) { bestScore = score; chosenNormal = n; faceSpan = spanW; }
+            }
+
+            float w = Mathf.Min(4.6f, faceSpan * 0.56f);
+            float ht = tex != null ? w * tex.height / tex.width : w * 0.5f;
+            ht = Mathf.Min(ht, cb.size.y * 0.74f);
+            w = tex != null ? ht * tex.width / tex.height : ht * 2f;
+
+            // Center NO HELP COMING right in the exposed gap window between EVAC container (evacB.min.z) and the terrace wall (curbZ)!
+            float windowMidZ = (evacB.min.z + curbZ) * 0.5f;
+            float targetZ = Mathf.Clamp(windowMidZ, cb.min.z + w * 0.54f, cb.max.z - w * 0.54f);
+            Vector3 aimPoint = new Vector3(cb.center.x, cb.center.y + 0.08f, targetZ);
+            Vector3 rayFrom = aimPoint + chosenNormal * (Mathf.Max(cb.size.x, cb.size.z) + 2f);
+            if (Physics.Raycast(rayFrom, -chosenNormal, out var h, 16f, groundMask, QueryTriggerInteraction.Ignore))
+            {
+                var graf = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                UnityEngine.Object.DestroyImmediate(graf.GetComponent<Collider>());
+                graf.name = "Graffiti_Help";
+                graf.transform.SetParent(signsRoot.transform, false);
+                graf.transform.rotation = Quaternion.LookRotation(-h.normal, Vector3.up);
+                graf.transform.position = new Vector3(h.point.x, aimPoint.y, h.point.z) + h.normal * 0.045f;
+                graf.transform.localScale = new Vector3(w, ht, 0.03f);
+                if (mat != null) graf.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+                log.AppendLine($"MOUNTED Graffiti_Help: pos={graf.transform.position:F2} normal={h.normal:F2} size={w:0.0}x{ht:0.0}");
+                CaptureLookAt(new Vector3(44.5f, 3.0f, -2.5f), graf.transform.position, Path.Combine(OutDir, "after_basecamp_gap.png"));
+                CaptureLookAt(graf.transform.position + h.normal * 7.2f + Vector3.up * 0.4f, graf.transform.position, Path.Combine(OutDir, "after_basecamp_gap_close.png"));
+            }
+            else
+            {
+                log.AppendLine("WARN: Graffiti_Help raycast missed container face!");
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+
+            File.WriteAllText(Path.Combine(OutDir, "basecamp_gap.txt"), log.ToString());
+            Debug.Log("[AUDIT_FIX] CloseBaseCampGap done:\n" + log);
+
+            if (!alreadyOpen && !string.IsNullOrEmpty(prev) && File.Exists(prev))
                 EditorSceneManager.OpenScene(prev, OpenSceneMode.Single);
         }
 
