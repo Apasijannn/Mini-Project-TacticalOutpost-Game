@@ -112,8 +112,8 @@ namespace Outpost.Player
             audioSrc.playOnAwake = false;
             audioSrc.spatialBlend = 1f;
             audioSrc.rolloffMode = AudioRolloffMode.Linear;
-            audioSrc.minDistance = 1.5f;
-            audioSrc.maxDistance = 30f;
+            audioSrc.minDistance = 2.8f;
+            audioSrc.maxDistance = 35f;
             audioSrc.dopplerLevel = 0.1f;
 
             // Subtle crisp circular amber spark emitter at the top fuse cap (zero square quad artifacts).
@@ -209,7 +209,7 @@ namespace Outpost.Player
             {
                 lastBounceAudio = Time.time;
                 bool metalSurface = !softSurface && IsMetalSurface(collision.collider);
-                float vol = Mathf.Clamp(Mathf.InverseLerp(0.55f, 11.5f, impactSpeed), 0.12f, 0.90f);
+                float vol = Mathf.Clamp(Mathf.InverseLerp(0.45f, 9.5f, impactSpeed), 0.28f, 1.0f);
                 float speedPitch = Mathf.Lerp(0.88f, 1.04f, Mathf.Clamp01(impactSpeed / 12f));
                 audioSrc.pitch = speedPitch * UnityEngine.Random.Range(0.94f, 1.07f);
                 AudioClip bounceClip = softSurface ? GrenadeAudio.BounceSoft : (metalSurface ? GrenadeAudio.BounceMetal : GrenadeAudio.BounceHard);
@@ -290,6 +290,30 @@ namespace Outpost.Player
                 audioSrc.rolloffMode = AudioRolloffMode.Custom;
                 audioSrc.SetCustomCurve(AudioSourceCurveType.CustomRolloff, GrenadeAudio.BlastRolloff);
                 audioSrc.Play();
+            }
+
+            // Close-range shockwave pressure & brief concussion ear-ring when player is near the blast.
+            var player = PlayerHealth.Instance;
+            if (player != null && !player.IsDead)
+            {
+                float pDist = Vector3.Distance(player.transform.position + Vector3.up, center);
+                if (pDist < 13f)
+                {
+                    var concClip = GrenadeAudio.Concussion;
+                    if (concClip != null)
+                    {
+                        float prox = 1f - pDist / 13f;
+                        var concGo = new GameObject("Grenade Concussion Audio");
+                        var csrc = concGo.AddComponent<AudioSource>();
+                        csrc.playOnAwake = false;
+                        csrc.spatialBlend = 0f;
+                        csrc.bypassListenerEffects = true;
+                        csrc.volume = Mathf.Lerp(0.10f, 0.34f, prox * prox);
+                        csrc.clip = concClip;
+                        csrc.Play();
+                        Destroy(concGo, concClip.length + 0.2f);
+                    }
+                }
             }
         }
 
