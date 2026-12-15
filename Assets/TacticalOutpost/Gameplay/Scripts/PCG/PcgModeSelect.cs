@@ -22,14 +22,15 @@ namespace Outpost.PCG
             if (chooser == null) BuildUi();
             menu.ShowOperations(true);
             chooser.SetActive(true);
-            ShowRow(false, 0);
+            // The mode row is kept in code but hidden: START OPERATION goes straight to the map, each map is its own mode.
+            ShowRow(true, 0);
         }
 
         void ShowRow(bool pickMap, int index)
         {
             modeRow.SetActive(!pickMap);
             mapRow.SetActive(pickMap);
-            category.text = pickMap ? "BLACKOUT   /   FINAL OPERATION" : "BLACKOUT   /   OPERATIONS";
+            category.text = pickMap ? "BLACKOUT   /   OPERATIONS" : "BLACKOUT   /   MODES";
             heading.text = pickMap ? "SELECT MAP" : "SELECT MODE";
             group.alpha = 0;
             EventSystem.current.SetSelectedGameObject((pickMap ? maps : cards)[index].gameObject);
@@ -44,11 +45,6 @@ namespace Outpost.PCG
 
         void Close()
         {
-            if (mapRow.activeSelf)
-            {
-                ShowRow(false, 3);
-                return;
-            }
             chooser.SetActive(false);
             menu.ShowOperations(false);
         }
@@ -105,11 +101,11 @@ namespace Outpost.PCG
             MakeCard(cards, 3, "MODE FINAL", "FINAL OPERATION", "ENDLESS SURVIVAL",
                 "Survive adaptive waves with VIPER. Extract after wave 3 or stay and chase your best score.",
                 HudStyle.SceneView(3), () => { menu.PlayClick(); ShowRow(true, 0); });
-            MakeCard(maps, 0, "MAP INDUSTRIAL", "INDUSTRIAL OUTPOST", "FIXED LAYOUT",
-                "Hold three lanes with VIPER. Choose a perk between waves. Extraction unlocks after wave 3.",
+            MakeCard(maps, 0, "MAP INDUSTRIAL", "INDUSTRIAL OUTPOST", "GENERATOR DEFENSE",
+                "<color=#FF943F>GENERATOR DEFENSE</color>    Hold three lanes with VIPER and keep the generator alive. Adaptive waves, a field perk after every wave, extraction from wave 3.",
                 Resources.Load<Texture2D>("SceneViews/IndustrialMap"), () => Launch(3));
-            MakeCard(maps, 1, "MAP CITY", "BLACKOUT CITY", "SHIFTING STREETS",
-                "Hold a flooded junction as the city goes dark. Barricades and flanks change after every wave.",
+            MakeCard(maps, 1, "MAP CITY", "DEAD DISTRICT", "ENDLESS SURVIVAL",
+                "<color=#FF943F>ENDLESS SURVIVAL</color>    No generator, no way out. Earn points, buy upgrades at the armory and outlast endless rounds. Barricades shift every wave.",
                 Resources.Load<Texture2D>("SceneViews/BlackoutCity"), () => Launch(3, FinalMode.Map.City));
             Connect(cards);
             Connect(maps);

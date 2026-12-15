@@ -53,6 +53,11 @@ namespace Outpost.Final
                 viper.ResumeUtility();
                 HudEvents.ShowToast("VIPER  //  AUTONOMOUS", CommandColor);
             }
+            else if (repair && session.Endless)
+            {
+                if (viper.TryOrderFollow(player.transform.position)) HudEvents.ShowToast("VIPER  //  REGROUP ON YOU", CommandColor);
+                else HudEvents.ShowToast("VIPER  //  NO PATH TO YOUR POSITION", HudStyle.Amber);
+            }
             else if (repair)
             {
                 var gen = session.Generator;

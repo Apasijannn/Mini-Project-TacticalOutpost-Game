@@ -51,5 +51,16 @@ namespace Outpost.Enemy
         [Range(0f, 1f)] public float enrageHealthFraction = 0.5f;
         public float enrageSpeedMultiplier = 1.3f;
         public float enrageCooldownMultiplier = 0.7f;
+
+        [Header("Lemparan jarak jauh (prefab kosong = hanya melee)")]
+        public GameObject throwProjectile;      // batu yang dipegang lalu dilempar (RockProjectile)
+        public float throwRange = 18f;          // jarak datar maksimum ke target
+        public float throwMinRange = 5f;        // lebih dekat dari ini: pukul saja
+        public float throwCooldown = 4.5f;
+        public float throwDamage = 12f;
+        public float throwSpeed = 15f;          // kecepatan datar batu (m/s); busur dihitung dari sini
+        public float throwRelease = 0.55f;      // detik sejak animasi mulai sampai batu lepas dari tangan
+        public float throwSpread = 0.7f;        // meleset (m) per 10 m jarak, supaya bisa dihindari
+        public float throwRockScale = 0.3f;
     }
 }

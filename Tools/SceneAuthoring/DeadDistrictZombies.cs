@@ -1,0 +1,209 @@
+using System.Linq;
+using Outpost.Enemy;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using UnityEngine.AI;
+
+/// Dead District horde: female zombie (melee + light throws) and ghoul (heavy rock thrower).
+/// Run with the Unity CLI: run_script --file Tools/SceneAuthoring/DeadDistrictZombies.cs --entry DeadDistrictZombies.Build
+public static class DeadDistrictZombies
+{
+    const string Enemies = "Assets/TacticalOutpost/Gameplay/Enemies/";
+    const string GhoulFbx = "Assets/_GhoulZombie/Ghoul@Animations.fbx", FemaleFbx = "Assets/Female Zombie/Art/Mesh/Female Zombie.fbx";
+    const string Rock = "Assets/PolyOne/Rocks Stylized/Prefabs/SM_Rocks_04.prefab";
+    const float GhoulHeight = 2.05f;
+
+    public static string Build()
+    {
+        var log = new System.Text.StringBuilder();
+        Clean(log);
+        Female(log);
+        GhoulImport(log);
+        var ghoulController = GhoulController();
+        var rock = AssetDatabase.LoadAssetAtPath<GameObject>(Rock);
+
+        var femaleCfg = Config("Zombie_Female", c =>
+        {
+            c.displayName = "Female Zombie"; c.maxHealth = 95; c.walkSpeed = 1.15f; c.runSpeed = 3.25f; c.attackDamage = 9; c.attackRange = 1.6f;
+            c.throwProjectile = rock; c.throwRange = 15; c.throwMinRange = 5; c.throwCooldown = 5.2f; c.throwDamage = 9; c.throwSpeed = 14; c.throwRelease = .5f; c.throwRockScale = .24f;
+        });
+        var ghoulCfg = Config("Zombie_Ghoul", c =>
+        {
+            c.displayName = "Ghoul Thrower"; c.maxHealth = 150; c.walkSpeed = 1.3f; c.runSpeed = 3.5f; c.attackDamage = 14; c.attackRange = 1.8f; c.attackHitDelay = .55f;
+            c.throwProjectile = rock; c.throwRange = 21; c.throwMinRange = 6; c.throwCooldown = 4.2f; c.throwDamage = 16; c.throwSpeed = 15; c.throwRelease = .62f; c.throwRockScale = .38f;
+            c.sightRadius = 26; c.staggerThreshold = .16f;
+        });
+
+        var female = Prefab("Zombie_Female", FemaleFbx, femaleCfg, null, "Female Zombie", log);
+        var ghoul = Prefab("Zombie_Ghoul", GhoulFbx, ghoulCfg, ghoulController, "Ghoul Thrower", log);
+
+        var profile = AssetDatabase.LoadAssetAtPath<Outpost.Final.FinalProfile>("Assets/TacticalOutpost/Gameplay/Resources/Final/Final_Profile.asset");
+        profile.cityVariants = new[]
+        {
+            new EnemyVariant { id = "female", prefab = female, kind = EnemyKind.Normal, minWave = 2, maxWave = 3, weight = 1.4f },
+            new EnemyVariant { id = "ghoul", prefab = ghoul, kind = EnemyKind.Normal, minWave = 3, maxWave = 3, weight = .9f },
+        };
+        var weights = profile.variantWeights.Where(w => w.id != "female" && w.id != "ghoul").ToList();
+        weights.Add(new Outpost.Final.FinalProfile.VariantWeight { id = "female", weight = new Vector2(1f, 2.2f) });
+        weights.Add(new Outpost.Final.FinalProfile.VariantWeight { id = "ghoul", weight = new Vector2(.4f, 1.8f) });
+        profile.variantWeights = weights.ToArray();
+        EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssets();
+        return log.ToString();
+    }
+
+    /// Demo scenes, render-pipeline packages and lighting presets from the store packages are not part of the game.
+    static void Clean(System.Text.StringBuilder log)
+    {
+        foreach (var p in new[] { "Assets/Female Zombie/DemoScene", "Assets/Female Zombie/HDPR.unitypackage", "Assets/Female Zombie/UPR.unitypackage", "Assets/Female Zombie/README.pdf",
+            "Assets/_GhoulZombie/GhoulScene.unity", "Assets/_GhoulZombie/GhoulSceneSettings.lighting", "Assets/_GhoulZombie/PPS_Ghoul.asset", "Assets/_GhoulZombie/Floor.mat", "Assets/_GhoulZombie/Black.mat",
+            "Assets/_GhoulZombie/GhoulMaterial.mat", "Assets/PolyOne/Rocks Stylized/Scene", "Assets/PolyOne/Rocks Stylized/Materials/Plane_M.mat" })
+            if (AssetDatabase.DeleteAsset(p)) log.Append("deleted " + p + "; ");
+        log.AppendLine();
+    }
+
+    /// The female zombie ships with Standard materials on some exports: make sure every one renders in URP.
+    static void Female(System.Text.StringBuilder log)
+    {
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { "Assets/Female Zombie/Art/Materials" }))
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+            log.Append(m.name + ":" + m.shader.name + " ");
+            if (m.shader == lit) continue;
+            var albedo = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null; var normal = m.HasProperty("_BumpMap") ? m.GetTexture("_BumpMap") : null;
+            m.shader = lit;
+            if (albedo != null) m.SetTexture("_BaseMap", albedo);
+            if (normal != null) { m.SetTexture("_BumpMap", normal); m.EnableKeyword("_NORMALMAP"); }
+            m.SetFloat("_Smoothness", .28f);
+            EditorUtility.SetDirty(m);
+        }
+        log.AppendLine();
+    }
+
+    /// Ghoul: legacy clips become a Generic rig with in-place motion and a sane size.
+    static void GhoulImport(System.Text.StringBuilder log)
+    {
+        var mi = (ModelImporter)AssetImporter.GetAtPath(GhoulFbx);
+        mi.animationType = ModelImporterAnimationType.Generic;
+        mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        mi.motionNodeName = "Character1_Reference/Character1_Hips";
+        mi.importAnimation = true;
+        mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+        var clips = (mi.clipAnimations.Length > 0 ? mi.clipAnimations : mi.defaultClipAnimations).Where(c => c.name != "Animations").ToArray();
+        foreach (var c in clips)
+        {
+            bool loop = c.name == "Run" || c.name == "Walk" || c.name == "Idle";
+            c.loopTime = loop; c.loopPose = loop;
+            // Forward travel of the hips becomes root motion, which the brain never applies: the ghoul runs in place
+            // and the NavMeshAgent moves the body. Height and turn stay baked into the pose.
+            c.lockRootRotation = c.lockRootHeightY = true; c.lockRootPositionXZ = false;
+            c.keepOriginalOrientation = c.keepOriginalPositionY = c.keepOriginalPositionXZ = true;
+        }
+        mi.clipAnimations = clips;
+        mi.SaveAndReimport();
+        // Size from the bind pose: scale the import so the ghoul stands about two metres.
+        var probe = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(GhoulFbx));
+        float height = probe.GetComponentInChildren<SkinnedMeshRenderer>().bounds.size.y;
+        Object.DestroyImmediate(probe);
+        if (Mathf.Abs(height - GhoulHeight) > .05f)
+        {
+            mi.globalScale *= GhoulHeight / height;
+            mi.SaveAndReimport();
+        }
+        log.AppendLine("ghoul height " + height.ToString("0.00") + " -> scale " + mi.globalScale.ToString("0.000"));
+    }
+
+    static AnimatorController GhoulController()
+    {
+        string path = Enemies + "Enemy_Ghoul.controller";
+        AssetDatabase.DeleteAsset(path);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+        ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        foreach (var t in new[] { "Attack", "Throw", "Scream", "Die" }) ctrl.AddParameter(t, AnimatorControllerParameterType.Trigger);
+        ctrl.AddParameter("DeathType", AnimatorControllerParameterType.Int);
+        ctrl.AddParameter("AltWalk", AnimatorControllerParameterType.Bool);
+        var clips = AssetDatabase.LoadAllAssetsAtPath(GhoulFbx).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview")).ToDictionary(c => c.name);
+        var sm = ctrl.layers[0].stateMachine;
+
+        var move = sm.AddState("Locomotion");
+        var tree = new BlendTree { name = "Locomotion", blendParameter = "Speed", useAutomaticThresholds = false };
+        AssetDatabase.AddObjectToAsset(tree, ctrl);
+        tree.AddChild(clips["Idle"], 0); tree.AddChild(clips["Walk"], 1.2f); tree.AddChild(clips["Run"], 3.4f);
+        move.motion = tree; sm.defaultState = move;
+
+        AnimatorState Once(string name, string clip, float speed = 1)
+        {
+            var s = sm.AddState(name); s.motion = clips[clip]; s.speed = speed;
+            var back = s.AddTransition(move); back.hasExitTime = true; back.exitTime = .92f; back.duration = .12f;
+            return s;
+        }
+        void From(AnimatorState s, string trigger, float blend)
+        {
+            var t = sm.AddAnyStateTransition(s); t.AddCondition(AnimatorConditionMode.If, 0, trigger); t.duration = blend; t.canTransitionToSelf = false;
+        }
+        From(Once("Attack", "Attack1"), "Attack", .08f);
+        From(Once("Throw", "Attack2", 1.1f), "Throw", .08f);
+        From(Once("Scream", "Attack1", .6f), "Scream", .1f);
+        var death = sm.AddState("Death"); death.motion = clips["Death"];
+        From(death, "Die", .1f);
+        EditorUtility.SetDirty(ctrl);
+        return ctrl;
+    }
+
+    static EnemyConfig Config(string name, System.Action<EnemyConfig> setup)
+    {
+        string path = Enemies + "Configs/" + name + ".asset";
+        var c = AssetDatabase.LoadAssetAtPath<EnemyConfig>(path);
+        if (c == null) { c = Object.Instantiate(AssetDatabase.LoadAssetAtPath<EnemyConfig>(Enemies + "Configs/Zombie_Walker.asset")); AssetDatabase.CreateAsset(c, path); }
+        setup(c); c.name = name; c.kind = EnemyKind.Normal;
+        EditorUtility.SetDirty(c);
+        return c;
+    }
+
+    /// Same root as Zombie_Walker (capsule, agent, health, brain, bar, minimap blip); only the model and its sizes change.
+    static GameObject Prefab(string name, string fbx, EnemyConfig cfg, RuntimeAnimatorController controller, string label, System.Text.StringBuilder log)
+    {
+        var root = PrefabUtility.LoadPrefabContents(Enemies + "Prefabs/Zombie_Walker.prefab");
+        var old = root.transform.Find("Model");
+        var oldAnimator = old.GetComponent<Animator>();
+        if (controller == null) controller = oldAnimator.runtimeAnimatorController;
+        Object.DestroyImmediate(old.gameObject);
+
+        var model = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(fbx), root.transform);
+        model.name = "Model"; model.transform.localPosition = Vector3.zero; model.transform.localRotation = Quaternion.identity;
+        foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = root.layer;
+        foreach (var legacy in model.GetComponentsInChildren<Animation>(true)) Object.DestroyImmediate(legacy);
+        var animator = model.GetComponent<Animator>() ?? model.AddComponent<Animator>();
+        animator.runtimeAnimatorController = controller;
+        animator.avatar = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<Avatar>().First();
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>(true)) r.updateWhenOffscreen = false;
+
+        // Feet on the ground: the lowest point of the bind pose sits at the root.
+        var bounds = model.GetComponentsInChildren<SkinnedMeshRenderer>().Select(r => r.bounds).Aggregate((a, b) => { a.Encapsulate(b); return a; });
+        model.transform.localPosition = new Vector3(-(bounds.center.x - root.transform.position.x), -(bounds.min.y - root.transform.position.y), -(bounds.center.z - root.transform.position.z));
+        float height = bounds.size.y;
+
+        Transform head;
+        if (animator.avatar.isHuman)
+        {
+            string bone = animator.avatar.humanDescription.human.First(h => h.humanName == "Head").boneName;
+            head = model.GetComponentsInChildren<Transform>().First(t => t.name == bone);
+        }
+        else head = model.GetComponentsInChildren<Transform>().First(t => t.name.EndsWith("Head"));
+
+        var health = root.GetComponent<EnemyHealth>(); health.config = cfg; health.headBone = head;
+        var brain = root.GetComponent<EnemyBrain>(); brain.config = cfg; brain.animator = animator;
+        var capsule = root.GetComponent<CapsuleCollider>(); capsule.height = Mathf.Max(1.6f, height); capsule.center = Vector3.up * capsule.height * .5f;
+        var agent = root.GetComponent<NavMeshAgent>(); agent.height = capsule.height;
+        var bar = root.GetComponent<EnemyHealthBar>(); bar.label = label;
+        root.name = name;
+        log.AppendLine(name + " height " + height.ToString("0.00") + " head " + head.name + " avatar " + animator.avatar.name + " human " + animator.avatar.isHuman + " ctrl " + controller.name);
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, Enemies + "Prefabs/" + name + ".prefab");
+        PrefabUtility.UnloadPrefabContents(root);
+        return prefab;
+    }
+}

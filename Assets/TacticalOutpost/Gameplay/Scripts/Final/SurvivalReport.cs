@@ -76,7 +76,7 @@ namespace Outpost.Final
             {
                 Label(ledger,text,x+width*.5f,y,width,size*1.48f,size,color,mono,TextAnchor.MiddleLeft);
             }
-            string map = FinalMode.SelectedMap == FinalMode.Map.Industrial ? "INDUSTRIAL OUTPOST" : "BLACKOUT CITY";
+            string map = FinalMode.SelectedMap == FinalMode.Map.Industrial ? "INDUSTRIAL OUTPOST" : "DEAD DISTRICT";
             Left("BLACKOUT    /    AFTER ACTION REPORT",-854,436,23,Amber,true);
             var verdict = Label(ledger,extracted ? "EXTRACTED" : lostGrid ? "GRID LOST" : "OPERATOR DOWN",
                 -384,322,950,172,125,Ivory,false,TextAnchor.MiddleLeft);
@@ -87,7 +87,7 @@ namespace Outpost.Final
             Left(map,-430,208,21,Muted,true,430);
             Left($"{score:N0} <size=32>PTS</size>",-854,97,84,Amber,false,580);
             Label(ledger,$"PERSONAL BEST\n<size=32><color=#FFFFFF>{Mathf.Max(score,best):N0}</color></size>",-173,96,304,94,19,Muted,true,TextAnchor.MiddleRight);
-            string[] names = {"WAVE","ELIMINATIONS","ACCURACY","TIME HELD"};
+            string[] names = {Endless ? "ROUNDS" : "WAVE","ELIMINATIONS","ACCURACY",Endless ? "TIME ALIVE" : "TIME HELD"};
             string[] values = {wave.CurrentWave.ToString("00"),w.kills.ToString(),w.Accuracy.ToString("0%"),Clock(runTime)};
             for(int i=0;i<4;i++)
             {
@@ -96,8 +96,8 @@ namespace Outpost.Final
                 Left(names[i],x,-20,20,Muted,true,210);
                 Left(values[i],x,-81,54,Ivory,false,209);
             }
-            string[] titles={"WAVES CLEARED","BEST CHAIN","MEDALS","RELAYS","VIPER KILLS","ASSISTS","REVIVES","GRID LOSS"};
-            int[] totals={completed,bestChain,medalCount,restored,w.allyKills,assists,saves,Mathf.RoundToInt(w.generatorLoss)};
+            string[] titles={"WAVES CLEARED","BEST CHAIN","MEDALS","RELAYS","VIPER KILLS","ASSISTS","REVIVES",Endless ? "UPGRADES BOUGHT" : "GRID LOSS"};
+            int[] totals={completed,bestChain,medalCount,restored,w.allyKills,assists,saves,Endless ? bought : Mathf.RoundToInt(w.generatorLoss)};
             for(int i=0;i<8;i++)
             {
                 float x=-854+i%2*442, y=-167-i/2*51;
@@ -110,7 +110,7 @@ namespace Outpost.Final
             Block(panel,"Rule",0,-432,1708,1,Rule);
             Key(panel,"ENTER","REDEPLOY",-854,-476,true);
             Key(panel,"B","MAIN MENU",-584,-476);
-            Label(panel,"FINAL OPERATION    /    ENDLESS SURVIVAL",519,-476,670,42,19,Muted,true,TextAnchor.MiddleRight);
+            Label(panel,Endless ? "DEAD DISTRICT    /    ENDLESS SURVIVAL" : "FINAL OPERATION    /    ENDLESS SURVIVAL",519,-476,670,42,19,Muted,true,TextAnchor.MiddleRight);
         }
     }
 }

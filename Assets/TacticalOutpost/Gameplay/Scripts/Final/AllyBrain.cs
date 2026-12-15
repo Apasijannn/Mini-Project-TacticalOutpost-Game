@@ -299,6 +299,13 @@ namespace Outpost.Final
             Vector3 dest = transform.position;
             switch (Action)
             {
+                case AllyAction.Defend when session.Endless && player != null && !player.IsDead:
+                case AllyAction.Intercept when session.Endless && player != null && !player.IsDead:
+                    // Endless city: nothing to guard but the player. Cover them from a few metres away.
+                    Claim(null);
+                    Vector3 away = Flat(transform.position - player.transform.position);
+                    dest = player.transform.position + (away.sqrMagnitude > 0.1f ? away.normalized : -player.transform.forward) * 5f;
+                    break;
                 case AllyAction.Defend:
                     Claim(session.BestPoint(this, false));
                     dest = HoldPoint != null ? HoldPoint.position : session.GroundCenter;

@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 2866888963074434340}
   - component: {fileID: 2694375204793799742}
   - component: {fileID: 4872708339884353593}
-  - component: {fileID: 1963481218372563902}
+  - component: {fileID: 7028550963094117519}
   m_Layer: 0
   m_Name: CityPickup
   m_TagString: Untagged
@@ -95,8 +95,8 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!65 &1963481218372563902
-BoxCollider:
+--- !u!64 &7028550963094117519
+MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -113,6 +113,7 @@ BoxCollider:
   m_IsTrigger: 0
   m_ProvidesContacts: 0
   m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 2.41744, y: 1.6017869, z: 6.9564557}
-  m_Center: {x: 0, y: 0.8008934, z: 0}
+  serializedVersion: 5
+  m_Convex: 1
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 4300000, guid: 26b70ff4675d6944a9697e126eae0710, type: 2}

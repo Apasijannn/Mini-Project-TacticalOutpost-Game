@@ -69,6 +69,8 @@ namespace Outpost.Enemy
         public static readonly List<IAllyTarget> Allies = new List<IAllyTarget>();
         /// <summary>Penembak saat ini bila bukan player (diisi sekutu tepat sebelum TakeDamage, lalu dikosongkan).</summary>
         public static IAllyTarget DamageSource;
+        /// <summary>Endless survival (Final Operation, city): no objective to defend, every zombie always knows where the player is.</summary>
+        public static bool Hunt;
         IAllyTarget allyTarget, provokedAlly;
         float allyProvokedUntil = -1f, allyShotUntil = -1f;
 
@@ -78,6 +80,14 @@ namespace Outpost.Enemy
         static readonly int pDie = Animator.StringToHash("Die");
         static readonly int pDeathType = Animator.StringToHash("DeathType");
         static readonly int pAltWalk = Animator.StringToHash("AltWalk");
+        static readonly int pThrow = Animator.StringToHash("Throw");
+
+        // ---- ranged zombies (config.throwProjectile set)
+        Transform hand;
+        RockProjectile heldRock;
+        Transform throwAt;
+        bool throwing, hasThrowTrigger;
+        float nextThrow;
 
         void Awake()
         {
@@ -101,6 +111,16 @@ namespace Outpost.Enemy
                 animator.applyRootMotion = false;
                 animator.speed = config.animSpeed;
                 animator.SetBool(pAltWalk, Random.value < 0.5f);
+                foreach (var p in animator.parameters) if (p.nameHash == pThrow) hasThrowTrigger = true;
+            }
+            if (config.throwProjectile != null)
+            {
+                hand = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
+                if (hand == null)
+                    foreach (var t in GetComponentsInChildren<Transform>())
+                        if (t.name.EndsWith("RightHand") || t.name.EndsWith("Hand_R") || t.name.EndsWith("R Hand")) { hand = t; break; }
+                if (hand == null) hand = transform;
+                nextThrow = Time.time + Random.Range(1.5f, 3f);
             }
             ApplyTint();
         }
@@ -154,6 +174,7 @@ namespace Outpost.Enemy
 
         void Update()
         {
+            if (heldRock != null && (!throwing || !pendingHit || state != State.AttackPlayer)) DropRock();
             if (state == State.Dead || !agent.enabled || !agent.isOnNavMesh) return;
             var deathView = PlayerDeathView.Instance;
             if (deathView != null && deathView.IsActive) { WatchFallenPlayer(deathView.transform); return; }
@@ -335,7 +356,8 @@ namespace Outpost.Enemy
                 if (s > bestGenScore) { bestGenScore = s; bestGen = g; }
             }
 
-            bool playerKnown = playerAlive && (playerVisible || mem || dPlayer < 5f);
+            bool playerKnown = playerAlive && (playerVisible || mem || dPlayer < 5f || Hunt);
+            if (Hunt && playerAlive && !playerVisible) lastKnownPos = playerTr.position;
             if (Screamer && !called && playerVisible && playerAlive)
             {
                 called = true;
@@ -353,6 +375,13 @@ namespace Outpost.Enemy
             if (committedGenerator != null && !committedGenerator.IsAlive) committedGenerator = null;
             if (committedGenerator != null) bestGen = committedGenerator;
             decisionGen = bestGen;
+            if (Hunt)
+            {
+                // The ally wins only when it is closer, in melee, or has just shot this zombie.
+                allyTarget = Allies.Count > 0 ? PickAlly(Mathf.Lerp(.55f, 1f, Mathf.Clamp01(1f - dPlayer / 30f))) : null;
+                wantsPlayer = closeThreat || playerKnown && allyTarget == null;
+                return;
+            }
             wantsPlayer = closeThreat || committedGenerator == null && playerKnown && (playerRequestOrder > 0 || playerScore > bestGenScore || bestGen == null);
             allyTarget = Allies.Count > 0 ? PickAlly(bestGen != null ? bestGenScore : 0f) : null;
         }
@@ -396,6 +425,7 @@ namespace Outpost.Enemy
         {
             if (targetType != TargetType.Ally) { ReleaseTarget(); targetType = TargetType.Ally; }
             Vector3 p = allyTarget.TargetTransform.position;
+            if (TryThrow(allyTarget.TargetTransform, 1.1f)) return;
             MoveTo(p, true);
             state = State.Chase;
             if (Flat(p - transform.position).magnitude <= config.attackRange && Mathf.Abs(p.y - transform.position.y) < 1.8f && Time.time >= nextAttackTime)
@@ -413,6 +443,7 @@ namespace Outpost.Enemy
                 SetTargetPlayer();
                 Vector3 dest = playerVisible ? playerTr.position : (mem ? lastKnownPos : playerTr.position);
                 if (!playerVisible && mem && Flat(dest - transform.position).magnitude < 1.6f) lastSeen = -999f;   // tiba di titik terakhir, tidak ada apa-apa
+                if (TryThrow(playerTr, 1.15f)) return;
                 MoveTo(dest, true);
                 state = State.Chase;
                 // serang bila dalam jangkauan
@@ -510,7 +541,8 @@ namespace Outpost.Enemy
         void TickAttack()
         {
             // menghadap target
-            Vector3 targetPos = targetType == TargetType.Ally && allyTarget != null ? allyTarget.TargetTransform.position
+            Vector3 targetPos = throwing && throwAt != null ? throwAt.position
+                : targetType == TargetType.Ally && allyTarget != null ? allyTarget.TargetTransform.position
                 : state == State.AttackPlayer && playerTr != null ? playerTr.position
                 : (targetGen != null ? targetGen.transform.position : transform.position + transform.forward);
             Vector3 dir = Flat(targetPos - transform.position);
@@ -528,8 +560,58 @@ namespace Outpost.Enemy
             }
         }
 
+        // ---------------------------------------------------------------- lemparan
+
+        /// <summary>Between min and max range, with a clear line from the hand: stop, wind up, and pick a rock.</summary>
+        bool TryThrow(Transform target, float height)
+        {
+            if (config.throwProjectile == null || Time.time < nextThrow || target == null) return false;
+            Vector3 aim = target.position + Vector3.up * height;
+            float d = Flat(aim - transform.position).magnitude;
+            if (d < config.throwMinRange || d > config.throwRange || Mathf.Abs(aim.y - transform.position.y) > 6f) return false;
+            Vector3 from = hand.position;
+            if (Physics.Linecast(from, aim, blockMask, QueryTriggerInteraction.Ignore)) { nextThrow = Time.time + .4f; return false; }
+
+            nextThrow = Time.time + config.throwCooldown * cooldownMul * Random.Range(.85f, 1.25f);
+            throwAt = target; throwing = true;
+            state = State.AttackPlayer;
+            agent.isStopped = true; agent.velocity = Vector3.zero;
+            float pace = Mathf.Max(.1f, config.animSpeed);
+            hitTime = Time.time + config.throwRelease / pace;
+            stateTimer = config.throwRelease / pace + .5f;
+            pendingHit = true;
+            nextAttackTime = Mathf.Max(nextAttackTime, Time.time + stateTimer);
+            if (animator != null) animator.SetTrigger(hasThrowTrigger ? pThrow : pAttack);
+            heldRock = RockProjectile.Hold(config.throwProjectile, hand, config.throwRockScale);
+            return true;
+        }
+
+        void ReleaseRock()
+        {
+            throwing = false;
+            if (heldRock == null) return;
+            var rock = heldRock; heldRock = null;
+            if (throwAt == null || !throwAt.gameObject.activeInHierarchy) { rock.Drop(); return; }
+            Vector3 from = rock.transform.position;
+            Vector3 aim = throwAt.position + Vector3.up * (throwAt == playerTr ? 1.15f : 1.1f);
+            Vector2 miss = Random.insideUnitCircle * config.throwSpread * Flat(aim - from).magnitude / 10f;
+            aim += new Vector3(miss.x, miss.y * .5f, miss.y);
+            // Ballistic arc with a fixed flat speed: time of flight from the flat distance, vertical speed from the drop.
+            Vector3 flat = Flat(aim - from);
+            float time = Mathf.Max(.15f, flat.magnitude / Mathf.Max(1f, config.throwSpeed));
+            Vector3 v = flat / time + Vector3.up * ((aim.y - from.y) / time - .5f * Physics.gravity.y * time);
+            rock.Launch(v, config.throwDamage);
+        }
+
+        void DropRock()
+        {
+            if (heldRock != null) heldRock.Drop();
+            heldRock = null; throwing = false;
+        }
+
         void ApplyHit()
         {
+            if (throwing) { ReleaseRock(); return; }
             if (targetType == TargetType.Ally)
             {
                 if (allyTarget == null || !allyTarget.IsTargetable) return;
@@ -611,6 +693,7 @@ namespace Outpost.Enemy
             active.Remove(this); nextAllocation = -1f;
             state = State.Dead;
             pendingHit = false;
+            DropRock();
             ReleaseTarget();
             if (agent.enabled) { agent.isStopped = true; agent.enabled = false; }
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;

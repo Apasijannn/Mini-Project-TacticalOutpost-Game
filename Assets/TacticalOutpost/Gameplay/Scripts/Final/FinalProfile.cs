@@ -62,7 +62,11 @@ namespace Outpost.Final
             new VariantWeight { id = "runner",   weight = new Vector2(1.5f, 3f) },
             new VariantWeight { id = "skinless", weight = new Vector2(1f, 3f) },
             new VariantWeight { id = "bloater",  weight = new Vector2(0.8f, 2f) },
+            new VariantWeight { id = "female",   weight = new Vector2(1f, 2.2f) },
+            new VariantWeight { id = "ghoul",    weight = new Vector2(0.4f, 1.8f) },
         };
+        [Tooltip("Dead District only: extra zombies added to the runtime catalog (female zombie, rock-throwing ghoul).")]
+        public Outpost.Enemy.EnemyVariant[] cityVariants;
 
         [Header("Spare fuses")]
         [Min(1f)] public float fuseIntermissionSeconds = 8f;

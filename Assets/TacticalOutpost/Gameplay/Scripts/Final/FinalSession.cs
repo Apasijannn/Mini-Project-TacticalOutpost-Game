@@ -39,13 +39,16 @@ namespace Outpost.Final
         public TacticalPoints.Result Tactical { get; private set; }
         public PerformanceTracker Tracker { get; private set; }
         public GeneratorHealth Generator { get { foreach (var g in GeneratorHealth.All) if (g != null && g.IsAlive) return g; return GeneratorHealth.All.Count > 0 ? GeneratorHealth.All[0] : null; } }
-        public Vector3 GeneratorPosition { get { var g = Generator; return g != null ? g.transform.position : Vector3.zero; } }
+        /// <summary>Dead District: endless survival, no generator. The armory in the plaza is the centre of the map.</summary>
+        public bool Endless => FinalMode.SelectedMap == FinalMode.Map.City;
+        static Vector3 Armory { get { var pcg = PCG.PcgSession.Instance; return pcg != null && pcg.Arena != null ? pcg.Arena.generatorPos : Vector3.zero; } }
+        public Vector3 GeneratorPosition { get { var g = Generator; return g != null ? g.transform.position : Armory; } }
         /// <summary>Pusat generator di permukaan tanah (rata-rata tinggi attack point).</summary>
         public Vector3 GroundCenter
         {
             get
             {
-                var g = Generator; if (g == null) return Vector3.zero;
+                var g = Generator; if (g == null) return Armory;
                 Vector3 c = g.transform.position; float y = 0f; int n = 0;
                 foreach (var ap in g.AttackPoints) if (ap != null) { y += ap.position.y; n++; }
                 if (n > 0) c.y = y / n;
@@ -95,12 +98,19 @@ namespace Outpost.Final
         {
             // tunggu IndustrialGameSession selesai memuat map dan menyalakan sistem gameplay
             float timeout = Time.time + 30f;
-            while ((WaveDirector.Instance == null || PlayerHealth.Instance == null || GeneratorHealth.All.Count == 0) && Time.time < timeout) yield return null;
+            while ((WaveDirector.Instance == null || PlayerHealth.Instance == null || GeneratorHealth.All.Count == 0 && !Endless) && Time.time < timeout) yield return null;
             wave = WaveDirector.Instance;
             if (wave == null) { Debug.LogError("[FINAL] WaveDirector tidak ditemukan; mode Final tidak aktif.", this); yield break; }
             yield return null;                                               // biarkan NavMesh & WaveDirector.Start selesai
 
             Profile = FinalProfile.Load();
+            if (Endless)
+            {
+                // Nothing to defend: the DDA rates the player on accuracy, damage taken and kill rate only.
+                Profile = Instantiate(Profile);
+                Profile.generatorLossWeight = 0;
+                EnemyBrain.Hunt = true;
+            }
             DdaEnabled = Profile.ddaEnabled;
             Seed = FinalMode.SelectedMap == FinalMode.Map.City
                 ? PCG.PcgSession.Instance.Seed : FinalMode.NextSeed(Profile);
@@ -116,6 +126,9 @@ namespace Outpost.Final
             {
                 runtimeCatalog = Instantiate(wave.catalog); runtimeCatalog.name = "EnemyCatalog (Final runtime)";
                 runtimeCatalog.variants = wave.catalog.variants.Select(v => new EnemyVariant { id = v.id, prefab = v.prefab, kind = v.kind, minWave = v.minWave, maxWave = v.maxWave, weight = v.weight }).ToList();
+                if (Endless && Profile.cityVariants != null)        // the city's own horde: female zombies and rock-throwing ghouls
+                    runtimeCatalog.variants.AddRange(Profile.cityVariants.Where(v => v != null && v.prefab != null)
+                        .Select(v => new EnemyVariant { id = v.id, prefab = v.prefab, kind = v.kind, minWave = v.minWave, maxWave = v.maxWave, weight = v.weight }));
                 wave.catalog = runtimeCatalog;
                 originalWeights = runtimeCatalog.variants.Select(v => v.weight).ToArray();
                 var normal = runtimeCatalog.variants.FirstOrDefault(v => v.prefab != null && v.kind == EnemyKind.Normal);
@@ -140,7 +153,7 @@ namespace Outpost.Final
 
             BuildUi();
             var blackout = DynamicBlackoutSystem.EnsureInstalled();
-            gameObject.AddComponent<FinalGridFuses>().Bind(this, wave, blackout, canvas.transform);
+            if (!Endless) gameObject.AddComponent<FinalGridFuses>().Bind(this, wave, blackout, canvas.transform);
             gameObject.AddComponent<FinalBarrelSet>().Bind(this, wave);
             gameObject.AddComponent<FinalDebugView>();
             wave.Survival = gameObject.AddComponent<SurvivalRun>();
@@ -153,7 +166,7 @@ namespace Outpost.Final
 
         void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this) { Instance = null; EnemyBrain.Hunt = false; }
             EnemyHealth.AnySpawned -= OnEnemySpawned;
             if (wave != null) { wave.OnWavePreparing -= PrepareWave; wave.OnWaveStarted -= StartEvent; wave.OnDefeat -= OnDefeat; wave.OnVictory -= OnVictory; }
             ClearEventEffects();

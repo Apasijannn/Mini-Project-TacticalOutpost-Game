@@ -219,7 +219,7 @@ namespace Outpost.Enemy
                     lanes = lanes.OrderBy(_ => UnityEngine.Random.value).Take(Survival.BossCount).ToArray();
                     Survival.BossWarning();
                 }
-                Banner(lanes.Length > 1 ? "BOSSES INBOUND" : "BOSS INBOUND", "Heavy contact approaching. Protect the generator!", Mathf.Max(3f, bossDelay), true);
+                Banner(lanes.Length > 1 ? "BOSSES INBOUND" : "BOSS INBOUND", GeneratorHealth.All.Count > 0 ? "Heavy contact approaching. Protect the generator!" : "Heavy contact approaching. Keep moving!", Mathf.Max(3f, bossDelay), true);
                 yield return new WaitForSeconds(bossDelay);
                 if (ended) yield break;
                 foreach (var lane in lanes)
@@ -416,10 +416,15 @@ namespace Outpost.Enemy
                 if (Survival != null)
                     waveText.text = CurrentWave == 0 ? "ENDLESS SURVIVAL" :
                         $"<size=22>ENDLESS    /    </size>WAVE  <color=#FF913D>{CurrentWave:00}</color>";
-                countText.text = CurrentWave == 0 ? "PROTECT THE GENERATOR" :
+                countText.text = CurrentWave == 0 ? (GeneratorHealth.All.Count > 0 ? "PROTECT THE GENERATOR" : "SURVIVE THE NIGHT") :
                     $"CONTACTS {alive:00}   /   " + (seconds >= 0 ? $"NEXT {seconds / 60:00}:{seconds % 60:00}" : "FINAL WAVE");
                 if (Survival != null && CurrentPhase == Phase.Spawning && seconds == 0)
                     countText.text = $"CONTACTS {alive:00}   /   INBOUND {Survival.RemainingNormal:00}";
+            }
+            if (gridLabel.gameObject.activeSelf && GeneratorHealth.All.Count == 0 && Survival != null)
+            {
+                gridLabel.gameObject.SetActive(false);                      // endless city: no generator bar
+                gridBar.transform.parent.gameObject.SetActive(false);
             }
             if (GeneratorHealth.All.Count > 0 && GeneratorHealth.All[0] != null)
             {

@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 427c542ba6cd2784ab2c41a7a29c8268, type: 3}
+  m_Name: Zombie_Female
+  m_EditorClassIdentifier: Assembly-CSharp::Outpost.Enemy.EnemyConfig
+  displayName: Female Zombie
+  kind: 0
+  maxHealth: 95
+  walkSpeed: 1.15
+  runSpeed: 3.25
+  acceleration: 10
+  angularSpeed: 220
+  attackDamage: 9
+  attackRange: 1.6
+  attackCooldown: 1.5
+  attackHitDelay: 0.45
+  generatorDamageMultiplier: 1.5
+  sightRadius: 22
+  sightFov: 150
+  closeSenseRadius: 3
+  hearingMultiplier: 1
+  memoryTime: 8
+  headshotMultiplier: 3
+  canStagger: 1
+  staggerThreshold: 0.12
+  staggerDuration: 0.35
+  visualScale: 1
+  animSpeed: 1
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  corpseTime: 6
+  screamOnSpawn: 0
+  screamDuration: 2.4
+  enrageHealthFraction: 0.5
+  enrageSpeedMultiplier: 1.3
+  enrageCooldownMultiplier: 0.7
+  throwProjectile: {fileID: 1604413879457636381, guid: 7cb1a6b5b01d08b449d57dfddf54dd44, type: 3}
+  throwRange: 15
+  throwMinRange: 5
+  throwCooldown: 5.2
+  throwDamage: 9
+  throwSpeed: 14
+  throwRelease: 0.5
+  throwSpread: 0.7
+  throwRockScale: 0.24

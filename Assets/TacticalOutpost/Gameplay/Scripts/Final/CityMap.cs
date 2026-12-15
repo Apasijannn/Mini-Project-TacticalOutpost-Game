@@ -28,7 +28,7 @@ namespace Outpost.Final
             public GameObject flankGate;      // closed unless PCG opens this flank
         }
 
-        public Transform generator, playerSpawn, layoutRoot;
+        public Transform generator, playerSpawn, layoutRoot;      // generator = the armory in the plaza (field name kept for the scene data)
         public Lane[] lanes;
         public Transform[] slots;
         public GameObject[] kits;
@@ -106,6 +106,12 @@ namespace Outpost.Final
                         var kit = kits[rng.Next(kits.Length)];
                         if (placed.Any(p => p.slot == slot || Flat(p.go.transform.position - at).magnitude < spacing)) { Reject("Spacing"); continue; }
                         if (Frozen(at)) { Reject("NearPeople"); continue; }
+                        // The jittered spot first, then the surveyed slot itself.
+                        if (!Fits(kit, ref at, yaw, out string misfit))
+                        {
+                            at = slot.position; yaw = slot.eulerAngles.y;
+                            if (!Fits(kit, ref at, yaw, out _)) { Reject(misfit); continue; }
+                        }
                         placed.Add(new Placed { slot = slot, go = Build(kit, at, yaw) });
                     }
                 Physics.SyncTransforms();
@@ -120,11 +126,39 @@ namespace Outpost.Final
 
         GameObject Build(GameObject kit, Vector3 at, float yaw)
         {
-            Vector3 up = Vector3.up;
-            if (Physics.Raycast(at + Vector3.up * 6, Vector3.down, out var hit, 14, 1 << 13)) { at = hit.point; up = hit.normal; }
-            var go = Instantiate(kit, at, Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0, yaw, 0), layoutRoot);
+            var go = Instantiate(kit, at, Quaternion.Euler(0, yaw, 0), layoutRoot);
             go.name = kit.name; go.SetActive(true);
+            Physics.SyncTransforms();                          // the next kit's overlap test must see this one
             return go;
+        }
+
+        const int Solid = 1 | 1 << 13;
+
+        /// <summary>
+        /// A kit stands only on flat, open street: every point of its footprint has ground within a few centimetres
+        /// (no stairs, kerbs or ramps under it, so nothing hangs in the air) and its volume touches no wall, prop or
+        /// other barricade. On success 'at' is moved down to the lowest ground point, so no part floats.
+        /// </summary>
+        public static bool Fits(GameObject kit, ref Vector3 at, float yaw, out string why)
+        {
+            var box = kit.GetComponent<NavMeshObstacle>();
+            Vector3 size = box != null ? box.size : new Vector3(4, 1.2f, 2), center = box != null ? box.center : Vector3.up * .6f;
+            var turn = Quaternion.Euler(0, yaw, 0);
+            float low = float.MaxValue, high = float.MinValue;
+            for (int i = -2; i <= 2; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    var p = at + turn * new Vector3(center.x + i * size.x * .24f, 0, center.z + j * size.z * .47f);
+                    if (!Physics.Raycast(p + Vector3.up * 2.2f, Vector3.down, out var h, 4.5f, Solid, QueryTriggerInteraction.Ignore) || h.normal.y < .97f)
+                    { why = "Uneven"; return false; }
+                    low = Mathf.Min(low, h.point.y); high = Mathf.Max(high, h.point.y);
+                }
+            if (high - low > .09f) { why = "Uneven"; return false; }
+            at.y = low;
+            var middle = at + turn * new Vector3(center.x, 0, center.z) + Vector3.up * (.16f + size.y * .5f);
+            if (Physics.CheckBox(middle, new Vector3(size.x * .5f + .25f, size.y * .5f, size.z * .5f + .25f), turn, Solid, QueryTriggerInteraction.Ignore))
+            { why = "Blocked"; return false; }
+            why = null; return true;
         }
 
         static void Discard(GameObject go) { go.SetActive(false); Destroy(go); }

@@ -153,8 +153,8 @@ public static partial class BlackoutCityBuilder
                 var o = new GameObject(name + (burnt ? "_Burnt" : ""));
                 o.AddComponent<MeshFilter>().sharedMesh = full;
                 o.AddComponent<MeshRenderer>().sharedMaterials = byMat.Keys.Select(m => burnt ? Burnt(m.name + "_Burnt", m) : m).ToArray();
-                var b = full.bounds; var box = o.AddComponent<BoxCollider>();
-                box.center = new Vector3(0, b.size.y * .3f, 0); box.size = new Vector3(b.size.x * .86f, b.size.y * .6f, b.size.z * .96f);
+                // Hull of the real body: the roof, bonnet and bed carry the player instead of a box at 60% height.
+                var hull = o.AddComponent<MeshCollider>(); hull.sharedMesh = full; hull.convex = true;
                 PrefabUtility.SaveAsPrefabAsset(o, Out3 + o.name + ".prefab"); Object.DestroyImmediate(o);
             }
             log.AppendLine(name + " tris=" + full.triangles.Length / 3 + " sub=" + full.subMeshCount + " size=" + full.bounds.size + " mats=" + string.Join(",", byMat.Keys.Select(m => m.name)));
@@ -203,13 +203,24 @@ public static partial class BlackoutCityBuilder
         go.transform.rotation = Quaternion.Euler(0, 0, tilt) * prefab.transform.rotation;
         go.transform.localScale = prefab.transform.localScale * scale * (1 + J(.03f));
         Physics.SyncTransforms();
-        var b = Outpost.PCG.PcgArena.Measure(go);
+        var b = Tight(go);
         x += J(messy * .04f); z += J(messy * .04f);
         go.SetActive(false); Physics.SyncTransforms();
         Vector3 n = Vector3.up, p = new Vector3(x, 0, z);
         if (Physics.Raycast(new Vector3(x, 9.5f, z), Vector3.down, out var h, 30, solidMask)) { p = h.point; if (h.normal.y > .9f) n = h.normal; }
-        go.SetActive(true);
         var turn = Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0, yaw + J(messy), 0);
+        // Ground under the whole footprint, not only the middle: on a kerb or a step the prop rests on the highest point.
+        float lift = 0, low = 0;
+        for (int i = -1; i <= 1; i++)
+            for (int k = -1; k <= 1; k++)
+            {
+                var q = p + turn * new Vector3(i * b.extents.x * .8f, 0, k * b.extents.z * .8f);
+                if (!Physics.Raycast(q + Vector3.up * .45f, Vector3.down, out var g, 3, solidMask)) continue;     // from kerb height: walls and props next to it are not floor
+                lift = Mathf.Max(lift, g.point.y - p.y); low = Mathf.Min(low, g.point.y - p.y);
+            }
+        if (low < -.25f && solid) uneven.Add(go.name + " (" + x.ToString("0.0") + "," + z.ToString("0.0") + ") overhang " + (-low).ToString("0.00"));
+        p.y += lift;
+        go.SetActive(true);
         go.transform.rotation = turn * go.transform.rotation;
         go.transform.position = p + turn * (go.transform.position - new Vector3(b.center.x, b.min.y + sink, b.center.z));
         foreach (var rb in go.GetComponentsInChildren<Rigidbody>()) Object.DestroyImmediate(rb);
@@ -218,6 +229,23 @@ public static partial class BlackoutCityBuilder
         foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) if (solid) GameObjectUtility.SetStaticEditorFlags(r.gameObject, StaticEditorFlags.BatchingStatic);
         Physics.SyncTransforms();
         return go;
+    }
+
+    static readonly List<string> uneven = new List<string>();
+
+    /// Bounds from the vertices. Renderer.bounds is the box of a rotated box: on a bike lying on its side it reaches
+    /// far below the real mesh, and the bike ends up floating above the road.
+    static Bounds Tight(GameObject go)
+    {
+        bool any = false; var b = new Bounds();
+        foreach (var f in go.GetComponentsInChildren<MeshFilter>())
+        {
+            var r = f.GetComponent<Renderer>(); var mesh = f.sharedMesh;
+            if (mesh == null || r == null || !r.enabled || r.name.ToLower().Contains("beam") || r.name.ToLower().Contains("dust")) continue;
+            var m = f.transform.localToWorldMatrix;
+            foreach (var v in mesh.vertices) { var w = m.MultiplyPoint3x4(v); if (!any) { b = new Bounds(w, Vector3.zero); any = true; } else b.Encapsulate(w); }
+        }
+        return any ? b : Outpost.PCG.PcgArena.Measure(go);
     }
 
     static Transform Root(string name, Transform parent = null)
@@ -259,7 +287,7 @@ public static partial class BlackoutCityBuilder
 
     public static string Dress()
     {
-        rng = new System.Random(2612); AssetDatabase.Refresh();
+        rng = new System.Random(2612); AssetDatabase.Refresh(); uneven.Clear();
         foreach (var n in new[] { "Dressing", "Atmosphere", "Grid", "Gameplay" }) { var old = GameObject.Find(n); if (old) Object.DestroyImmediate(old); }
         Physics.SyncTransforms();
         var dress = Root("Dressing");
@@ -295,12 +323,12 @@ public static partial class BlackoutCityBuilder
         Put(camp, Drum4, 39.8f, 12.6f, 22); Put(camp, Drum, 38.2f, 11.6f, 0); Put(camp, DumpE, 52.5f, -9.4f, 97); Put(camp, Pal, 35.6f, 8.2f, 60, 1, 0, 0, 20);
         Put(camp, FireA, 27.2f, -6.2f, 40); Put(camp, FireC, 47.8f, 3.4f, 10);
         foreach (var q in new[] { (59.5f, 11.8f, 84f), (60.6f, 3.2f, 98f), (59.8f, -5.6f, 87f), (60.4f, -13.2f, 92f) }) Put(camp, rng.Next(2) == 0 ? Box1 : Box2, q.Item1, q.Item2, q.Item3);
-        Put(camp, Box2, 60.2f, -1.2f, 93); Put(camp, Jersey2, 55.2f, 6.5f, 70); Put(camp, Jersey1, 54.6f, 10.6f, 96);
+        Put(camp, Box2, 60.2f, -1.2f, 93); Put(camp, Jersey2, 55.2f, 6.5f, 70); Put(camp, Jersey1, 53.0f, 10.4f, 96);
 
         // --- North avenue: pile-up, then a roadblock the horde leaks through
         var n1 = Root("North avenue", dress);
         Wreck(n1, TruckB, 8.6f, 41.5f, 24, true); Wreck(n1, TruckB, -4.4f, 54.4f, 152, false); Wreck(n1, Truck, -3.6f, 29.5f, 196, false); Put(n1, BikeB, 1.2f, 35.4f, 70, 1, 78, .12f); Put(n1, Dump, -5.8f, 35.6f, 84);
-        Put(n1, Jersey1, -4.6f, 61.6f, 8); Put(n1, Jersey3, -7.4f, 60.4f, -38); Put(n1, Jersey2, 9.2f, 62.0f, -12); Put(n1, Jersey1, 12.9f, 61.2f, 10); Put(n1, Hog, -1.2f, 59.4f, 30); Put(n1, Hog, 7.0f, 59.0f, 66); Put(n1, Wire, 10.8f, 58.6f, 14);
+        Put(n1, Jersey1, -4.6f, 61.6f, 8); Put(n1, Jersey3, -6.6f, 59.0f, -38); Put(n1, Jersey2, 9.2f, 62.0f, -12); Put(n1, Jersey1, 12.9f, 61.2f, 10); Put(n1, Hog, -1.2f, 59.4f, 30); Put(n1, Hog, 7.0f, 59.0f, 66); Put(n1, Wire, 10.8f, 58.6f, 14);
         Put(n1, Box1, -13.6f, 62.4f, -7); Put(n1, Box2, -21.8f, 63.2f, 5); Put(n1, Dump, -26.4f, 60.2f, 70);
         Put(n1, DumpE, 19.0f, 61.8f, 12); Put(n1, Box2, 25.2f, 62.2f, -6); Put(n1, Box1, 37.6f, 62.6f, 9); Put(n1, Dump, 43.6f, 61.0f, 20);
         Put(n1, Crate, -10.4f, 47.2f, 22); Put(n1, FireB, 13.4f, 49.4f, 0); Put(n1, FireA, -12.8f, 30.6f, 0);
@@ -310,8 +338,8 @@ public static partial class BlackoutCityBuilder
         Wreck(s1, TruckB, -3.6f, -37.6f, -18, true); Wreck(s1, Truck, 8.0f, -51.0f, 168, false); Wreck(s1, TruckB, 7.4f, -26.6f, 38, false); Put(s1, Bike, 2.2f, -30.8f, 110, 1, 76, .12f); Put(s1, Dump, 11.2f, -39.0f, 92);
         Put(s1, Jersey2, -7.4f, -60.4f, -10); Put(s1, Jersey1, -4.4f, -61.4f, 12); Put(s1, Jersey3, 8.4f, -61.0f, 18); Put(s1, Jersey2, 11.4f, -59.6f, -32); Put(s1, Hog, -2.2f, -58.4f, 20); Put(s1, Hog, 5.2f, -59.0f, 55); Put(s1, Wire, -6.6f, -57.2f, -12);
         Put(s1, Box2, -13.0f, -61.4f, 8); Put(s1, Box1, -31.4f, -61.8f, -5);
-        Put(s1, Box1, 19.6f, -61.0f, -8); Put(s1, Box2, 28.0f, -61.8f, 6); Put(s1, Box1, 36.4f, -61.2f, -4); Put(s1, Dump, 42.4f, -59.8f, 30);
-        Put(s1, FireC, 12.8f, -25.2f, 0); Put(s1, FireB, -9.4f, -49.6f, 0); Put(s1, Crate2, 13.2f, -46.4f, 30); Put(s1, PalSet, -9.2f, -28.8f, 12);
+        Put(s1, Box1, 19.6f, -61.0f, -8); Put(s1, Box2, 28.0f, -61.8f, 6); Put(s1, Box1, 36.4f, -61.2f, -4); Put(s1, Dump, 42.4f, -57.4f, 30);
+        Put(s1, FireC, 12.8f, -25.2f, 0); Put(s1, FireB, -9.4f, -49.6f, 0); Put(s1, Crate2, 13.2f, -46.4f, 30); Put(s1, PalSet, -6.0f, -28.8f, 12);
 
         // --- West street
         var w1 = Root("West street", dress);
@@ -348,7 +376,7 @@ public static partial class BlackoutCityBuilder
         BuildGrid(); Fires(dress);
         Atmosphere();
         EditorSceneManager.MarkSceneDirty(dress.gameObject.scene); EditorSceneManager.SaveScene(dress.gameObject.scene);
-        return "props " + dress.GetComponentsInChildren<MeshRenderer>().Length + " lights " + Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length;
+        return "uneven " + uneven.Count + ": " + string.Join("; ", uneven) + "\nprops " + dress.GetComponentsInChildren<MeshRenderer>().Length + " lights " + Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Length;
     }
 
     static void BuildGrid()
@@ -391,18 +419,22 @@ public static partial class BlackoutCityBuilder
             go.SetActive(true); Outpost.PCG.PcgArena.EnsureSolid(go);
             return go;
         }
-        Copy(env.generatorTemplate, "Generator (objective)", new Vector3(1, 0, 0), 90);
         foreach (var q in new[] { ("Corner Tower NE", 27.5f, 25f, 1f), ("Corner Tower SE", 27f, -24.5f, 1f), ("Corner Tower NW", -19.5f, 33f, .45f), ("Corner Tower SW", -24.5f, -50f, .45f) })
             foreach (var l in Copy(env.towerTemplate, q.Item1, new Vector3(q.Item2, 0, q.Item3), 0).GetComponentsInChildren<Light>()) { l.intensity *= q.Item4; l.range = 38; }
         foreach (var q in new[] { (31.5f, 12.4f, 1f), (49.5f, -5.5f, .8f), (13.6f, 16.4f, .8f), (-13.5f, -13f, .7f) })
             foreach (var l in Copy(env.lampTemplate, "Work light", new Vector3(q.Item1, 0, q.Item2), 180).GetComponentsInChildren<Light>()) { l.intensity *= q.Item3 * 2.6f; l.range = Mathf.Max(l.range, 3); }
-        EditorSceneManager.CloseScene(pcg, true);
-        // The generator stands on a poured pad instead of balancing on the crossing.
-        var pad = GameObject.CreatePrimitive(PrimitiveType.Cube); pad.name = "Generator pad"; pad.layer = 13; pad.transform.SetParent(grid); pad.transform.position = new Vector3(1, -.14f, 0); pad.transform.localScale = new Vector3(13.4f, .44f, 21.2f);
+        // Dead District has no generator: the poured pad in the junction carries the armory, where points buy upgrades.
+        var pad = GameObject.CreatePrimitive(PrimitiveType.Cube); pad.name = "Armory pad"; pad.layer = 13; pad.transform.SetParent(grid); pad.transform.position = new Vector3(1, -.14f, 0); pad.transform.localScale = new Vector3(13.4f, .44f, 21.2f);
         pad.GetComponent<MeshRenderer>().sharedMaterial = Mat("City Pad", "Universal Render Pipeline/Lit", null, m => { m.CopyPropertiesFromMaterial(AssetDatabase.LoadAssetAtPath<Material>("Assets/TacticalOutpost/Materials/Outpost_Concrete_Foundation.mat")); m.SetColor("_BaseColor", new Color(.42f, .42f, .41f)); m.SetFloat("_Smoothness", .55f); m.mainTextureScale = new Vector2(5, 7); Grime(m, 4, 1.4f, 1); });
-        foreach (var l in grid.Find("Generator (objective)").GetComponentsInChildren<Light>()) l.intensity *= .6f;
-        foreach (var b in grid.Find("Generator (objective)").GetComponentsInChildren<OutpostDustBeam>()) { b.density *= .55f; b.Refresh(); }
-        // Work lights give the base a readable, colder foreground against the red of the generator.
+        Physics.SyncTransforms();
+        var armory = Root("Armory (objective)", grid);
+        Put(armory, Crate2, 1, 0, 20); Put(armory, Crate, 1.15f, .1f, 64);                   // weapon crates, the second rests on the first
+        Put(armory, Bags, -1.6f, 1.6f, 15); Put(armory, Bags2, 3.4f, 1.8f, -30); Put(armory, PalSet, -1.8f, -1.6f, 40);
+        Put(armory, Drum, 3.3f, -1.5f, 0); Put(armory, Drum2, 3.9f, -.9f, 50); Put(armory, Genset, 1, -3.2f, 90); Put(armory, EBox, -.8f, -3.3f, 180);
+        Put(armory, Sand, -2.8f, 3.4f, 40); Put(armory, Sand, 4.8f, 3.2f, -40); Put(armory, Sand, -3.4f, -.2f, 92);
+        foreach (var l in Copy(env.lampTemplate, "Armory work light", new Vector3(4.9f, 0, -3.4f), 225).GetComponentsInChildren<Light>()) { l.intensity *= 2.2f; l.range = Mathf.Max(l.range, 3); }
+        Glow(armory, new Vector3(1, 2.7f, 0), new Color(1f, .62f, .25f), 9, 10, "Warm fire glow (armory)");     // battery lamp: not on the grid
+        EditorSceneManager.CloseScene(pcg, true);
         Physics.SyncTransforms();
         CityWindows(city); Wet(city);
     }
@@ -719,7 +751,7 @@ public static partial class BlackoutCityBuilder
         void Stick(string tex, float x, float y, float z, float yaw, float width, float roll = 0, bool paint = false)
         {
             var d = Quaternion.Euler(0, yaw, 0) * Vector3.forward; float gy = Ground(new Vector3(x, 0, z));
-            if (!Physics.Raycast(new Vector3(x, gy + y, z), d, out var h, 40, 1) || Mathf.Abs(h.normal.y) > .35f) { boardLog += "MISS " + tex + " " + x + "," + z + "\n"; return; }
+            if (!Physics.Raycast(new Vector3(x, gy + y, z), d, out var h, 40, 1) || Mathf.Abs(h.normal.y) > .35f || h.collider.GetComponentsInParent<Transform>().Any(t => t.name == "Armory (objective)")) { boardLog += "MISS " + tex + " " + x + "," + z + "\n"; return; }
             var t = AssetDatabase.LoadAssetAtPath<Texture2D>(Tex + tex + ".png"); float hgt = width * t.height / t.width;
             var go = GameObject.CreatePrimitive(paint ? PrimitiveType.Quad : PrimitiveType.Cube); Object.DestroyImmediate(go.GetComponent<Collider>()); go.name = tex; go.transform.SetParent(holder);
             go.transform.rotation = Quaternion.LookRotation(-h.normal, Vector3.up) * Quaternion.Euler(0, 0, roll + J(2) + (paint ? 0 : 180)); go.transform.position = h.point + h.normal * (paint ? .03f : .04f); go.transform.localScale = new Vector3(width, hgt, .03f);
@@ -758,7 +790,7 @@ public static partial class BlackoutCityBuilder
         // Warning beacons on the three roadblocks; CityMap blinks them.
         var amber = Mat("City Beacon", "Universal Render Pipeline/Lit", null, m => { m.SetColor("_BaseColor", new Color(1, .45f, .08f)); m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; m.SetColor("_EmissionColor", new Color(6, 2.1f, .25f)); });
         var beacons = Root("Beacons", root);
-        foreach (var q in new[] { (-7.4f, 60.4f), (12.9f, 61.2f), (-7.4f, -60.4f), (11.4f, -59.6f), (-73.4f, 5.6f), (-73.6f, -4.8f) })
+        foreach (var q in new[] { (-6.6f, 59.0f), (12.9f, 61.2f), (-7.4f, -60.4f), (11.4f, -59.6f), (-73.4f, 5.6f), (-73.6f, -4.8f) })
         { if (!Physics.Raycast(new Vector3(q.Item1, 9.5f, q.Item2), Vector3.down, out var h, 30, 1)) continue; var s = GameObject.CreatePrimitive(PrimitiveType.Sphere); Object.DestroyImmediate(s.GetComponent<Collider>()); s.name = "Beacon"; s.transform.SetParent(beacons); s.transform.position = h.point + Vector3.up * .07f; s.transform.localScale = new Vector3(.16f, .2f, .16f); s.GetComponent<MeshRenderer>().sharedMaterial = amber; Glow(s.transform, s.transform.position + Vector3.up * .25f, new Color(1, .5f, .1f), 9, 9, "Beacon glow"); }
     }
 
@@ -804,7 +836,7 @@ public static partial class BlackoutCityBuilder
             Physics.SyncTransforms();
             foreach (var rb in go.GetComponentsInChildren<Rigidbody>()) Object.DestroyImmediate(rb);
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) { GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0); if (t.gameObject.layer == 13) t.gameObject.layer = 0; }
-            var b = Outpost.PCG.PcgArena.Measure(go);
+            var b = Tight(go);
             go.transform.position += kit.transform.position + new Vector3(q.x - b.center.x, -b.min.y - .03f, q.z - b.center.z) - Vector3.zero;
             Outpost.PCG.PcgArena.EnsureSolid(go);
         }
@@ -836,7 +868,7 @@ public static partial class BlackoutCityBuilder
     {
         rng = new System.Random(77); log2 = "";
         var old = GameObject.Find("Gameplay");
-        var gen = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).First(t => t.name == "Generator (objective)");
+        var gen = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).First(t => t.name == "Armory (objective)");
         gen.SetParent(null, true); if (old) Object.DestroyImmediate(old);
         var root = Root("Gameplay"); gen.SetParent(root, true);
         Physics.SyncTransforms();
@@ -875,7 +907,7 @@ public static partial class BlackoutCityBuilder
         Wall(-10, 60.6f, 170, 1); Wall(-10, -59.6f, 170, 1); Wall(-73, 0, 1, 130); Wall(57.6f, 0, 1, 130);
 
         var map = root.gameObject.AddComponent<Outpost.Final.CityMap>();
-        map.generator = gen; map.groundY = Outpost.PCG.PcgArena.Measure(gen.gameObject).min.y + .08f; map.layoutRoot = Root("Generated layout", root);
+        map.generator = gen; map.groundY = Outpost.PCG.PcgArena.Measure(gen.gameObject).min.y; map.layoutRoot = Root("Generated layout", root);
         map.playerSpawn = Root("Player spawn", root); map.playerSpawn.SetPositionAndRotation(new Vector3(37, Ground(new Vector3(37, 0, .5f)), .5f), Quaternion.Euler(0, 270, 0));
 
         // --- lanes
@@ -982,6 +1014,22 @@ public static partial class BlackoutCityBuilder
     }
 
     public const string Out = "C:/Users/Lenovo/AppData/Local/Temp/claude/s/913841952633/scratchpad/";
+    /// Close-ups of the props the grounding check flagged (and the armory), for a look before the scene is accepted.
+    public static string Probe() { Shot("probe", new Vector3(10, 1.6f, 48.5f), Quaternion.Euler(-3, 202, 0), 60, false, 640, 400); return "ok"; }
+
+    public static string Check()
+    {
+        var sb = new System.Text.StringBuilder(); int i = 0;
+        foreach (var q in new[] { (31.4f, -8.7f), (52.4f, -9.4f), (59.4f, 11.9f), (53.0f, 10.4f), (-6.6f, 59.0f), (42.4f, -57.4f), (13.3f, -46.6f), (-6.0f, -28.8f), (-9.1f, -26f), (33.3f, 11.7f), (1.2f, 35.4f), (1f, 0f) })
+        {
+            float y = Physics.Raycast(new Vector3(q.Item1, 9.5f, q.Item2), Vector3.down, out var h, 30, solidMask) ? h.point.y : 0;
+            var p = new Vector3(q.Item1, y, q.Item2); var eye = p + new Vector3(4.2f, 2.4f, -4.2f);
+            Shot("u" + i, eye, Quaternion.LookRotation(p + Vector3.up * .5f - eye), 55, false, 640, 400);
+            sb.Append(i++ + " " + (h.collider ? h.collider.name : "-") + " y" + y.ToString("0.00") + "; ");
+        }
+        return sb.ToString();
+    }
+
     public static void Shot(string name, Vector3 p, Quaternion q, float size, bool ortho = false, int w = 1600, int h = 900)
     {
         var cam = new GameObject("shot").AddComponent<Camera>();

@@ -29,10 +29,15 @@ MonoBehaviour:
   generatorLossPerMinuteHigh: 150
   killsPerMinuteHigh: 20
   minShotsForAccuracy: 10
+  criticalHealth: 0.25
+  safeHealth: 0.6
+  criticalHealthScoreCap: 0.3
   zombieCountMultiplier: {x: 0.75, y: 1.3}
   spawnInterval: {x: 0.6, y: 0.3}
   enemyHealthMultiplier: {x: 0.85, y: 1.2}
   enemySpeedMultiplier: {x: 0.9, y: 1.1}
+  enemySightMultiplier: {x: 0.8, y: 1.2}
+  enemyCooldownMultiplier: {x: 1.2, y: 0.8}
   dropChance: {x: 0.4, y: 0.18}
   variantWeights:
   - id: walker
@@ -43,6 +48,23 @@ MonoBehaviour:
     weight: {x: 1, y: 3}
   - id: bloater
     weight: {x: 0.8, y: 2}
+  - id: female
+    weight: {x: 1, y: 2.2}
+  - id: ghoul
+    weight: {x: 0.4, y: 1.8}
+  cityVariants:
+  - id: female
+    prefab: {fileID: 2525227069260501168, guid: ced8dc31d0468ae46849c838a6b048f5, type: 3}
+    kind: 0
+    minWave: 2
+    maxWave: 3
+    weight: 1.4
+  - id: ghoul
+    prefab: {fileID: 117681786854532097, guid: 08f25970769acfd488d0df08f0cfd0ba, type: 3}
+    kind: 0
+    minWave: 3
+    maxWave: 3
+    weight: 0.9
   fuseIntermissionSeconds: 8
   fuseRepairAmount: 180
   fusePowerSeconds: 25
@@ -52,6 +74,13 @@ MonoBehaviour:
     radius: 6
     enemyDamage: 240
     playerDamage: 68
+  dynamicBlackoutEnabled: 1
+  blackoutTierFlickerLow: 0.75
+  blackoutTierFlickerHeavy: 0.5
+  blackoutTierChaos: 0.1
+  blackoutFlickerMultiplier: {x: 0.7, y: 1.45}
+  blackoutOffDurationMultiplier: {x: 0.6, y: 1.65}
+  blackoutThresholdShift: {x: -0.08, y: 0.08}
   eventBudgetBase: 0.5
   eventBudgetPerWave: 0.75
   eventBudgetByDifficulty: 2

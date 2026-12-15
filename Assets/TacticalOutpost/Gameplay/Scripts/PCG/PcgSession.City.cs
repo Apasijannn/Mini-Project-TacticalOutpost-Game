@@ -43,6 +43,8 @@ namespace Outpost.PCG
             var session = FinalProfile.Load();
             yield return LayoutCity(1, FinalMode.CarriedDifficulty ?? (session.ddaEnabled ? session.startDifficulty : .5f), new Vector3[0], null);
             ApplyToScene(Arena);
+            // Endless survival: the city has no generator. Its health, bar and attack ring stay out of the game.
+            var generator = FindInGame<GeneratorHealth>(); if (generator != null) generator.gameObject.SetActive(false);
             var area = FindInGame<PlayArea>(); if (area != null) { area.min = City.playMin; area.max = City.playMax; }
             var minimap = FindInGame<MinimapController>(); if (minimap != null) { minimap.mapCenter = new Vector3(-8, 0, 0); minimap.largeCamSize = 74; minimap.sunBoost = .75f; }   // wet paving is brighter from above than the outpost asphalt
 

@@ -17,6 +17,7 @@ namespace Outpost.Final
         static readonly Color Slate = new Color(.08f,.11f,.14f,.93f);
         Canvas hud;
         Transform live, dashboard, cards, radioBar, medalBar, evac;
+        TMP_Text offerTitle, armoryTag;
         TMP_Text subtitle, xp, objective, medalLabel, remaining, waypoint, rendezvous, status;
         TMP_Text metrics, plan, decisions, debugTitle, state;
         readonly TMP_Text[] perkTitle = new TMP_Text[3], perkDesc = new TMP_Text[3];
@@ -95,6 +96,7 @@ namespace Outpost.Final
             medalBar.gameObject.SetActive(false);
             waypoint = Label(Block(live,"Relay",0,0,272,44,Panel),"",0,0,266,58,19,Amber);
             rendezvous = Label(Block(live,"Exfil",0,0,272,44,Panel),"",0,0,266,58,19,Ally);
+            armoryTag = Label(Block(live,"Armory",0,0,272,44,Panel),"",0,0,266,58,19,Amber);
             status = Label(live,"",0,-320,680,42,22,Ally);
             BuildCards();
             BuildDashboard();
@@ -106,7 +108,8 @@ namespace Outpost.Final
         {
             cards = Block(live,"Field upgrades",0,-294,1090,164,Color.clear);
             var head = Block(cards,"Offer",0,70,1072,40,Ink);
-            Label(head,"FIELD UPGRADE",-328,0,375,40,24,Ivory,false,Left).characterSpacing=6;
+            offerTitle = Label(head,"FIELD UPGRADE",-328,0,375,40,24,Ivory,false,Left);
+            offerTitle.characterSpacing=6;
             remaining = Label(head,"",236,0,560,36,18,Amber,true,Right);
             countdown = Box("Countdown",head,new Vector2(0,0),Vector2.zero,new Vector2(1072,2),Amber);
             for(int i=0;i<3;i++)
@@ -135,6 +138,7 @@ namespace Outpost.Final
         static string PerkTitle(int i) => i < 6 ? Names[i] : i == 6 ? "TRAUMA KIT" : i == 7 ? "GRID PATCH" : "BOUNTY";
         void ShowCards()
         {
+            offerTitle.text = "FIELD UPGRADE";
             for (int i=0;i<3;i++)
             {
                 int id = (int)options[i];
@@ -171,9 +175,9 @@ namespace Outpost.Final
 
         void Draw()
         {
-            xp.text = $"<color=#FF983F>{score:N0}</color>   <size=19>PTS    <color=#FF943F>/</color>    {phase}</size>";
+            xp.text = $"<color=#FF983F>{(Endless ? points : score):N0}</color>   <size=19>PTS    <color=#FF943F>/</color>    {phase}</size>";
             objective.text = (mission ? $"{taskName}   {Mathf.CeilToInt(missionDeadline-Time.time):00}s" :
-                exitOpen ? "EXTRACTION AVAILABLE" : "HOLD THE GENERATOR") +
+                exitOpen ? "EXTRACTION AVAILABLE" : Endless ? "SURVIVE   /   ARMORY UPGRADES" : "HOLD THE GENERATOR") +
                 $"\n{Clock(Time.time-started)}  /  " + (Time.time-lastAssist < 2 ? "VIPER ASSIST  +50" :
                 Time.time-lastKill < 3.5f ? $"CHAIN  x{chain:00}" : "F10  DIRECTOR");
             medalBar.gameObject.SetActive(Time.time < medalUntil);
@@ -181,6 +185,16 @@ namespace Outpost.Final
             radioBar.gameObject.SetActive(Time.time < subtitleUntil);
             Marker(waypoint,mission,beacon,taskName,"T",taskHold/1.5f);
             Marker(rendezvous,exitOpen,exit,"EXTRACT","X",exitHold/3f);
+            // Armory waypoint: between rounds, or whenever the points cover the cheapest offer.
+            bool shop = Endless && !atArmory && (wave.CurrentPhase == WaveDirector.Phase.Cleared || points >= Cheapest());
+            Marker(armoryTag,shop,session.GroundCenter,"ARMORY","",0);
+            if (Endless && atArmory)
+            {
+                ShowArmory();
+                remaining.text = $"POINTS  <color=#FFFFFF>{points:N0}</color>    /    [3] [4] [5]  BUY";
+                remaining.color = Time.time - shopFlash < .6f ? Danger : Amber;
+                countdown.rectTransform.sizeDelta = new Vector2(1072,3);
+            }
             if (mission && exitOpen && Mathf.Abs(((RectTransform)waypoint.transform.parent).anchoredPosition.x - ((RectTransform)rendezvous.transform.parent).anchoredPosition.x) < 245 &&
                 Mathf.Abs(((RectTransform)waypoint.transform.parent).anchoredPosition.y - ((RectTransform)rendezvous.transform.parent).anchoredPosition.y) < 58)
                 ((RectTransform)rendezvous.transform.parent).anchoredPosition += Vector2.down * 60;
@@ -192,7 +206,7 @@ namespace Outpost.Final
             }
             bool down = ally != null && ally.Action == AllyAction.Down;
             status.text = down ? $"VIPER DOWN    /    {Vector3.Distance(player.transform.position,ally.transform.position):0} M    /    HOLD V    {lastRescue/1.5f:0%}" : "";
-            status.rectTransform.anchoredPosition = new Vector2(0,choosing ? -138 : -320);
+            status.rectTransform.anchoredPosition = new Vector2(0,choosing || Endless && atArmory ? -138 : -320);
             if (dashboard.gameObject.activeSelf) DrawDashboard();
         }
 
@@ -220,7 +234,7 @@ namespace Outpost.Final
                 Label(column,titles[i],36,220,448,54,32,Ivory,false,Left);
                 Block(column,"Line",0,175,490,1,Rule);
             }
-            string[] labels = { "ACCURACY","SURVIVAL","GRID","KILL RATE" };
+            string[] labels = { "ACCURACY","SURVIVAL",session.Endless ? "OBJECTIVE" : "GRID","KILL RATE" };
             for (int i=0;i<4;i++)
             {
                 float y = 138-i*44;
@@ -268,14 +282,15 @@ namespace Outpost.Final
             var values = new Vector4(c.accuracy,c.damage,c.generator,c.killRate);
             for (int i=0;i<4;i++)
             {
-                bars[i].rectTransform.sizeDelta = new Vector2(232 * values[i],8);
-                rates[i].text = $"{values[i]:0%}";
+                bool unused = i == 2 && session.Endless;                  // no generator: the objective term is off
+                bars[i].rectTransform.sizeDelta = new Vector2(unused ? 0 : 232 * values[i],8);
+                rates[i].text = unused ? "OFF" : $"{values[i]:0%}";
             }
             string label = !f.Available ? "MISSING" : !f.Enabled ? "OFF" : !f.CanBlend(w) ? "WARMUP" :
                 p.x > p.y && p.x > p.z ? "STRUGGLING" : p.z > p.y ? "DOMINATING" : "BALANCED";
             debugTitle.text = $"SEED  {session.Seed}     /     WAVE  {wave.CurrentWave:00}     /     DDA  {(session.DdaEnabled ? "ON" : "OFF")}\n" +
                 $"PREV  {session.PreviousDifficulty:0.00}     LIVE  {session.Pressure:0.00}     <color=#FF943F>NEXT  {session.PreviewDifficulty:0.00}</color>";
-            metrics.text = $"HITS {w.hits}/{w.shots}    KILLS {w.kills}    {w.seconds:0}s\nDAMAGE {w.damageTaken:0}  LOW HP {w.lowestHealth:0%}  GRID -{w.generatorLoss:0}\nRULE {c.score:0.00}    BLEND {f.Blend(c,w):0.00}";
+            metrics.text = $"HITS {w.hits}/{w.shots}    KILLS {w.kills}    {w.seconds:0}s\nDAMAGE {w.damageTaken:0}  LOW HP {w.lowestHealth:0%}  {(session.Endless ? $"PTS {this.points:N0}" : $"GRID -{w.generatorLoss:0}")}\nRULE {c.score:0.00}    BLEND {f.Blend(c,w):0.00}";
             model.text = "RANDOM FOREST   /   " + label;
             confidence.text = $"LOW {p.x:0%}     MID {p.y:0%}     HIGH {p.z:0%}";
             var evt = session.CurrentEvent;

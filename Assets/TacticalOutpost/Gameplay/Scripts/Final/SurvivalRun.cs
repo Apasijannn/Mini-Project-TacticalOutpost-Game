@@ -14,6 +14,7 @@ namespace Outpost.Final
         WaveDirector wave;
         PlayerHealth player;
         FpsController motor;
+        WeaponManager weapons;
         AllyBrain ally;
         AllyAction lastAction;
         ViperOrder lastOrder;
@@ -36,6 +37,7 @@ namespace Outpost.Final
             player = PlayerHealth.Instance;
             motor = player.GetComponent<FpsController>();
             baseSprint = motor.sprintSpeed;
+            weapons = player.GetComponentInChildren<WeaponManager>();
             ally = FinalViperOrders.FindViper();
             started = Time.time;
             best = PlayerPrefs.GetInt(BestKey + FinalMode.SelectedMap, 0);
@@ -43,7 +45,8 @@ namespace Outpost.Final
             EnemyHealth.AnyDied += OnKill;
             BuildHud();
             SetupAudio();
-            Radio("COMMAND", "Hold the grid. Extraction opens after wave three.", "deploy");
+            if (Endless) Radio("COMMAND", "No extraction tonight. Earn points, spend them at the armory.", "deploy");
+            else Radio("COMMAND", "Hold the grid. Extraction opens after wave three.", "deploy");
         }
 
         void OnDestroy()
@@ -68,6 +71,8 @@ namespace Outpost.Final
 
         internal void AssignRole(EnemyBrain brain)
         {
+            if (Endless && brain.TryGetComponent<EnemyHealth>(out var target))
+                target.OnDamaged += (amount, direction) => { if (EnemyBrain.DamageSource == null && session.Running) Earn(10); };
             if (brain.config.kind == EnemyKind.Boss) return;
             ordinal++;
             brain.Screamer = wave.CurrentWave >= 2 && ordinal == 3 + Mathf.Abs(session.Seed % 4);
@@ -93,7 +98,7 @@ namespace Outpost.Final
             return Mathf.Max(.16f, interval * cadence * Mathf.Max(.75f, 1f - (wave.CurrentWave - 1) * .015f));
         }
 
-        internal void BossWarning() { phase = "BOSS"; Alert("Heavy contact. Defend the grid."); }
+        internal void BossWarning() { phase = "BOSS"; Alert(Endless ? "Heavy contact. Keep moving." : "Heavy contact. Defend the grid."); }
 
         internal void Recover(int number, int remaining)
         {
@@ -102,16 +107,22 @@ namespace Outpost.Final
             var window = session.Tracker.Current;
             if (remaining == 0)
             {
-                score += 500;
+                Earn(500);
                 if (player.Health <= player.maxHealth * .25f) Medal("SURVIVOR");
                 else if (window.damageTaken == 0) Medal("UNTOUCHABLE");
-                else if (window.generatorLoss == 0) Medal("GUARDIAN");
+                else if (!Endless && window.generatorLoss == 0) Medal("GUARDIAN");
                 else if (window.allyKills > 0 && window.kills > 0) Medal("BROTHERS IN ARMS");
             }
-            if (number >= 3 && !exitOpen && NoLivingBoss()) OpenExit();
+            if (!Endless && number >= 3 && !exitOpen && NoLivingBoss()) OpenExit();
             EndMission();
-            Offer(number);
             recoveryEnd = Time.time + wave.IntermissionSeconds;
+            if (Endless)
+            {
+                Restock();
+                if (Time.time > nextRadio) Radio("COMMAND", "Round clear. Resupply at the armory.", "recover");
+                return;
+            }
+            Offer(number);
             ShowCards();
         }
 
@@ -146,7 +157,7 @@ namespace Outpost.Final
                 if (p == Perk.SecondWind && secondWind || p != Perk.SecondWind && ranks[i] >= 3 ||
                     p == Perk.Brotherhood && ally == null) continue;
                 int weight = 2;
-                if (p == Perk.Engineer && session.Generator.Fraction < .7f) weight += 6;
+                if (p == Perk.Engineer && session.Generator != null && session.Generator.Fraction < .7f) weight += 6;
                 if ((p == Perk.SecondWind || p == Perk.Medic) && player.Health < player.maxHealth * .6f) weight += 5;
                 if (p == Perk.Scavenger && session.Pressure < .45f) weight += 3;
                 for (int j = 0; j < weight; j++) bag.Add(p);
@@ -173,12 +184,12 @@ namespace Outpost.Final
                 case Perk.Medic: player.maxHealth += 15; player.Heal(50); break;
                 case Perk.Scavenger: session.RefreshDrops(); break;
                 case Perk.Endurance: motor.sprintSpeed += baseSprint * .05f; break;
-                case Perk.Engineer: session.Generator.Repair(45); break;
+                case Perk.Engineer: session.Generator?.Repair(45); break;
                 case Perk.Brotherhood: player.Heal(20); break;
                 default:
                     if (id == 6) player.Heal(60);
-                    else if (id == 7) session.Generator.Repair(150);
-                    else score += 1000;
+                    else if (id == 7) session.Generator?.Repair(150);
+                    else Earn(1000);
                     break;
             }
             Alert(PerkTitle(id) + "   /   Confirmed");
@@ -203,7 +214,7 @@ namespace Outpost.Final
                 if (Time.time - enemy.LastPlayerDamage < 6f)
                 {
                     assists++;
-                    score += 50;
+                    Earn(Endless ? 30 : 50);
                     player.Heal(3 * ranks[(int)Perk.Brotherhood]);
                     lastAssist = Time.time;
                 }
@@ -212,7 +223,7 @@ namespace Outpost.Final
             chain = Time.time - lastKill < 3.5f ? chain + 1 : 1;
             lastKill = Time.time;
             bestChain = Mathf.Max(chain, bestChain);
-            score += 100 + Mathf.Min(10, chain - 1) * 20;
+            Earn(100 + Mathf.Min(10, chain - 1) * 20 + (Endless && enemy.LastHitWasHeadshot ? 50 : 0));
             if (enemy.config != null && enemy.config.kind == EnemyKind.Boss) Medal("GIANT SLAYER");
             else if (chain == 3 || chain == 5 || chain % 10 == 0) Medal(chain + "  /  KILL CHAIN");
             else if (player.Health < 25 && Time.time - lastCall > 5) { Medal("LAST STAND"); lastCall = Time.time; }
@@ -223,7 +234,7 @@ namespace Outpost.Final
         {
             medal = name;
             medalCount++;
-            score += 250;
+            Earn(250);
             medalUntil = Time.time + 2.2f;
         }
 
@@ -238,7 +249,7 @@ namespace Outpost.Final
                     runTime = Time.time - started;
                     live.gameObject.SetActive(false);
                     extracted = wave.CurrentPhase == WaveDirector.Phase.Victory;
-                    lostGrid = session.Generator == null || !session.Generator.IsAlive;
+                    lostGrid = !Endless && (session.Generator == null || !session.Generator.IsAlive);
                     EndMission();
                     if (pulse != null) pulse.Stop();
                     if (extracted) BeginEvacuation();
@@ -256,7 +267,7 @@ namespace Outpost.Final
             {
                 if (kb.f10Key.wasPressedThisFrame) dashboard.gameObject.SetActive(!dashboard.gameObject.activeSelf);
                 if (kb.f12Key.wasPressedThisFrame) session.Forest.Enabled = !session.Forest.Enabled;
-                if (choosing)
+                if (choosing && !Endless)
                 {
                     if (kb.digit3Key.wasPressedThisFrame) SelectPerk(0);
                     else if (kb.digit4Key.wasPressedThisFrame) SelectPerk(1);
@@ -264,12 +275,13 @@ namespace Outpost.Final
                 }
             }
             UpdateMission(kb);
+            if (Endless) UpdateArmory(kb);
             UpdateCompanion(kb);
-            bool critical = player.Health < player.maxHealth * .28f || session.Generator.Fraction < .23f;
+            bool critical = player.Health < player.maxHealth * .28f || session.Generator != null && session.Generator.Fraction < .23f;
             if (critical && !danger) Radio("VIPER", "Critical! Stay with me.", "critical");
             danger = critical;
             MixAudio();
-            if (!exitOpen && wave.CurrentWave >= 4 && Time.time >= nextDisplay && NoLivingBoss() && Time.time >= retryExit)
+            if (!Endless && !exitOpen && wave.CurrentWave >= 4 && Time.time >= nextDisplay && NoLivingBoss() && Time.time >= retryExit)
             {
                 retryExit = Time.time + 10;
                 OpenExit();

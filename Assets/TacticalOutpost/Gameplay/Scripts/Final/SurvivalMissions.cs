@@ -117,7 +117,7 @@ namespace Outpost.Final
             {
                 mission = false;
                 if (taskRing != null) taskRing.enabled = false;
-                Alert("Signal lost. Maintain grid defense.");
+                Alert(Endless ? "Signal lost. Stay alive." : "Signal lost. Maintain grid defense.");
             }
         }
 
@@ -130,11 +130,12 @@ namespace Outpost.Final
             mission = false;
             if (taskRing != null) taskRing.enabled = false;
             if (blackout || overload) DynamicBlackoutSystem.Instance?.SetWaveEventBlackout(false, 1);
-            session.Generator.Repair(100 * RepairBonus);
+            session.Generator?.Repair(100 * RepairBonus);
             player.Heal(25);
             restored++;
+            if (Endless) Earn(300);
             Medal(blackout || overload ? "BLACKOUT" : "SIGNAL RECOVERED");
-            Alert("Relay online. Grid repaired. +25 HP");
+            Alert(Endless ? "Relay online. +300 points  +25 HP" : "Relay online. Grid repaired. +25 HP");
         }
 
         void Rain()
