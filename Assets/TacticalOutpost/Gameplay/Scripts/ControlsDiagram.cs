@@ -157,10 +157,6 @@ namespace Outpost.UI
         readonly List<KeyVisual> allKeys = new List<KeyVisual>();
         readonly Dictionary<string, MousePart> mouseParts = new Dictionary<string, MousePart>();
 
-        Image f10PillBg;
-        TMP_Text f10PillText;
-        bool f10Pressed;
-
         GameObject detailBarRoot;
         Image detailAccent;
         Image detailBadgeBg;
@@ -219,11 +215,11 @@ namespace Outpost.UI
         void BuildKeyboard(GameMenu menu, RectTransform panel)
         {
             // Braided USB cable stub exiting upper deck
-            var cable = menu.Box("Keyboard cable", panel, 286, 178, 12, 16, new Color(.08f, .095f, .12f, .95f));
+            var cable = menu.Box("Keyboard cable", panel, 300, 178, 12, 16, new Color(.08f, .095f, .12f, .95f));
             menu.Box("Cable boot", cable.transform, -3, 9, 18, 8, new Color(.12f, .14f, .17f, 1f));
 
-            // Seamless open-right anodized chassis plate (822 x 484) — right side fades naturally into panel!
-            var chassisRect = menu.At("Keyboard chassis", panel, 28, 190, 822, 484);
+            // Seamless open-right anodized chassis plate (844 x 484) — top shelf holds F10, rows 1-5 fade smoothly
+            var chassisRect = menu.At("Keyboard chassis", panel, 28, 190, 844, 484);
             var chassisImg = chassisRect.gameObject.AddComponent<Image>();
             chassisImg.raycastTarget = false;
             if (sprChassisFade != null)
@@ -237,30 +233,33 @@ namespace Outpost.UI
                 chassisImg.color = new Color(.030f, .038f, .052f, .92f);
             }
 
-            const float U = 75f;
+            const float U = 69f;
             const float LeftPad = 16f;
 
-            // Row 0: Function row (ESC = PAUSE, F1..F8 softly fading out on right; F10 lives cleanly in footer)
+            // Row 0: Function row (11.74u exact -> ESC PAUSE through F10 DIRECTOR directly on the keyboard!)
             BuildKeyRow(menu, chassisRect, LeftPad, 16f, 60f, U, new[]
             {
-                new KeySpec("ESC", "ESC", "PAUSE", 1f, Key.Escape, Category.System),
-                KeySpec.Gap(0.45f),
-                new KeySpec("F1",  "F1",  null,    1f, Key.F1),
-                new KeySpec("F2",  "F2",  null,    1f, Key.F2),
-                new KeySpec("F3",  "F3",  null,    1f, Key.F3),
-                new KeySpec("F4",  "F4",  null,    1f, Key.F4),
-                KeySpec.Gap(0.35f),
-                new KeySpec("F5",  "F5",  null,    1f, Key.F5),
-                new KeySpec("F6",  "F6",  null,    1f, Key.F6),
-                new KeySpec("F7",  "F7",  null,    1f, Key.F7, Category.None, float.NaN, 0.72f),
-                new KeySpec("F8",  "F8",  null,    1f, Key.F8, Category.None, float.NaN, 0.36f),
+                new KeySpec("ESC", "ESC", "PAUSE",    1f, Key.Escape, Category.System),
+                KeySpec.Gap(0.30f),
+                new KeySpec("F1",  "F1",  null,       1f, Key.F1),
+                new KeySpec("F2",  "F2",  null,       1f, Key.F2),
+                new KeySpec("F3",  "F3",  null,       1f, Key.F3),
+                new KeySpec("F4",  "F4",  null,       1f, Key.F4),
+                KeySpec.Gap(0.22f),
+                new KeySpec("F5",  "F5",  null,       1f, Key.F5),
+                new KeySpec("F6",  "F6",  null,       1f, Key.F6),
+                new KeySpec("F7",  "F7",  null,       1f, Key.F7),
+                new KeySpec("F8",  "F8",  null,       1f, Key.F8),
+                KeySpec.Gap(0.22f),
+                new KeySpec("F9",  "F9",  null,       1f, Key.F9),
+                new KeySpec("F10", "F10", "DIRECTOR", 1f, Key.F10, Category.System),
             });
 
             // Crisp symmetric overhead group brackets in channel between F-row and Number row
             DrawGroupBracket(menu, chassisRect, LeftPad + 1f * U + 5f, LeftPad + 4f * U - 5f, 82f, "LOADOUT",  ColCombat,    LeaderAmber);
             DrawGroupBracket(menu, chassisRect, LeftPad + 4f * U + 5f, LeftPad + 7f * U - 5f, 82f, "UPGRADES", ColObjective, LeaderSage);
 
-            // Row 1: Number row (75 x 72px keycaps!)
+            // Row 1: Number row (69 x 72px keycaps!)
             BuildKeyRow(menu, chassisRect, LeftPad, 106f, 72f, U, new[]
             {
                 new KeySpec("TILDE", "~", null,     1f, Key.Backquote),
@@ -271,9 +270,10 @@ namespace Outpost.UI
                 new KeySpec("5",     "5", "SLOT 2", 1f, Key.Digit5, Category.Objective),
                 new KeySpec("6",     "6", "SLOT 3", 1f, Key.Digit6, Category.Objective),
                 new KeySpec("7",     "7", null,     1f, Key.Digit7),
-                new KeySpec("8",     "8", null,     1f, Key.Digit8, Category.None, float.NaN, 0.78f),
-                new KeySpec("9",     "9", null,     1f, Key.Digit9, Category.None, float.NaN, 0.44f),
-                new KeySpec("0",     "0", null,     0.7f, Key.Digit0, Category.None, float.NaN, 0.18f),
+                new KeySpec("8",     "8", null,     1f, Key.Digit8),
+                new KeySpec("9",     "9", null,     1f, Key.Digit9, Category.None, float.NaN, 0.72f),
+                new KeySpec("0",     "0", null,     1f, Key.Digit0, Category.None, float.NaN, 0.40f),
+                new KeySpec("MINUS", "-", null,     0.74f, Key.Minus, Category.None, float.NaN, 0.16f),
             });
 
             // Row 2: QWERTY row
@@ -288,7 +288,8 @@ namespace Outpost.UI
                 new KeySpec("Y",   "Y",   null,      1f,    Key.Y),
                 new KeySpec("U",   "U",   null,      1f,    Key.U),
                 new KeySpec("I",   "I",   "INSPECT", 1f,    Key.I, Category.Combat),
-                new KeySpec("O",   "O",   null,      1f,    Key.O, Category.None, float.NaN, 0.44f),
+                new KeySpec("O",   "O",   null,      1f,    Key.O, Category.None, float.NaN, 0.65f),
+                new KeySpec("P",   "P",   null,      1f,    Key.P, Category.None, float.NaN, 0.34f),
             });
 
             // Row 3: Home row (WASD arrows, F=Fuse, G/H/J/K=VIPER Ally orders in dedicated VIPER Blue-Teal)
@@ -303,7 +304,8 @@ namespace Outpost.UI
                 new KeySpec("H",    "H",    "REPAIR", 1f,    Key.H, Category.Viper),
                 new KeySpec("J",    "J",    "AUTO",   1f,    Key.J, Category.Viper),
                 new KeySpec("K",    "K",    "FOLLOW", 1f,    Key.K, Category.Viper),
-                new KeySpec("L",    "L",    null,     1f,    Key.L, Category.None, float.NaN, 0.36f),
+                new KeySpec("L",    "L",    null,     1f,    Key.L, Category.None, float.NaN, 0.48f),
+                new KeySpec("SEMI", ";",    null,     0.95f, Key.Semicolon, Category.None, float.NaN, 0.22f),
             });
 
             // Row 4: Shift row (X=Extract Objective, V=Revive VIPER Ally, M=Map System)
@@ -317,8 +319,9 @@ namespace Outpost.UI
                 new KeySpec("B",      "B",     null,      1f,    Key.B),
                 new KeySpec("N",      "N",     null,      1f,    Key.N),
                 new KeySpec("M",      "M",     "MAP",     1f,    Key.M, Category.System),
-                new KeySpec("COMMA",  ",",     null,      1f,    Key.Comma,  Category.None, float.NaN, 0.50f),
-                new KeySpec("PERIOD", ".",     null,      0.52f, Key.Period, Category.None, float.NaN, 0.20f),
+                new KeySpec("COMMA",  ",",     null,      1f,    Key.Comma,  Category.None, float.NaN, 0.62f),
+                new KeySpec("PERIOD", ".",     null,      1f,    Key.Period, Category.None, float.NaN, 0.34f),
+                new KeySpec("SLASH",  "/",     null,      0.56f, Key.Slash,  Category.None, float.NaN, 0.16f),
             });
 
             // Row 5: Bottom modifier row
@@ -328,7 +331,8 @@ namespace Outpost.UI
                 new KeySpec("WIN",   "WIN",   null,     1.15f, Key.LeftMeta),
                 new KeySpec("LALT",  "ALT",   null,     1.15f, Key.LeftAlt),
                 new KeySpec("SPACE", "SPACE", "JUMP",   5.85f, Key.Space, Category.Move),
-                new KeySpec("RALT",  "ALT",   null,     1.2f,  Key.RightAlt, Category.None, float.NaN, 0.34f),
+                new KeySpec("RALT",  "ALT",   null,     1.2f,  Key.RightAlt, Category.None, float.NaN, 0.45f),
+                new KeySpec("FN",    "FN",    null,     1.04f, Key.None,     Category.None, float.NaN, 0.20f),
             });
         }
 
@@ -395,10 +399,10 @@ namespace Outpost.UI
                     else if (!string.IsNullOrEmpty(spec.action))
                     {
                         bool wideKey = spec.units >= 1.3f;
-                        float actFs = spec.id == "SPACE" ? 15f : wideKey ? 13.5f : spec.action.Length >= 7 ? 10.8f : 12f;
+                        float actFs = spec.id == "SPACE" ? 15f : wideKey ? 13.5f : spec.action.Length >= 8 ? 9.2f : spec.action.Length >= 7 ? 10.4f : 11.6f;
                         float actTop = height < 66f ? Pad + 22f : Pad + 25f;
                         float actH = height - (height < 66f ? 28f : 33f);
-                        var actLbl = menu.Label("Action", keyRect, spec.action, Pad + 5f, actTop, cellW - 10f, actH,
+                        var actLbl = menu.Label("Action", keyRect, spec.action, Pad + 4f, actTop, cellW - 8f, actH,
                             actFs, ColActionText, menu.monoFont, TextAlignmentOptions.Center);
                         kv.actionText = actLbl;
                     }
@@ -420,58 +424,54 @@ namespace Outpost.UI
 
         void BuildMouse(GameMenu menu, RectTransform panel)
         {
-            // Dark tactical mouse-mat zone aligned top & bottom with the keyboard (332 x 484)
-            var padRect = menu.At("Mouse desk pad", panel, 864, 190, 332, 484);
+            // Dark tactical mouse-mat zone aligned top & bottom with the keyboard (312 x 484)
+            var padRect = menu.At("Mouse desk pad", panel, 884, 190, 312, 484);
             var padBg = padRect.gameObject.AddComponent<Image>();
             padBg.color = new Color(.022f, .030f, .044f, .86f);
             padBg.raycastTarget = false;
 
-            menu.Box("PadTop",   padRect, 0,   0,   332, 1,   DeskBorder);
-            menu.Box("PadBot",   padRect, 0,   483, 332, 1,   DeskBorder);
+            menu.Box("PadTop",   padRect, 0,   0,   312, 1,   DeskBorder);
+            menu.Box("PadBot",   padRect, 0,   483, 312, 1,   DeskBorder);
             menu.Box("PadLeft",  padRect, 0,   0,   1,   484, DeskBorder);
-            menu.Box("PadRight", padRect, 331, 0,   1,   484, DeskBorder);
+            menu.Box("PadRight", padRect, 311, 0,   1,   484, DeskBorder);
             HudStyle.Corners(padRect, new Color(1f, .52f, .16f, .44f), 12f);
 
-            // Large realistic 3D ergonomic gaming mouse (232 x 348) — subtle edge-lit amber paddles at rest!
-            var mouseRect = menu.At("Gaming mouse", padRect, 50, 118, 232, 348);
+            // Large realistic 3D ergonomic gaming mouse (236 x 354) centered cleanly in lower section
+            var mouseRect = menu.At("Gaming mouse", padRect, 38, 122, 236, 354);
             MakeOverlay(mouseRect, "MouseBase",  sprMouseBase,  Color.white);
             var lmbImg   = MakeOverlay(mouseRect, "MouseLMB",   sprMouseLmb,   new Color(1f, 1f, 1f, 0.36f));
             var rmbImg   = MakeOverlay(mouseRect, "MouseRMB",   sprMouseRmb,   new Color(1f, 1f, 1f, 0.36f));
             var wheelImg = MakeOverlay(mouseRect, "MouseWheel", sprMouseWheel, new Color(1f, 1f, 1f, 0.94f));
 
-            // 1. LMB callout (top-left column, generous center separation, zero duplicate text)
+            // 1. LMB callout (top-left column, generous separation from RMB, zero duplicate lines)
             var lmbPill = menu.Box("LMB pill", padRect, 16, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
             menu.Box("LMB pill edge", lmbPill.transform, 0, 20, 48, 2, ColCombat);
             var lmbPillTxt = menu.Label("LMB pill txt", lmbPill.transform, "LMB", 0, 0, 48, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
-            menu.Label("LMB title", padRect, "FIRE / THROW", 16, 42, 130, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
-            menu.Box("LMB line V", padRect, 34, 68, 1.5f, 179, LeaderAmber);
-            menu.Box("LMB line H", padRect, 34, 246, 100, 1.5f, LeaderAmber);
-            menu.Box("LMB dot",    padRect, 131, 243, 6, 6, ColCombat);
+            menu.Label("LMB title", padRect, "FIRE / THROW", 16, 42, 124, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
+            menu.Box("LMB line V", padRect, 32, 68, 1.5f, 186, LeaderAmber);
+            menu.Box("LMB line H", padRect, 32, 253, 93, 1.5f, LeaderAmber);
+            menu.Box("LMB dot",    padRect, 122, 250, 6, 6, ColCombat);
 
-            // 2. RMB callout (top-right column, 100px clean gap from LMB)
-            var rmbPill = menu.Box("RMB pill", padRect, 268, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
+            // 2. RMB callout (top-right column, wide gap from LMB)
+            var rmbPill = menu.Box("RMB pill", padRect, 248, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
             menu.Box("RMB pill edge", rmbPill.transform, 0, 20, 48, 2, ColCombat);
             var rmbPillTxt = menu.Label("RMB pill txt", rmbPill.transform, "RMB", 0, 0, 48, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
-            menu.Label("RMB title", padRect, "AIM / CANCEL", 186, 42, 130, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineRight);
-            menu.Box("RMB line V", padRect, 297, 68, 1.5f, 179, LeaderAmber);
-            menu.Box("RMB line H", padRect, 198, 246, 100, 1.5f, LeaderAmber);
-            menu.Box("RMB dot",    padRect, 195, 243, 6, 6, ColCombat);
+            menu.Label("RMB title", padRect, "AIM / CANCEL", 172, 42, 124, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineRight);
+            menu.Box("RMB line V", padRect, 279, 68, 1.5f, 186, LeaderAmber);
+            menu.Box("RMB line H", padRect, 187, 253, 93, 1.5f, LeaderAmber);
+            menu.Box("RMB dot",    padRect, 184, 250, 6, 6, ColCombat);
 
-            // 3. SCROLL WHEEL callout (same pill + action grammar, centered cleanly below LMB/RMB)
-            var whlPill = menu.Box("Scroll pill", padRect, 80, 84, 68, 22, new Color(.24f, .12f, .04f, .96f));
+            // 3. SCROLL WHEEL callout (stacked top-to-bottom, generous breathing room below LMB/RMB)
+            var whlPill = menu.Box("Scroll pill", padRect, 122, 100, 68, 22, new Color(.24f, .12f, .04f, .96f));
             menu.Box("Scroll edge", whlPill.transform, 0, 20, 68, 2, ColCombat);
             var whlPillTxt = menu.Label("Scroll txt", whlPill.transform, "SCROLL", 0, 0, 68, 21, 12f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
-            menu.Label("Scroll title", padRect, "SWAP SLOT", 156, 84, 104, 22, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
-            menu.Box("Scroll line V", padRect, 165.5f, 110, 1.5f, 120, LeaderAmber);
-            menu.Box("Scroll dot",    padRect, 163f, 227, 6, 6, ColCombat);
+            menu.Label("Scroll title", padRect, "SWAP SLOT", 96, 126, 120, 20, 12.5f, ColActionText, menu.monoFont, TextAlignmentOptions.Center);
+            menu.Box("Scroll line V", padRect, 155.5f, 152, 1.5f, 85, LeaderAmber);
+            menu.Box("Scroll dot",    padRect, 153f, 234, 6, 6, ColCombat);
 
-            // Bottom subtle sensor caption well below the mouse tail
-            menu.Label("Mouse caption", padRect, "MOUSE MOVE   /   LOOK & AIM", 12, 446, 308, 24, 13f,
-                ColSubText, menu.monoFont, TextAlignmentOptions.Center);
-
-            RegisterMousePart("LMB",   lmbImg,   lmbPill, lmbPillTxt, 0.36f, 0.95f, menu, mouseRect, 48, 76, 56, 94);
-            RegisterMousePart("RMB",   rmbImg,   rmbPill, rmbPillTxt, 0.36f, 0.95f, menu, mouseRect, 128, 76, 56, 94);
-            RegisterMousePart("WHEEL", wheelImg, whlPill, whlPillTxt, 0.92f, 1.00f, menu, mouseRect, 102, 96, 28, 64);
+            RegisterMousePart("LMB",   lmbImg,   lmbPill, lmbPillTxt, 0.36f, 0.95f, menu, mouseRect, 48, 78, 58, 96);
+            RegisterMousePart("RMB",   rmbImg,   rmbPill, rmbPillTxt, 0.36f, 0.95f, menu, mouseRect, 130, 78, 58, 96);
+            RegisterMousePart("WHEEL", wheelImg, whlPill, whlPillTxt, 0.92f, 1.00f, menu, mouseRect, 104, 98, 28, 66);
 
             AttachHover(lmbPill.gameObject, "LMB");
             AttachHover(rmbPill.gameObject, "RMB");
@@ -480,7 +480,7 @@ namespace Outpost.UI
 
         void BuildCategoryStrip(GameMenu menu, RectTransform panel)
         {
-            // Five clean, distinct category chips (hover any chip to spotlight its keys!) + F10 & Arrows on right
+            // Clean 5-category color key (hover any chip to spotlight its keys)
             float x = 28f;
             const float y = 690f;
             x = AddCategoryChip(menu, panel, x, y, "MOVEMENT",   ColMoveChip,   Category.Move);
@@ -488,16 +488,6 @@ namespace Outpost.UI
             x = AddCategoryChip(menu, panel, x, y, "OBJECTIVES", ColObjective,  Category.Objective);
             x = AddCategoryChip(menu, panel, x, y, "VIPER ALLY", ColViper,      Category.Viper);
             AddCategoryChip(menu, panel, x, y,     "SYSTEM",     ColSystemChip, Category.System);
-
-            // Compact interactive [F10] DIRECTOR pill + ARROW KEYS note aligned cleanly beneath Mouse pad
-            f10PillBg = menu.Box("F10 pill", panel, 864, y, 146, 26, new Color(.11f, .13f, .17f, .94f));
-            menu.Box("F10 edge", f10PillBg.transform, 0, 24, 146, 2, ColSystem);
-            f10PillText = menu.Label("F10 txt", f10PillBg.transform, "F10   DIRECTOR", 0, 0, 146, 25, 12.5f,
-                ColSystem, menu.monoFont, TextAlignmentOptions.Center);
-            AttachHover(f10PillBg.gameObject, "F10");
-
-            menu.Label("Arrow note", panel, "ARROWS  =  MOVE", 1020, y, 176, 26, 12.5f,
-                ColSubText, menu.monoFont, TextAlignmentOptions.MidlineRight);
         }
 
         float AddCategoryChip(GameMenu menu, Transform parent, float x, float y, string label, Color color, Category cat)
@@ -618,7 +608,6 @@ namespace Outpost.UI
             hoveredId = null;
             hoveredCategory = Category.None;
             livePressedId = null;
-            f10Pressed = false;
             wheelFlashUntil = 0f;
             RefreshAllVisuals();
         }
@@ -638,9 +627,6 @@ namespace Outpost.UI
                     if (down != kv.pressed) { kv.pressed = down; changed = true; }
                     if (down && currentPressed == null) currentPressed = kv.id;
                 }
-                bool f10Down = kb.f10Key.isPressed;
-                if (f10Down != f10Pressed) { f10Pressed = f10Down; changed = true; }
-                if (f10Down && currentPressed == null) currentPressed = "F10";
             }
 
             var mouse = Mouse.current;
@@ -699,13 +685,6 @@ namespace Outpost.UI
 
                 float dip = kv.pressed ? 2.4f : kv.hovered ? 1.2f : 0f;
                 kv.rect.anchoredPosition = kv.restPos + new Vector2(0f, -dip);
-            }
-
-            if (f10PillBg != null && f10PillText != null)
-            {
-                bool hot = hoveredId == "F10" || hoveredCategory == Category.System || f10Pressed;
-                f10PillBg.color = hot ? ColCombat : new Color(.11f, .13f, .17f, .94f);
-                f10PillText.color = hot ? GameMenu.Ink : ColSystem;
             }
 
             foreach (var p in mouseParts.Values)
