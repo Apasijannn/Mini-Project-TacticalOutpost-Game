@@ -38,6 +38,7 @@ namespace Outpost.UI
         int selectedQuality;
         bool loading;
         MenuBackdrop backdrop;
+        readonly System.Collections.Generic.List<Canvas> hidden = new System.Collections.Generic.List<Canvas>();
         Texture2D gradient;
         AudioSource uiAudio;
         AudioClip click;
@@ -94,6 +95,9 @@ namespace Outpost.UI
                 return;
             }
             IsPaused = true; overlay.SetActive(true); ShowPage(Page.Home);
+            FrontView.Show();
+            foreach (var hud in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                if (hud.enabled && hud.isRootCanvas && hud.renderMode != RenderMode.WorldSpace && hud.gameObject != overlay) { hud.enabled = false; hidden.Add(hud); }
             hp.GetComponent<FpsController>().InputEnabled = false;
             Time.timeScale = 0f; AudioListener.pause = true; FpsController.LockCursor(false);
         }
@@ -102,6 +106,9 @@ namespace Outpost.UI
             if (!IsPaused || loading) return;
             AudioListener.volume = GameOptions.Volume;
             IsPaused = false; overlay.SetActive(false); Time.timeScale = 1f; AudioListener.pause = false;
+            FrontView.Hide();
+            foreach (var hud in hidden) if (hud != null) hud.enabled = true;
+            hidden.Clear();
             StartCoroutine(RestoreControls());
         }
         IEnumerator RestoreControls()
@@ -203,7 +210,7 @@ namespace Outpost.UI
             for (int i = 0; i < 256; i++)
             {
                 float t = i / 255f;
-                float alpha = mainMenu ? Mathf.Lerp(.86f, 0, Mathf.SmoothStep(0, 1, (t - .1f) * 2.1f)) : .989f;
+                float alpha = mainMenu ? Mathf.Lerp(.86f, 0, Mathf.SmoothStep(0, 1, (t - .1f) * 2.1f)) : Mathf.Lerp(.95f, .3f, Mathf.SmoothStep(0, 1, (t - .22f) * 2.4f));
                 gradient.SetPixel(i, 0, new Color(.015f, .025f, .027f, alpha));
             }
             gradient.Apply(); background.texture = gradient; background.raycastTarget = false;
@@ -246,12 +253,7 @@ namespace Outpost.UI
             home = At("Home",frame,0,0,1920,1080).gameObject;
             BuildPrompts(home.transform,"W / S","NAVIGATE");
             KeyHint(home.transform,1602,"ESC","RESUME");
-            int art = Final.FinalMode.Active ? 3 : Dungeon.DungeonMode.Active ? 2 : PCG.PcgMode.Active ? 1 : 0;
-            HudStyle.Artwork(home.transform,art,400,0,960,790);
             home.transform.SetAsFirstSibling();
-            Box("Art edge",home.transform,880,145,960,2,Signal);
-            Box("Art caption",home.transform,880,841,960,94,new Color(.02f,.026f,.038f,.88f));
-            Label("Operation",home.transform,"BLACKOUT",912,855,850,60,23,Paper,monoFont);
         }
         RectTransform PagePanel(string name, string category, string title, string summary)
         {
