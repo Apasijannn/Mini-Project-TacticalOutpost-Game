@@ -358,48 +358,9 @@ namespace Outpost.UI
         }
         void BuildControls()
         {
-            var panel = PagePanel("Controls", "OPERATOR CONTROLS", "CONTROLS", "Keyboard and mouse bindings. Orange keys are active in gameplay."); controls = panel.gameObject;
-            var keyboard = At("Keyboard diagram", panel, 40, 224, 860, 300);
-            KeyRow(keyboard, 0, "ESC F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12", 55);
-            KeyRow(keyboard, 54, "~ 1 2 3 4 5 6 7 8 9 0 - = BKSP", 52);
-            KeyRow(keyboard, 103, "TAB Q W E R T Y U I O P [ ] |", 52);
-            KeyRow(keyboard, 152, "CAPS A S D F G H J K L ; ' ENTER", 52);
-            KeyRow(keyboard, 201, "LSHIFT Z X C V B N M , . / RSHIFT", 52);
-            KeyRow(keyboard, 250, "LCTRL WIN ALT SPACE ALT WIN MENU RCTRL", 52);
-            var mouse = Box("Mouse diagram", panel, 968, 224, 180, 245, new Color(.09f, .13f, .13f));
-            Box("Left button", mouse.transform, 8, 8, 78, 92, new Color(.30f, .25f, .15f)); Box("Right button", mouse.transform, 94, 8, 78, 92, new Color(.30f, .25f, .15f));
-            Label("LMB", mouse.transform, "LMB\nFIRE", 8, 20, 78, 70, 18, Amber, monoFont, TextAlignmentOptions.Center);
-            Label("RMB", mouse.transform, "RMB\nAIM", 94, 20, 78, 70, 18, Amber, monoFont, TextAlignmentOptions.Center);
-            Box("Wheel", mouse.transform, 85, 17, 10, 38, Muted); Label("Look", mouse.transform, "MOUSE\nLOOK / AIM", 8, 125, 164, 90, 20, Ivory, monoFont, TextAlignmentOptions.Center);
-            var arrows = At("Arrow keys", panel, 968, 477, 180, 74);
-            string[] arrowNames = { "UP", "LEFT", "DOWN", "RIGHT" };
-            for (int i = 0; i < arrowNames.Length; i++)
-            {
-                float x = i == 0 ? 61 : (i - 1) * 61, y = i == 0 ? 0 : 38;
-                var key = Box(arrowNames[i], arrows, x, y, 57, 34, new Color(.28f,.125f,.043f));
-                Label("Key label", key.transform, arrowNames[i], 0, 0, 57, 34, 13, Amber, monoFont, TextAlignmentOptions.Center);
-            }
-            string[] keys = { "WASD / ARROWS", "L-SHIFT", "L-CTRL / C", "SPACE", "LMB / RMB", "R / I", "1 / 2 / 3 / Q", "M", "ESC" };
-            string[] actions = { "Move", "Sprint forward", "Crouch", "Jump", "Fire, throw / aim, cancel", "Reload / inspect", "Weapons / grenade / swap", "Expand the minimap", "Pause / close menu" };
-            for (int i = 0; i < keys.Length; i++)
-            {
-                float x = 40 + i % 3 * 390, y = 565 + i / 3 * 48;
-                Label("Binding " + keys[i], panel, keys[i], x, y, 154, 35, 17, Amber, monoFont);
-                Label("Action " + keys[i], panel, actions[i], x + 158, y - 1, 226, 40, 22, Ivory);
-            }
-            Label("Debug hint", panel, "SURVIVAL    4 / 5 / 6  UPGRADE     G / H / J / K  VIPER     V  REVIVE     T  RELAY     X  EXTRACT     F10  DIRECTOR", 40, 744, 1140, 32, 16, Signal, monoFont);
-        }
-        void KeyRow(Transform parent, float y, string row, float width)
-        {
-            float x = 0;
-            foreach (string key in row.Split(' '))
-            {
-                float w = key == "SPACE" ? 320 : key == "LSHIFT" || key == "RSHIFT" ? 94 : key == "ENTER" || key == "BKSP" ? 82 : key == "TAB" || key == "CAPS" || key == "LCTRL" || key == "RCTRL" ? 76 : width;
-                bool bound = " ESC 1 2 3 4 5 6 Q W A S D LSHIFT LCTRL C SPACE R I M F8 F10 G H J K E F V T X ".Contains(" " + key + " ");
-                var box = Box("Key " + key, parent, x, y, w - 4, 42, bound ? new Color(.28f,.125f,.043f) : new Color(.072f,.095f,.123f));
-                Box("Key edge", box.transform, 0, 40, w - 4, 2, bound ? Amber : new Color(.23f, .29f, .27f));
-                Label("Key label", box.transform, key, 0, 0, w - 4, 40, key.Length > 3 ? 15 : 18, bound ? Amber : Muted, monoFont, TextAlignmentOptions.Center); x += w;
-            }
+            var panel = PagePanel("Controls", "OPERATOR CONTROLS", "CONTROLS", "Interactive hardware map. Hover or press any key to inspect active bindings.");
+            controls = panel.gameObject;
+            ControlsDiagram.Build(this, panel);
         }
         void BuildManual()
         {
