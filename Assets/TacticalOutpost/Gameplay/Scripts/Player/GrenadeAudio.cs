@@ -13,6 +13,7 @@ namespace Outpost.Player
         static AudioClip[] bounceHard;
         static AudioClip[] bounceMetal;
         static AudioClip[] bounceSoft;
+        static AudioClip[] bounceMicro;
         static AudioClip concussion;
 
         internal static readonly AnimationCurve BlastRolloff = new AnimationCurve(
@@ -27,6 +28,7 @@ namespace Outpost.Player
         internal static AudioClip BounceHard => PickVariant(ref bounceHard, 3, i => BuildBounceConcrete(i));
         internal static AudioClip BounceMetal => PickVariant(ref bounceMetal, 2, i => BuildBounceMetal(i));
         internal static AudioClip BounceSoft => PickVariant(ref bounceSoft, 2, i => BuildBounceSoft(i));
+        internal static AudioClip BounceMicro => PickVariant(ref bounceMicro, 3, i => BuildBounceMicro(i));
         internal static AudioClip Concussion => concussion ? concussion : (concussion = BuildConcussion());
 
         static AudioClip PickVariant(ref AudioClip[] bank, int count, System.Func<int, AudioClip> builder)
@@ -151,6 +153,41 @@ namespace Outpost.Player
                 s[i] = (thud + soil) * attack * tail;
             }
             return MakeClip("Grenade bounce soft " + variant, s, sr, 0.90f);
+        }
+
+        // Ultra-short crisp shell-ridge tap (~28ms) for rapid diminishing settle-bounces & rolling chatter.
+        static AudioClip BuildBounceMicro(int variant)
+        {
+            const int sr = 44100;
+            const float dur = 0.028f;
+            int n = Mathf.RoundToInt(sr * dur);
+            var s = new float[n];
+            uint seed = unchecked((uint)(63211 + variant * 4999));
+            float lp1 = 0f, lp2 = 0f;
+            float shift = 1f + (variant - 1) * 0.09f;
+            float[] modes = { 2180f * shift, 3410f * shift, 4890f * shift, 6720f * shift };
+            float[] decays = { 340f, 390f, 460f, 540f };
+            float[] phases = new float[modes.Length];
+            for (int m = 0; m < modes.Length; m++) phases[m] = (NextNoise(ref seed) + 1f) * Mathf.PI;
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float u = i / (float)(n - 1);
+                float attack = Mathf.Clamp01(t / 0.0004f);
+                float tail = Mathf.Clamp01((1f - u) / 0.25f);
+
+                float white = NextNoise(ref seed);
+                lp1 += (white - lp1) * 0.22f;
+                lp2 += (white - lp2) * 0.58f;
+
+                float tick = (lp2 - lp1) * Mathf.Exp(-t * 420f) * 0.95f + (white - lp2) * Mathf.Exp(-t * 620f) * 0.45f;
+                float iron = 0f;
+                for (int m = 0; m < modes.Length; m++)
+                    iron += Mathf.Sin(2f * Mathf.PI * modes[m] * t + phases[m]) * Mathf.Exp(-t * decays[m]);
+                s[i] = (tick + iron * 0.16f) * attack * tail;
+            }
+            return MakeClip("Grenade bounce micro " + variant, s, sr, 0.88f);
         }
 
         /// <summary>

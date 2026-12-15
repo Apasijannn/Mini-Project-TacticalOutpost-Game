@@ -176,45 +176,80 @@ namespace Outpost.Player
         void OnCollisionEnter(Collision collision)
         {
             if (detonated || rb == null) return;
+
+            Vector3 normal = collision.contactCount > 0 ? collision.GetContact(0).normal : Vector3.up;
             float impactSpeed = collision.relativeVelocity.magnitude;
-            if (impactSpeed < 0.45f) return;
+            float incomingNormal = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal));
+            if (incomingNormal < 0.14f && impactSpeed < 0.35f) return;
 
             bounceCount++;
             bool softSurface = IsSoftSurface(collision.collider);
-
-            // Surface-aware rebound: crisp bank/rebound off walls & steep obstacles, heavier cast-iron hop on floors.
-            Vector3 normal = collision.contactCount > 0 ? collision.GetContact(0).normal : Vector3.up;
             bool isWall = Mathf.Abs(normal.y) < 0.55f;
+
+            // Surface-aware rebound: crisp wall bank + realistic diminishing floor hops even below PhysX's 2 m/s bounceThreshold.
             Vector3 v = rb.linearVelocity;
             float vn = Vector3.Dot(v, normal);
-            float incomingNormal = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal));
-            if (isWall && !softSurface && incomingNormal > 1.2f && vn < incomingNormal * 0.42f)
+            if (isWall && !softSurface && incomingNormal > 1.0f && vn < incomingNormal * 0.42f)
             {
-                // Guarantee realistic outward rebound off hard walls even against unusual collider materials.
                 vn = incomingNormal * 0.50f;
             }
+            else if (!isWall && bounceCount <= 8 && incomingNormal >= 0.22f)
+            {
+                float floorRest = softSurface
+                    ? (bounceCount <= 2 ? 0.30f : 0.20f)
+                    : (bounceCount <= 1 ? 0.54f : bounceCount <= 3 ? 0.48f : bounceCount <= 5 ? 0.42f : 0.34f);
+                if (vn < incomingNormal * floorRest) vn = incomingNormal * floorRest;
+            }
+
             Vector3 vNormal = normal * vn;
             Vector3 vTangent = v - normal * Vector3.Dot(v, normal);
 
             float normalKeep = isWall
                 ? (softSurface ? 0.58f : 0.96f)
-                : (softSurface ? 0.40f : (bounceCount <= 1 ? 0.72f : 0.48f));
+                : (softSurface ? 0.82f : 0.95f);
             float tangentKeep = isWall
                 ? (softSurface ? 0.72f : 0.84f)
-                : (softSurface ? 0.62f : (bounceCount <= 1 ? 0.84f : 0.72f));
+                : (softSurface ? 0.64f : (bounceCount <= 1 ? 0.84f : 0.78f));
             rb.linearVelocity = vNormal * normalKeep + vTangent * tangentKeep;
-            rb.angularVelocity *= isWall ? 0.88f : (softSurface ? 0.65f : 0.80f);
+            rb.angularVelocity *= isWall ? 0.88f : (softSurface ? 0.68f : 0.84f);
 
-            if (Time.time - lastBounceAudio >= 0.080f && audioSrc != null)
+            // Real-world physics audio: loud/deeper on hard impacts, quieter/higher/faster on rapid settling micro-hops.
+            float effectiveImpact = Mathf.Max(incomingNormal, impactSpeed * 0.42f);
+            float minGap = Mathf.Lerp(0.028f, 0.068f, Mathf.Clamp01(effectiveImpact / 6.0f));
+            if (Time.time - lastBounceAudio >= minGap && audioSrc != null)
             {
                 lastBounceAudio = Time.time;
                 bool metalSurface = !softSurface && IsMetalSurface(collision.collider);
-                float vol = Mathf.Clamp(Mathf.InverseLerp(0.45f, 9.5f, impactSpeed), 0.28f, 1.0f);
-                float speedPitch = Mathf.Lerp(0.88f, 1.04f, Mathf.Clamp01(impactSpeed / 12f));
-                audioSrc.pitch = speedPitch * UnityEngine.Random.Range(0.94f, 1.07f);
-                AudioClip bounceClip = softSurface ? GrenadeAudio.BounceSoft : (metalSurface ? GrenadeAudio.BounceMetal : GrenadeAudio.BounceHard);
+                float norm = Mathf.Clamp01(Mathf.InverseLerp(0.14f, 10.5f, effectiveImpact));
+                float vol = Mathf.Lerp(0.045f, 1.0f, Mathf.Pow(norm, 1.15f));
+                // Lighter settling bounces excite higher, tighter shell chatter; heavy slams carry lower cast-iron mass.
+                float impactPitch = Mathf.Lerp(1.18f, 0.89f, norm);
+                audioSrc.pitch = impactPitch * UnityEngine.Random.Range(0.95f, 1.06f);
+                AudioClip bounceClip = softSurface
+                    ? GrenadeAudio.BounceSoft
+                    : (effectiveImpact < 1.35f && !metalSurface
+                        ? GrenadeAudio.BounceMicro
+                        : (metalSurface ? GrenadeAudio.BounceMetal : GrenadeAudio.BounceHard));
                 audioSrc.PlayOneShot(bounceClip, vol);
             }
+        }
+
+        void OnCollisionStay(Collision collision)
+        {
+            if (detonated || rb == null || audioSrc == null) return;
+            // Subtle rapid serrated-shell chatter while still rolling/tumbling along hard ground before coming to rest.
+            float angSpeed = rb.angularVelocity.magnitude;
+            float linSpeed = rb.linearVelocity.magnitude;
+            if (linSpeed < 0.55f || angSpeed < 3.5f) return;
+            if (IsSoftSurface(collision.collider)) return;
+
+            float rollInterval = Mathf.Lerp(0.105f, 0.038f, Mathf.Clamp01(linSpeed / 5.5f));
+            if (Time.time - lastBounceAudio < rollInterval) return;
+
+            lastBounceAudio = Time.time;
+            float vol = Mathf.Clamp(linSpeed * 0.018f, 0.028f, 0.11f);
+            audioSrc.pitch = Mathf.Lerp(1.16f, 1.28f, UnityEngine.Random.value);
+            audioSrc.PlayOneShot(GrenadeAudio.BounceMicro, vol);
         }
 
         static bool IsMetalSurface(Collider c)
