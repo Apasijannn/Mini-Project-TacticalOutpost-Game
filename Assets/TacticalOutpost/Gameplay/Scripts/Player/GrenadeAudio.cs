@@ -41,77 +41,69 @@ namespace Outpost.Player
             return bank[Random.Range(0, bank.Length)];
         }
 
-        // Subtle dry mechanical ring slide + brief muted snap (no high sine ping).
         static AudioClip BuildPinPull()
         {
-            const int sr = 44100;
-            int n = Mathf.RoundToInt(sr * 0.16f);
+            const int sr = 22050;
+            int n = (int)(sr * 0.24f);
             var s = new float[n];
             uint seed = 1337u;
-            float lpLow = 0f, lpMid = 0f;
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)sr;
-                float u = i / (float)(n - 1);
-                float white = NextNoise(ref seed);
-                lpLow += (white - lpLow) * 0.08f;
-                lpMid += (white - lpMid) * 0.34f;
-                float band = lpMid - lpLow;
-
-                float slideEnv = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.075f)) * (t < 0.075f ? 1f : 0f);
-                float slide = band * slideEnv * 0.36f;
-
-                float click = 0f;
-                if (t >= 0.085f)
-                {
-                    float dt = t - 0.085f;
-                    click = (band * 0.85f + lpLow * 0.50f) * Mathf.Exp(-dt * 240f) * 0.82f;
-                }
-
-                float tail = Mathf.Clamp01((1f - u) / 0.15f);
-                s[i] = (slide + click) * tail;
+                float u = i / (float)n;
+                float noise = NextNoise(ref seed);
+                // Metallic ring scrape (0..0.11s) + sharp cotter-pin pop (0.12..0.22s)
+                float scrape = Mathf.Clamp01(1f - Mathf.Abs(t - 0.055f) / 0.055f);
+                float scrapeSig = (Mathf.Sin(2f * Mathf.PI * 3400f * t) * 0.35f + noise * 0.25f) * scrape * 0.32f;
+                float popT = Mathf.Max(0f, t - 0.115f);
+                float popEnv = t >= 0.115f ? Mathf.Exp(-popT * 42f) : 0f;
+                float popSig = (Mathf.Sin(2f * Mathf.PI * 2650f * popT) * 0.55f
+                    + Mathf.Sin(2f * Mathf.PI * 4820f * popT) * 0.35f
+                    + noise * 0.3f) * popEnv * 0.65f;
+                s[i] = Mathf.Clamp((scrapeSig + popSig) * (1f - u * 0.2f), -1f, 1f);
             }
-            return MakeClip("Grenade pin pull", s, sr, 0.72f);
+            return MakeClip("Grenade pin pull", s, sr, 0f);
         }
 
-        // Brief muted mechanical re-seat click (no sine tone).
         static AudioClip BuildPinCancel()
         {
-            const int sr = 44100;
-            int n = Mathf.RoundToInt(sr * 0.075f);
+            const int sr = 22050;
+            int n = (int)(sr * 0.14f);
             var s = new float[n];
             uint seed = 2029u;
-            float lpLow = 0f, lpMid = 0f;
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)sr;
-                float white = NextNoise(ref seed);
-                lpLow += (white - lpLow) * 0.09f;
-                lpMid += (white - lpMid) * 0.30f;
-                float env = Mathf.Clamp01(t / 0.002f) * Mathf.Exp(-t * 140f);
-                s[i] = ((lpMid - lpLow) * 0.62f + lpLow * 0.45f) * env;
+                float env = Mathf.Exp(-t * 36f);
+                float sig = (Mathf.Sin(2f * Mathf.PI * 1950f * t) * 0.5f + NextNoise(ref seed) * 0.35f) * env * 0.42f;
+                s[i] = Mathf.Clamp(sig, -1f, 1f);
             }
-            return MakeClip("Grenade pin cancel", s, sr, 0.58f);
+            return MakeClip("Grenade pin cancel", s, sr, 0f);
         }
 
-        // Pure airy overhand arm whoosh (zero metallic ping).
         static AudioClip BuildThrowWhoosh()
         {
-            const int sr = 44100;
-            int n = Mathf.RoundToInt(sr * 0.22f);
+            const int sr = 22050;
+            int n = (int)(sr * 0.28f);
             var s = new float[n];
             uint seed = 4159u;
-            float lpLow = 0f, lpAir = 0f;
+            float lp = 0f;
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)sr;
-                float white = NextNoise(ref seed);
-                lpLow += (white - lpLow) * 0.045f;
-                lpAir += (white - lpAir) * 0.14f;
-                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.20f)) * (t < 0.20f ? 1f : 0f);
-                s[i] = (lpAir * 0.75f + (lpAir - lpLow) * 0.35f) * env;
+                float noise = NextNoise(ref seed);
+                lp += (noise - lp) * 0.14f;
+                // Airy arm whoosh (0..0.18s)
+                float whooshEnv = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.18f));
+                float whoosh = lp * whooshEnv * 0.65f;
+                // High metallic spoon release ping (starts at 0.05s)
+                float pingT = Mathf.Max(0f, t - 0.05f);
+                float pingEnv = t >= 0.05f ? Mathf.Exp(-pingT * 24f) : 0f;
+                float ping = (Mathf.Sin(2f * Mathf.PI * 3920f * pingT) * 0.55f
+                    + Mathf.Sin(2f * Mathf.PI * 6180f * pingT) * 0.30f) * pingEnv * 0.48f;
+                s[i] = Mathf.Clamp(whoosh + ping, -1f, 1f);
             }
-            return MakeClip("Grenade throw whoosh", s, sr, 0.72f);
+            return MakeClip("Grenade throw and spoon", s, sr, 0f);
         }
 
         // Audible, dry heavy cast-iron MK2 clack on concrete/asphalt (crisp stone impact + tightly damped iron knock, zero boing/chime).
