@@ -96,6 +96,7 @@ namespace Outpost.Player
         public event Action OnFired;
         /// <summary>Suara tembakan (posisi, radius). Didengar musuh.</summary>
         public static event Action<Vector3, float> NoiseEmitted;
+        public static void EmitNoise(Vector3 position, float radius) => NoiseEmitted?.Invoke(position, radius);
         public float noiseRadius = 28f;
 
         float nextFire, reloadEnd, flashEnd, tracerEnd, equipStart;
