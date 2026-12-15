@@ -8,10 +8,9 @@ using UnityEngine.UI;
 namespace Outpost.UI
 {
     /// <summary>
-    /// Full-scale direct-read tactical Controls diagram pairing realistic 3D PBT mechanical
-    /// keycaps and an ergonomic gaming mouse with 5 distinct military categories:
-    /// Movement (Warm-Stone), Combat (Tactical Amber), Objectives (Olive-Sage),
-    /// VIPER Ally (Squad Blue-Teal), and System (Obsidian-Steel).
+    /// Flat 2.0 architectural Controls schematic matching BLACKOUT's Black Ops III-inspired
+    /// menu & HUD language: sharp rectilinear wireframe/glass keycaps, pure flat 2D vector mouse
+    /// schematic, official BLACKOUT/HUD color palette, and glowing orange selection states.
     /// </summary>
     internal sealed class ControlsDiagram : MonoBehaviour
     {
@@ -66,9 +65,10 @@ namespace Outpost.UI
             public Key inputKey;
             public Category category;
             public float baseAlpha;
-            public RectTransform rect;
-            public Vector2 restPos;
-            public Image capImage;
+            public Image bg;
+            public Image borderTop, borderBot, borderLeft, borderRight;
+            public Image accentBar;
+            public RawImage hotGlow;
             public TMP_Text legendText;
             public TMP_Text actionText;
             public Image arrowImage;
@@ -83,8 +83,8 @@ namespace Outpost.UI
             public Image overlay;
             public Image pillBg;
             public TMP_Text pillText;
-            public float idleAlpha;
-            public float activeAlpha;
+            public Color idleTint;
+            public Color hotTint;
             public bool hovered;
             public bool catLit;
             public bool pressed;
@@ -98,21 +98,22 @@ namespace Outpost.UI
             public void OnPointerExit(PointerEventData e) => onExit?.Invoke();
         }
 
-        // Restrained, high-contrast tactical military color system cohesive with BLACKOUT
-        static readonly Color ColIdleText   = new Color(.34f, .40f, .48f, .76f);
-        static readonly Color ColCombat     = new Color(1f, .52f, .16f, 1f);      // Hero Tactical Amber (#FF7D1F)
-        static readonly Color ColMove       = new Color(.86f, .90f, .94f, 1f);    // Matte Two-Tone Stone-Ivory
-        static readonly Color ColMoveChip   = new Color(.56f, .62f, .68f, 1f);    // Warm-Stone chip (clearly lighter than System)
-        static readonly Color ColObjective  = new Color(.56f, .82f, .61f, 1f);    // Muted Military Olive-Sage (Objectives & Upgrades)
-        static readonly Color ColViper      = new Color(.40f, .80f, .94f, 1f);    // Refined Tactical VIPER Blue-Teal (matches HUD ally)
-        static readonly Color ColSystem     = new Color(.62f, .69f, .78f, 1f);    // Obsidian-Steel Silver
-        static readonly Color ColSystemChip = new Color(.25f, .29f, .35f, 1f);    // Distinct dark obsidian chip
-        static readonly Color ColHotText    = new Color(1f, .98f, .94f, 1f);
-        static readonly Color ColActionText = new Color(.95f, .96f, .98f, .98f);
-        static readonly Color ColSubText    = new Color(.70f, .76f, .82f, .92f);
-        static readonly Color DeskBorder    = new Color(.22f, .27f, .33f, .46f);
-        static readonly Color LeaderAmber   = new Color(1f, .54f, .18f, .65f);
-        static readonly Color LeaderSage    = new Color(.52f, .78f, .57f, .62f);
+        // 100% official BLACKOUT / Black Ops III Flat 2.0 palette (zero foreign colors)
+        static readonly Color ColIdleFill    = new Color(.042f, .058f, .085f, .44f);
+        static readonly Color ColIdleBorder  = new Color(.74f, .81f, .88f, .14f);
+        static readonly Color ColIdleText    = new Color(.50f, .57f, .65f, .52f);
+
+        static readonly Color ColCombat      = GameMenu.Signal;                     // #FF7D1F BLACKOUT Hero Orange
+        static readonly Color ColMove        = GameMenu.Paper;                      // #F2F4F0 Crisp Tactical Ivory
+        static readonly Color ColObjective   = new Color(.96f, .76f, .28f, 1f);     // Native HUD Gold (Pickup/Headshot)
+        static readonly Color ColViper       = HudStyle.Ally;                       // #3DE3FF Native HUD VIPER Cyan
+        static readonly Color ColSystem      = new Color(.56f, .64f, .73f, 1f);     // Quiet Steel-Silver
+
+        static readonly Color ColActionText  = GameMenu.Paper;
+        static readonly Color DeckBg         = new Color(.026f, .036f, .054f, .76f);
+        static readonly Color DeckBorder     = new Color(.84f, .88f, .92f, .24f);
+        static readonly Color LeaderAmber    = new Color(1f, .54f, .18f, .72f);
+        static readonly Color LeaderGold     = new Color(.96f, .76f, .28f, .66f);
 
         static readonly Dictionary<string, DetailInfo> Details = new Dictionary<string, DetailInfo>
         {
@@ -150,8 +151,7 @@ namespace Outpost.UI
             { "WHEEL",  new DetailInfo("SCROLL WHEEL", "CYCLE AK-47, M1911 SIDEARM & MK2 FRAG GRENADE",                    "COMBAT",     Category.Combat) },
         };
 
-        Sprite sprChassisFade, sprIdle, sprCombat, sprMove, sprObjective, sprViper, sprSystem, sprHover, sprArrow;
-        Sprite sprMouseBase, sprMouseLmb, sprMouseRmb, sprMouseWheel;
+        Sprite sprArrow, sprMouseBase, sprMouseLmb, sprMouseRmb, sprMouseWheel;
 
         readonly Dictionary<string, KeyVisual> keysById = new Dictionary<string, KeyVisual>();
         readonly List<KeyVisual> allKeys = new List<KeyVisual>();
@@ -178,19 +178,11 @@ namespace Outpost.UI
 
         void LoadSprites()
         {
-            sprChassisFade = LoadSprite("UI/Controls/KeyboardChassisFade");
-            sprIdle        = LoadSprite("UI/Controls/KeycapIdle");
-            sprCombat      = LoadSprite("UI/Controls/KeycapBound");
-            sprMove        = LoadSprite("UI/Controls/KeycapMove");
-            sprObjective   = LoadSprite("UI/Controls/KeycapSquad");
-            sprViper       = LoadSprite("UI/Controls/KeycapViper");
-            sprSystem      = LoadSprite("UI/Controls/KeycapSystem");
-            sprHover       = LoadSprite("UI/Controls/KeycapHover");
-            sprArrow       = LoadSprite("UI/Controls/KeyArrow");
-            sprMouseBase   = LoadSprite("UI/Controls/MouseBase");
-            sprMouseLmb    = LoadSprite("UI/Controls/MouseLMB");
-            sprMouseRmb    = LoadSprite("UI/Controls/MouseRMB");
-            sprMouseWheel  = LoadSprite("UI/Controls/MouseWheel");
+            sprArrow      = LoadSprite("UI/Controls/KeyArrow");
+            sprMouseBase  = LoadSprite("UI/Controls/MouseFlatBase");
+            sprMouseLmb   = LoadSprite("UI/Controls/MouseFlatLMB");
+            sprMouseRmb   = LoadSprite("UI/Controls/MouseFlatRMB");
+            sprMouseWheel = LoadSprite("UI/Controls/MouseFlatWheel");
         }
 
         static Sprite LoadSprite(string path)
@@ -212,32 +204,30 @@ namespace Outpost.UI
             HideDetailBar();
         }
 
+        static RectTransform BuildDeckFrame(GameMenu menu, RectTransform panel, string name, float x, float y, float w, float h)
+        {
+            var rect = menu.At(name, panel, x, y, w, h);
+            var bg = rect.gameObject.AddComponent<Image>();
+            bg.color = DeckBg;
+            bg.raycastTarget = false;
+            menu.Box("Top",   rect, 0,     0,     w, 1, DeckBorder);
+            menu.Box("Bot",   rect, 0,     h - 1, w, 1, DeckBorder);
+            menu.Box("Left",  rect, 0,     0,     1, h, DeckBorder);
+            menu.Box("Right", rect, w - 1, 0,     1, h, DeckBorder);
+            HudStyle.Corners(rect, new Color(1f, .49f, .12f, .52f), 11f);
+            return rect;
+        }
+
         void BuildKeyboard(GameMenu menu, RectTransform panel)
         {
-            // Braided USB cable stub exiting upper deck
-            var cable = menu.Box("Keyboard cable", panel, 300, 178, 12, 16, new Color(.08f, .095f, .12f, .95f));
-            menu.Box("Cable boot", cable.transform, -3, 9, 18, 8, new Color(.12f, .14f, .17f, 1f));
-
-            // Seamless open-right anodized chassis plate (844 x 484) — top shelf holds F10, rows 1-5 fade smoothly
-            var chassisRect = menu.At("Keyboard chassis", panel, 28, 190, 844, 484);
-            var chassisImg = chassisRect.gameObject.AddComponent<Image>();
-            chassisImg.raycastTarget = false;
-            if (sprChassisFade != null)
-            {
-                chassisImg.sprite = sprChassisFade;
-                chassisImg.type = Image.Type.Simple;
-                chassisImg.color = Color.white;
-            }
-            else
-            {
-                chassisImg.color = new Color(.030f, .038f, .052f, .92f);
-            }
+            // Sharp Flat 2.0 architectural container matching Mouse pad & Settings cards (844 x 484)
+            var deck = BuildDeckFrame(menu, panel, "Keyboard deck", 28, 190, 844, 484);
 
             const float U = 69f;
-            const float LeftPad = 16f;
+            const float LeftPad = 17f;
 
-            // Row 0: Function row (11.74u exact -> ESC PAUSE through F10 DIRECTOR directly on the keyboard!)
-            BuildKeyRow(menu, chassisRect, LeftPad, 16f, 60f, U, new[]
+            // Row 0: Function row (11.74u -> ESC PAUSE through F10 DIRECTOR)
+            BuildKeyRow(menu, deck, LeftPad, 16f, 58f, U, new[]
             {
                 new KeySpec("ESC", "ESC", "PAUSE",    1f, Key.Escape, Category.System),
                 KeySpec.Gap(0.30f),
@@ -255,12 +245,12 @@ namespace Outpost.UI
                 new KeySpec("F10", "F10", "DIRECTOR", 1f, Key.F10, Category.System),
             });
 
-            // Crisp symmetric overhead group brackets in channel between F-row and Number row
-            DrawGroupBracket(menu, chassisRect, LeftPad + 1f * U + 5f, LeftPad + 4f * U - 5f, 82f, "LOADOUT",  ColCombat,    LeaderAmber);
-            DrawGroupBracket(menu, chassisRect, LeftPad + 4f * U + 5f, LeftPad + 7f * U - 5f, 82f, "UPGRADES", ColObjective, LeaderSage);
+            // Symmetric overhead brackets (LOADOUT orange, UPGRADES gold)
+            DrawGroupBracket(menu, deck, LeftPad + 1f * U + 4f, LeftPad + 4f * U - 4f, 82f, "LOADOUT",  ColCombat,    LeaderAmber);
+            DrawGroupBracket(menu, deck, LeftPad + 4f * U + 4f, LeftPad + 7f * U - 4f, 82f, "UPGRADES", ColObjective, LeaderGold);
 
-            // Row 1: Number row (69 x 72px keycaps!)
-            BuildKeyRow(menu, chassisRect, LeftPad, 106f, 72f, U, new[]
+            // Row 1: Number row
+            BuildKeyRow(menu, deck, LeftPad, 106f, 70f, U, new[]
             {
                 new KeySpec("TILDE", "~", null,     1f, Key.Backquote),
                 new KeySpec("1",     "1", "AK-47",  1f, Key.Digit1, Category.Combat),
@@ -272,12 +262,12 @@ namespace Outpost.UI
                 new KeySpec("7",     "7", null,     1f, Key.Digit7),
                 new KeySpec("8",     "8", null,     1f, Key.Digit8),
                 new KeySpec("9",     "9", null,     1f, Key.Digit9, Category.None, float.NaN, 0.72f),
-                new KeySpec("0",     "0", null,     1f, Key.Digit0, Category.None, float.NaN, 0.40f),
-                new KeySpec("MINUS", "-", null,     0.74f, Key.Minus, Category.None, float.NaN, 0.16f),
+                new KeySpec("0",     "0", null,     1f, Key.Digit0, Category.None, float.NaN, 0.42f),
+                new KeySpec("MINUS", "-", null,     0.74f, Key.Minus, Category.None, float.NaN, 0.22f),
             });
 
             // Row 2: QWERTY row
-            BuildKeyRow(menu, chassisRect, LeftPad, 180f, 72f, U, new[]
+            BuildKeyRow(menu, deck, LeftPad, 180f, 70f, U, new[]
             {
                 new KeySpec("TAB", "TAB", null,      1.45f, Key.Tab),
                 new KeySpec("Q",   "Q",   "SWAP",    1f,    Key.Q, Category.Combat),
@@ -288,12 +278,12 @@ namespace Outpost.UI
                 new KeySpec("Y",   "Y",   null,      1f,    Key.Y),
                 new KeySpec("U",   "U",   null,      1f,    Key.U),
                 new KeySpec("I",   "I",   "INSPECT", 1f,    Key.I, Category.Combat),
-                new KeySpec("O",   "O",   null,      1f,    Key.O, Category.None, float.NaN, 0.65f),
-                new KeySpec("P",   "P",   null,      1f,    Key.P, Category.None, float.NaN, 0.34f),
+                new KeySpec("O",   "O",   null,      1f,    Key.O, Category.None, float.NaN, 0.68f),
+                new KeySpec("P",   "P",   null,      1.29f, Key.P, Category.None, float.NaN, 0.34f),
             });
 
-            // Row 3: Home row (WASD arrows, F=Fuse, G/H/J/K=VIPER Ally orders in dedicated VIPER Blue-Teal)
-            BuildKeyRow(menu, chassisRect, LeftPad, 254f, 72f, U, new[]
+            // Row 3: Home row
+            BuildKeyRow(menu, deck, LeftPad, 254f, 70f, U, new[]
             {
                 new KeySpec("CAPS", "CAPS", null,     1.68f, Key.CapsLock),
                 new KeySpec("A",    "A",    null,     1f,    Key.A, Category.Move, arrowRot: 90f),
@@ -304,12 +294,12 @@ namespace Outpost.UI
                 new KeySpec("H",    "H",    "REPAIR", 1f,    Key.H, Category.Viper),
                 new KeySpec("J",    "J",    "AUTO",   1f,    Key.J, Category.Viper),
                 new KeySpec("K",    "K",    "FOLLOW", 1f,    Key.K, Category.Viper),
-                new KeySpec("L",    "L",    null,     1f,    Key.L, Category.None, float.NaN, 0.48f),
-                new KeySpec("SEMI", ";",    null,     0.95f, Key.Semicolon, Category.None, float.NaN, 0.22f),
+                new KeySpec("L",    "L",    null,     1f,    Key.L, Category.None, float.NaN, 0.52f),
+                new KeySpec("SEMI", ";",    null,     1.06f, Key.Semicolon, Category.None, float.NaN, 0.25f),
             });
 
-            // Row 4: Shift row (X=Extract Objective, V=Revive VIPER Ally, M=Map System)
-            BuildKeyRow(menu, chassisRect, LeftPad, 328f, 72f, U, new[]
+            // Row 4: Shift row
+            BuildKeyRow(menu, deck, LeftPad, 328f, 70f, U, new[]
             {
                 new KeySpec("LSHIFT", "SHIFT", "SPRINT",  2.18f, Key.LeftShift, Category.Move),
                 new KeySpec("Z",      "Z",     null,      1f,    Key.Z),
@@ -319,20 +309,20 @@ namespace Outpost.UI
                 new KeySpec("B",      "B",     null,      1f,    Key.B),
                 new KeySpec("N",      "N",     null,      1f,    Key.N),
                 new KeySpec("M",      "M",     "MAP",     1f,    Key.M, Category.System),
-                new KeySpec("COMMA",  ",",     null,      1f,    Key.Comma,  Category.None, float.NaN, 0.62f),
-                new KeySpec("PERIOD", ".",     null,      1f,    Key.Period, Category.None, float.NaN, 0.34f),
-                new KeySpec("SLASH",  "/",     null,      0.56f, Key.Slash,  Category.None, float.NaN, 0.16f),
+                new KeySpec("COMMA",  ",",     null,      1f,    Key.Comma,  Category.None, float.NaN, 0.65f),
+                new KeySpec("PERIOD", ".",     null,      1f,    Key.Period, Category.None, float.NaN, 0.36f),
+                new KeySpec("SLASH",  "/",     null,      0.56f, Key.Slash,  Category.None, float.NaN, 0.18f),
             });
 
             // Row 5: Bottom modifier row
-            BuildKeyRow(menu, chassisRect, LeftPad, 402f, 72f, U, new[]
+            BuildKeyRow(menu, deck, LeftPad, 402f, 66f, U, new[]
             {
                 new KeySpec("LCTRL", "CTRL",  "CROUCH", 1.35f, Key.LeftCtrl, Category.Move),
                 new KeySpec("WIN",   "WIN",   null,     1.15f, Key.LeftMeta),
                 new KeySpec("LALT",  "ALT",   null,     1.15f, Key.LeftAlt),
                 new KeySpec("SPACE", "SPACE", "JUMP",   5.85f, Key.Space, Category.Move),
                 new KeySpec("RALT",  "ALT",   null,     1.2f,  Key.RightAlt, Category.None, float.NaN, 0.45f),
-                new KeySpec("FN",    "FN",    null,     1.04f, Key.None,     Category.None, float.NaN, 0.20f),
+                new KeySpec("FN",    "FN",    null,     1.04f, Key.None,     Category.None, float.NaN, 0.22f),
             });
         }
 
@@ -348,19 +338,41 @@ namespace Outpost.UI
         void BuildKeyRow(GameMenu menu, Transform parent, float startX, float y, float height, float unitPx, KeySpec[] specs)
         {
             float x = startX;
-            const float Pad = 6.5f;
+            const float Gap = 4f;
             foreach (var spec in specs)
             {
                 float cellW = spec.units * unitPx;
                 if (!spec.IsGap)
                 {
+                    float w = cellW - Gap;
+                    float h = height - Gap;
                     bool bound = spec.category != Category.None;
-                    var keyRect = menu.At("Key " + spec.id, parent, x - Pad, y - Pad, cellW + Pad * 2f, height + Pad * 2f);
-                    var img = keyRect.gameObject.AddComponent<Image>();
-                    img.sprite = SpriteForCategory(spec.category);
-                    img.type = Image.Type.Sliced;
-                    img.color = new Color(1f, 1f, 1f, spec.fadeAlpha);
-                    img.raycastTarget = spec.fadeAlpha >= 0.65f;
+
+                    var keyRect = menu.At("Key " + spec.id, parent, x + Gap * 0.5f, y + Gap * 0.5f, w, h);
+                    var bg = keyRect.gameObject.AddComponent<Image>();
+                    bg.color = FillForCategory(spec.category, spec.fadeAlpha);
+                    bg.raycastTarget = spec.fadeAlpha >= 0.65f;
+
+                    // Soft orange selection bloom (only active when hovered/pressed, matching GameMenu & FpsHud!)
+                    var glow = HudStyle.Glow(keyRect, 0.85f);
+                    glow.canvasRenderer.SetAlpha(0f);
+
+                    // Crisp 1px rectilinear hairline outline
+                    Color borderCol = BorderForCategory(spec.category, spec.fadeAlpha);
+                    var bTop   = menu.Box("BT", keyRect, 0,     0,     w, 1, borderCol);
+                    var bBot   = menu.Box("BB", keyRect, 0,     h - 1, w, 1, borderCol);
+                    var bLeft  = menu.Box("BL", keyRect, 0,     0,     1, h, borderCol);
+                    var bRight = menu.Box("BR", keyRect, w - 1, 0,     1, h, borderCol);
+
+                    // Crisp solid bottom accent bar on active keys (matching FpsHud weapon slots & GameMenu buttons!)
+                    Image accentBar = null;
+                    if (bound)
+                    {
+                        float barH = spec.category == Category.Combat ? 3f : 2.5f;
+                        Color ac = ColorForCategory(spec.category);
+                        ac.a *= spec.fadeAlpha;
+                        accentBar = menu.Box("Bar", keyRect, 0, h - barH, w, barH, ac);
+                    }
 
                     var kv = new KeyVisual
                     {
@@ -368,27 +380,28 @@ namespace Outpost.UI
                         inputKey = spec.inputKey,
                         category = spec.category,
                         baseAlpha = spec.fadeAlpha,
-                        rect = keyRect,
-                        restPos = keyRect.anchoredPosition,
-                        capImage = img,
+                        bg = bg,
+                        borderTop = bTop,
+                        borderBot = bBot,
+                        borderLeft = bLeft,
+                        borderRight = bRight,
+                        accentBar = accentBar,
+                        hotGlow = glow,
                     };
 
-                    Color accent = ColorForCategory(spec.category);
-
-                    // Top-left physical keycap legend inset squarely inside the flat sculpted top dish!
-                    float legFs = spec.legend.Length >= 4 ? 11f : spec.legend.Length == 3 ? 11.5f : 13.5f;
-                    var legCol = bound ? accent : ColIdleText;
+                    // Top-left key symbol (crisp flat typography)
+                    float legFs = spec.legend.Length >= 4 ? 10.5f : spec.legend.Length == 3 ? 11f : 13f;
+                    Color legCol = bound ? ColorForCategory(spec.category) : ColIdleText;
                     legCol.a *= spec.fadeAlpha;
-                    var legLbl = menu.Label("Legend", keyRect, spec.legend, Pad + 10f, Pad + 7f, cellW - 18f, 20f,
+                    kv.legendText = menu.Label("Legend", keyRect, spec.legend, 7f, 5f, w - 12f, 18f,
                         legFs, legCol, menu.monoFont, TextAlignmentOptions.TopLeft);
-                    kv.legendText = legLbl;
 
-                    // Large, crisp direct action indicator balanced cleanly inside the sculpted top dish
+                    // Direct centered action indicator
                     if (!float.IsNaN(spec.arrowRot) && sprArrow != null)
                     {
-                        var iconRect = menu.At("Arrow", keyRect, 0, 0, 19f, 19f);
+                        var iconRect = menu.At("Arrow", keyRect, 0, 0, 18f, 18f);
                         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
-                        iconRect.anchoredPosition = new Vector2(0f, -2.5f);
+                        iconRect.anchoredPosition = new Vector2(0f, -5f);
                         iconRect.localRotation = Quaternion.Euler(0f, 0f, spec.arrowRot);
                         var arrowImg = iconRect.gameObject.AddComponent<Image>();
                         arrowImg.sprite = sprArrow;
@@ -399,12 +412,10 @@ namespace Outpost.UI
                     else if (!string.IsNullOrEmpty(spec.action))
                     {
                         bool wideKey = spec.units >= 1.3f;
-                        float actFs = spec.id == "SPACE" ? 15f : wideKey ? 13.5f : spec.action.Length >= 8 ? 9.2f : spec.action.Length >= 7 ? 10.4f : 11.6f;
-                        float actTop = height < 66f ? Pad + 22f : Pad + 25f;
-                        float actH = height - (height < 66f ? 28f : 33f);
-                        var actLbl = menu.Label("Action", keyRect, spec.action, Pad + 4f, actTop, cellW - 8f, actH,
+                        float actFs = spec.id == "SPACE" ? 15f : wideKey ? 13f : spec.action.Length >= 8 ? 9.5f : spec.action.Length >= 7 ? 10.5f : 11.8f;
+                        float actTop = h < 58f ? 21f : 26f;
+                        kv.actionText = menu.Label("Action", keyRect, spec.action, 4f, actTop, w - 8f, h - actTop - 5f,
                             actFs, ColActionText, menu.monoFont, TextAlignmentOptions.Center);
-                        kv.actionText = actLbl;
                     }
 
                     if (spec.fadeAlpha >= 0.65f)
@@ -424,27 +435,20 @@ namespace Outpost.UI
 
         void BuildMouse(GameMenu menu, RectTransform panel)
         {
-            // Dark tactical mouse-mat zone aligned top & bottom with the keyboard (312 x 484)
-            var padRect = menu.At("Mouse desk pad", panel, 884, 190, 312, 484);
-            var padBg = padRect.gameObject.AddComponent<Image>();
-            padBg.color = new Color(.022f, .030f, .044f, .86f);
-            padBg.raycastTarget = false;
+            // Identical Flat 2.0 architectural frame matching Keyboard deck (312 x 484)
+            var padRect = BuildDeckFrame(menu, panel, "Mouse desk pad", 884, 190, 312, 484);
 
-            menu.Box("PadTop",   padRect, 0,   0,   312, 1,   DeskBorder);
-            menu.Box("PadBot",   padRect, 0,   483, 312, 1,   DeskBorder);
-            menu.Box("PadLeft",  padRect, 0,   0,   1,   484, DeskBorder);
-            menu.Box("PadRight", padRect, 311, 0,   1,   484, DeskBorder);
-            HudStyle.Corners(padRect, new Color(1f, .52f, .16f, .44f), 12f);
-
-            // Large realistic 3D ergonomic gaming mouse (236 x 354) centered cleanly in lower section
+            // Crisp Flat 2D Vector Mouse Schematic (236 x 354, zero 3D shading, zero blurry shadows!)
             var mouseRect = menu.At("Gaming mouse", padRect, 38, 122, 236, 354);
-            MakeOverlay(mouseRect, "MouseBase",  sprMouseBase,  Color.white);
-            var lmbImg   = MakeOverlay(mouseRect, "MouseLMB",   sprMouseLmb,   new Color(1f, 1f, 1f, 0.36f));
-            var rmbImg   = MakeOverlay(mouseRect, "MouseRMB",   sprMouseRmb,   new Color(1f, 1f, 1f, 0.36f));
-            var wheelImg = MakeOverlay(mouseRect, "MouseWheel", sprMouseWheel, new Color(1f, 1f, 1f, 0.94f));
+            MakeOverlay(mouseRect, "MouseBase", sprMouseBase, Color.white);
+            var idlePaddle = new Color(1f, .49f, .12f, .24f);
+            var hotPaddle  = new Color(1f, .49f, .12f, .92f);
+            var lmbImg   = MakeOverlay(mouseRect, "MouseLMB",   sprMouseLmb,   idlePaddle);
+            var rmbImg   = MakeOverlay(mouseRect, "MouseRMB",   sprMouseRmb,   idlePaddle);
+            var wheelImg = MakeOverlay(mouseRect, "MouseWheel", sprMouseWheel, new Color(1f, .52f, .14f, .92f));
 
-            // 1. LMB callout (top-left column, generous separation from RMB, zero duplicate lines)
-            var lmbPill = menu.Box("LMB pill", padRect, 16, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
+            // 1. LMB callout (top-left column)
+            var lmbPill = menu.Box("LMB pill", padRect, 16, 16, 48, 22, new Color(1f, .49f, .12f, .18f));
             menu.Box("LMB pill edge", lmbPill.transform, 0, 20, 48, 2, ColCombat);
             var lmbPillTxt = menu.Label("LMB pill txt", lmbPill.transform, "LMB", 0, 0, 48, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
             menu.Label("LMB title", padRect, "FIRE / THROW", 16, 42, 124, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineLeft);
@@ -452,8 +456,8 @@ namespace Outpost.UI
             menu.Box("LMB line H", padRect, 32, 253, 93, 1.5f, LeaderAmber);
             menu.Box("LMB dot",    padRect, 122, 250, 6, 6, ColCombat);
 
-            // 2. RMB callout (top-right column, wide gap from LMB)
-            var rmbPill = menu.Box("RMB pill", padRect, 248, 16, 48, 22, new Color(.24f, .12f, .04f, .96f));
+            // 2. RMB callout (top-right column)
+            var rmbPill = menu.Box("RMB pill", padRect, 248, 16, 48, 22, new Color(1f, .49f, .12f, .18f));
             menu.Box("RMB pill edge", rmbPill.transform, 0, 20, 48, 2, ColCombat);
             var rmbPillTxt = menu.Label("RMB pill txt", rmbPill.transform, "RMB", 0, 0, 48, 21, 12.5f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
             menu.Label("RMB title", padRect, "AIM / CANCEL", 172, 42, 124, 20, 13f, ColActionText, menu.monoFont, TextAlignmentOptions.MidlineRight);
@@ -461,17 +465,17 @@ namespace Outpost.UI
             menu.Box("RMB line H", padRect, 187, 253, 93, 1.5f, LeaderAmber);
             menu.Box("RMB dot",    padRect, 184, 250, 6, 6, ColCombat);
 
-            // 3. SCROLL WHEEL callout (stacked top-to-bottom, generous breathing room below LMB/RMB)
-            var whlPill = menu.Box("Scroll pill", padRect, 122, 100, 68, 22, new Color(.24f, .12f, .04f, .96f));
+            // 3. SCROLL WHEEL callout (stacked top-to-bottom, generous breathing space below LMB/RMB)
+            var whlPill = menu.Box("Scroll pill", padRect, 122, 100, 68, 22, new Color(1f, .49f, .12f, .18f));
             menu.Box("Scroll edge", whlPill.transform, 0, 20, 68, 2, ColCombat);
             var whlPillTxt = menu.Label("Scroll txt", whlPill.transform, "SCROLL", 0, 0, 68, 21, 12f, ColCombat, menu.monoFont, TextAlignmentOptions.Center);
             menu.Label("Scroll title", padRect, "SWAP SLOT", 96, 126, 120, 20, 12.5f, ColActionText, menu.monoFont, TextAlignmentOptions.Center);
             menu.Box("Scroll line V", padRect, 155.5f, 152, 1.5f, 85, LeaderAmber);
             menu.Box("Scroll dot",    padRect, 153f, 234, 6, 6, ColCombat);
 
-            RegisterMousePart("LMB",   lmbImg,   lmbPill, lmbPillTxt, 0.36f, 0.95f, menu, mouseRect, 48, 78, 58, 96);
-            RegisterMousePart("RMB",   rmbImg,   rmbPill, rmbPillTxt, 0.36f, 0.95f, menu, mouseRect, 130, 78, 58, 96);
-            RegisterMousePart("WHEEL", wheelImg, whlPill, whlPillTxt, 0.92f, 1.00f, menu, mouseRect, 104, 98, 28, 66);
+            RegisterMousePart("LMB",   lmbImg,   lmbPill, lmbPillTxt, idlePaddle, hotPaddle, menu, mouseRect, 48, 78, 58, 96);
+            RegisterMousePart("RMB",   rmbImg,   rmbPill, rmbPillTxt, idlePaddle, hotPaddle, menu, mouseRect, 130, 78, 58, 96);
+            RegisterMousePart("WHEEL", wheelImg, whlPill, whlPillTxt, new Color(1f, .52f, .14f, .92f), GameMenu.Paper, menu, mouseRect, 104, 98, 28, 66);
 
             AttachHover(lmbPill.gameObject, "LMB");
             AttachHover(rmbPill.gameObject, "RMB");
@@ -480,14 +484,13 @@ namespace Outpost.UI
 
         void BuildCategoryStrip(GameMenu menu, RectTransform panel)
         {
-            // Clean 5-category color key (hover any chip to spotlight its keys)
             float x = 28f;
             const float y = 690f;
-            x = AddCategoryChip(menu, panel, x, y, "MOVEMENT",   ColMoveChip,   Category.Move);
-            x = AddCategoryChip(menu, panel, x, y, "COMBAT",     ColCombat,     Category.Combat);
-            x = AddCategoryChip(menu, panel, x, y, "OBJECTIVES", ColObjective,  Category.Objective);
-            x = AddCategoryChip(menu, panel, x, y, "VIPER ALLY", ColViper,      Category.Viper);
-            AddCategoryChip(menu, panel, x, y,     "SYSTEM",     ColSystemChip, Category.System);
+            x = AddCategoryChip(menu, panel, x, y, "MOVEMENT",   ColMove,      Category.Move);
+            x = AddCategoryChip(menu, panel, x, y, "COMBAT",     ColCombat,    Category.Combat);
+            x = AddCategoryChip(menu, panel, x, y, "OBJECTIVES", ColObjective, Category.Objective);
+            x = AddCategoryChip(menu, panel, x, y, "VIPER ALLY", ColViper,     Category.Viper);
+            AddCategoryChip(menu, panel, x, y,     "SYSTEM",     ColSystem,    Category.System);
         }
 
         float AddCategoryChip(GameMenu menu, Transform parent, float x, float y, string label, Color color, Category cat)
@@ -498,7 +501,7 @@ namespace Outpost.UI
             var dot = menu.Box("Dot", hit.transform, 4, 8, 10, 10, color);
             if (cat == Category.Combat) HudStyle.Glow(dot.transform, 0.55f);
             menu.Label("Lbl", hit.transform, label, 22, 0, w - 22, 26, 13f,
-                new Color(.84f, .88f, .92f, .94f), menu.monoFont, TextAlignmentOptions.MidlineLeft);
+                new Color(.86f, .90f, .94f, .94f), menu.monoFont, TextAlignmentOptions.MidlineLeft);
 
             var relay = hit.gameObject.AddComponent<HoverRelay>();
             relay.onEnter = () =>
@@ -512,17 +515,16 @@ namespace Outpost.UI
                 hit.color = new Color(color.r, color.g, color.b, 0f);
                 if (hoveredCategory == cat) { hoveredCategory = Category.None; RefreshAllVisuals(); }
             };
-            return x + w + 16f;
+            return x + w + 18f;
         }
 
         void BuildDetailBar(GameMenu menu, RectTransform panel)
         {
-            // Dynamic detail strip shown only while hovering or pressing a key/mouse control
             var bar = menu.Box("Detail bar", panel, 28, 734, 1168, 44, new Color(.035f, .048f, .068f, .95f)).rectTransform;
             detailBarRoot = bar.gameObject;
             detailAccent = menu.Box("Accent", bar, 0, 0, 4, 44, ColCombat);
-            menu.Box("Top", bar, 0, 0, 1168, 1, new Color(.28f, .35f, .43f, .42f));
-            menu.Box("Bot", bar, 0, 43, 1168, 1, new Color(.28f, .35f, .43f, .42f));
+            menu.Box("Top", bar, 0, 0, 1168, 1, DeckBorder);
+            menu.Box("Bot", bar, 0, 43, 1168, 1, DeckBorder);
 
             detailBadgeBg = menu.Box("Badge", bar, 18, 9, 148, 26, ColCombat);
             detailBadgeText = menu.Label("Badge txt", detailBadgeBg.transform, "", 0, 0, 148, 26, 14f,
@@ -534,7 +536,7 @@ namespace Outpost.UI
             detailBarRoot.SetActive(false);
         }
 
-        void RegisterMousePart(string id, Image overlay, Image pillBg, TMP_Text pillTxt, float idleAlpha, float activeAlpha,
+        void RegisterMousePart(string id, Image overlay, Image pillBg, TMP_Text pillTxt, Color idleTint, Color hotTint,
             GameMenu menu, Transform mouseRect, float hx, float hy, float hw, float hh)
         {
             var part = new MousePart
@@ -543,8 +545,8 @@ namespace Outpost.UI
                 overlay = overlay,
                 pillBg = pillBg,
                 pillText = pillTxt,
-                idleAlpha = idleAlpha,
-                activeAlpha = activeAlpha,
+                idleTint = idleTint,
+                hotTint = hotTint,
             };
             mouseParts[id] = part;
 
@@ -578,16 +580,6 @@ namespace Outpost.UI
             return img;
         }
 
-        Sprite SpriteForCategory(Category cat) => cat switch
-        {
-            Category.Combat    => sprCombat,
-            Category.Move      => sprMove,
-            Category.Objective => sprObjective,
-            Category.Viper     => sprViper,
-            Category.System    => sprSystem,
-            _                  => sprIdle,
-        };
-
         static Color ColorForCategory(Category cat) => cat switch
         {
             Category.Combat    => ColCombat,
@@ -597,6 +589,36 @@ namespace Outpost.UI
             Category.System    => ColSystem,
             _                  => ColIdleText,
         };
+
+        static Color FillForCategory(Category cat, float fade)
+        {
+            Color c = cat switch
+            {
+                Category.Combat    => new Color(.34f, .16f, .05f, .78f),
+                Category.Move      => new Color(.14f, .18f, .24f, .86f),
+                Category.Objective => new Color(.24f, .19f, .07f, .72f),
+                Category.Viper     => new Color(.06f, .20f, .26f, .76f),
+                Category.System    => new Color(.08f, .11f, .16f, .78f),
+                _                  => ColIdleFill,
+            };
+            c.a *= fade;
+            return c;
+        }
+
+        static Color BorderForCategory(Category cat, float fade)
+        {
+            Color c = cat switch
+            {
+                Category.Combat    => new Color(1f, .52f, .16f, .78f),
+                Category.Move      => new Color(.88f, .92f, .96f, .46f),
+                Category.Objective => new Color(.96f, .76f, .28f, .58f),
+                Category.Viper     => new Color(.24f, .89f, 1f, .64f),
+                Category.System    => new Color(.56f, .64f, .73f, .38f),
+                _                  => ColIdleBorder,
+            };
+            c.a *= fade;
+            return c;
+        }
 
         void OnElementEnter(string id) { hoveredId = id; RefreshAllVisuals(); }
         void OnElementExit(string id) { if (hoveredId == id) { hoveredId = null; RefreshAllVisuals(); } }
@@ -670,21 +692,37 @@ namespace Outpost.UI
                 bool hot = kv.hovered || kv.catLit || kv.pressed;
                 bool dimmed = hoveredCategory != Category.None && kv.category != hoveredCategory;
 
-                float alpha = dimmed ? kv.baseAlpha * 0.35f : kv.baseAlpha;
-                if (kv.capImage != null)
+                float alpha = dimmed ? kv.baseAlpha * 0.28f : kv.baseAlpha;
+                Color catColor = ColorForCategory(kv.category);
+
+                if (hot)
                 {
-                    kv.capImage.sprite = hot ? sprHover : SpriteForCategory(kv.category);
-                    kv.capImage.color = new Color(1f, 1f, 1f, alpha);
+                    // Identical to GameMenu selected tab & FpsHud active weapon slot: solid glowing accent + dark Ink text!
+                    Color hotBg = kv.category == Category.None ? ColCombat : catColor;
+                    kv.bg.color = hotBg;
+                    if (kv.hotGlow != null) kv.hotGlow.canvasRenderer.SetAlpha(kv.hovered || kv.pressed ? 0.9f : 0.45f);
+                    SetBorder(kv, GameMenu.Paper);
+                    if (kv.accentBar != null) kv.accentBar.color = GameMenu.Paper;
+                    if (kv.legendText != null) kv.legendText.color = GameMenu.Ink;
+                    if (kv.actionText != null) kv.actionText.color = GameMenu.Ink;
+                    if (kv.arrowImage != null) kv.arrowImage.color = GameMenu.Ink;
                 }
-
-                Color accent = hot ? ColHotText : ColorForCategory(kv.category);
-                accent.a *= alpha;
-                if (kv.legendText != null) kv.legendText.color = accent;
-                if (kv.actionText != null) kv.actionText.color = new Color(ColActionText.r, ColActionText.g, ColActionText.b, alpha);
-                if (kv.arrowImage != null) kv.arrowImage.color = new Color(ColActionText.r, ColActionText.g, ColActionText.b, alpha);
-
-                float dip = kv.pressed ? 2.4f : kv.hovered ? 1.2f : 0f;
-                kv.rect.anchoredPosition = kv.restPos + new Vector2(0f, -dip);
+                else
+                {
+                    kv.bg.color = FillForCategory(kv.category, alpha);
+                    if (kv.hotGlow != null) kv.hotGlow.canvasRenderer.SetAlpha(0f);
+                    SetBorder(kv, BorderForCategory(kv.category, alpha));
+                    if (kv.accentBar != null)
+                    {
+                        Color ac = catColor; ac.a *= alpha;
+                        kv.accentBar.color = ac;
+                    }
+                    Color leg = kv.category != Category.None ? catColor : ColIdleText;
+                    leg.a *= alpha;
+                    if (kv.legendText != null) kv.legendText.color = leg;
+                    if (kv.actionText != null) kv.actionText.color = new Color(ColActionText.r, ColActionText.g, ColActionText.b, alpha);
+                    if (kv.arrowImage != null) kv.arrowImage.color = new Color(ColActionText.r, ColActionText.g, ColActionText.b, alpha);
+                }
             }
 
             foreach (var p in mouseParts.Values)
@@ -692,8 +730,8 @@ namespace Outpost.UI
                 p.hovered = p.id == hoveredId;
                 p.catLit = hoveredCategory == Category.Combat;
                 bool hot = p.hovered || p.catLit || p.pressed;
-                if (p.overlay != null) p.overlay.color = new Color(1f, 1f, 1f, hot ? p.activeAlpha : p.idleAlpha);
-                if (p.pillBg != null) p.pillBg.color = hot ? ColCombat : new Color(.24f, .12f, .04f, .96f);
+                if (p.overlay != null) p.overlay.color = hot ? p.hotTint : p.idleTint;
+                if (p.pillBg != null) p.pillBg.color = hot ? ColCombat : new Color(1f, .49f, .12f, .18f);
                 if (p.pillText != null) p.pillText.color = hot ? GameMenu.Ink : ColCombat;
             }
 
@@ -709,6 +747,14 @@ namespace Outpost.UI
             {
                 HideDetailBar();
             }
+        }
+
+        static void SetBorder(KeyVisual kv, Color c)
+        {
+            if (kv.borderTop != null) kv.borderTop.color = c;
+            if (kv.borderBot != null) kv.borderBot.color = c;
+            if (kv.borderLeft != null) kv.borderLeft.color = c;
+            if (kv.borderRight != null) kv.borderRight.color = c;
         }
 
         void HideDetailBar()
