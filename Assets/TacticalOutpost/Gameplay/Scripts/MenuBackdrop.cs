@@ -29,8 +29,9 @@ namespace Outpost.UI
                     break;
                 }
             if (View == null) yield break;
-            var listener = View.GetComponent<AudioListener>();
-            if (listener != null) listener.enabled = false;
+            // The menu camera keeps the only listener: the environment's are disabled below, so music and UI sounds stay audible.
+            if (!View.TryGetComponent(out AudioListener listener)) listener = View.gameObject.AddComponent<AudioListener>();
+            listener.enabled = true;
             var environment = SceneManager.GetSceneByPath(IndustrialGameSession.EnvironmentScene);
             if (!environment.IsValid() || !environment.isLoaded)
             {

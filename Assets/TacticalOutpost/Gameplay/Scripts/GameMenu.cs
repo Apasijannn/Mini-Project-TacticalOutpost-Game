@@ -63,7 +63,18 @@ namespace Outpost.UI
                 backdrop.entries = manualEntries; backdrop.spawns = previewSpawns; backdrop.targets = previewTargets;
                 content.alpha = 0; content.interactable = false;
                 loadingScreen.SetActive(true); loadingLabel.text = "ESTABLISHING UPLINK...";
+                StartCoroutine(PlayMenuMusic());
             }
+        }
+        // "Chill Main Menu music" by Augmentality (OpenGameArt, CC0), leading and trailing silence trimmed so it loops cleanly.
+        IEnumerator PlayMenuMusic()
+        {
+            var music = gameObject.AddComponent<AudioSource>();
+            music.clip = Resources.Load<AudioClip>("Audio/MenuMusic");
+            if (music.clip == null) yield break;
+            music.loop = true; music.ignoreListenerPause = true; music.volume = 0; music.Play();
+            for (float t = 0; t < 2f; t += Time.unscaledDeltaTime) { music.volume = .6f * t / 2f; yield return null; }
+            music.volume = .6f;
         }
         void Update()
         {
