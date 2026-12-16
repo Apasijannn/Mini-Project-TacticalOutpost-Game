@@ -174,20 +174,37 @@ namespace Outpost.Final
 
         AudioSource pulse, voice, chime;
         AudioClip buyOkClip, buyDenyClip;
+        float pulseBaseVolume;
+        float voiceBaseVolume = .78f;
         void SetupAudio()
         {
             pulse = gameObject.AddComponent<AudioSource>();
             voice = gameObject.AddComponent<AudioSource>();
             chime = gameObject.AddComponent<AudioSource>();
+            pulse.playOnAwake = false;
+            voice.playOnAwake = false;
+            chime.playOnAwake = false;
             voice.spatialBlend = 0f;
             voice.priority = 32;
             chime.spatialBlend = 0f;
             pulse.loop = true;
             pulse.volume = 0;
             pulse.clip = AmbientPulse(4f);
+            GameOptions.MarkManagedAudio(pulse);
+            GameOptions.MarkManagedAudio(voice);
+            GameOptions.MarkManagedAudio(chime);
+            GameOptions.OnAudioChanged += SyncSurvivalAudio;
             buyOkClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Lock");
             buyDenyClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Click");
+            SyncSurvivalAudio();
             pulse.Play();
+        }
+
+        void SyncSurvivalAudio()
+        {
+            if (pulse != null) pulse.volume = pulseBaseVolume * GameOptions.ActiveMusicVolume;
+            if (voice != null) voice.volume = voiceBaseVolume * GameOptions.ActiveSfxVolume;
+            if (chime != null) chime.volume = GameOptions.ActiveSfxVolume;
         }
 
         static AudioClip AmbientPulse(float duration)
@@ -209,7 +226,8 @@ namespace Outpost.Final
         void MixAudio()
         {
             float mix = danger || phase == "BOSS" ? 1 : Mathf.Clamp01(wave.EnemiesAlive / 18f);
-            pulse.volume = Mathf.MoveTowards(pulse.volume, (.04f + mix * .21f) * (voice.isPlaying ? .35f : 1f), Time.deltaTime * .3f);
+            pulseBaseVolume = Mathf.MoveTowards(pulseBaseVolume, (.04f + mix * .21f) * (voice.isPlaying ? .35f : 1f), Time.deltaTime * .3f);
+            pulse.volume = pulseBaseVolume * GameOptions.ActiveMusicVolume;
             pulse.pitch = Mathf.MoveTowards(pulse.pitch, .76f + mix * .4f, Time.deltaTime * .22f);
         }
 
@@ -219,6 +237,7 @@ namespace Outpost.Final
             AudioClip clip = success ? buyOkClip : buyDenyClip;
             if (clip != null)
             {
+                chime.volume = GameOptions.ActiveSfxVolume;
                 chime.pitch = success ? 1f : 0.68f;
                 chime.PlayOneShot(clip, success ? 0.56f : 0.46f);
             }
@@ -233,7 +252,8 @@ namespace Outpost.Final
             {
                 voice.Stop();
                 voice.clip = radioClip;
-                voice.volume = key != null ? .78f : .46f;
+                voiceBaseVolume = key != null ? .78f : .46f;
+                voice.volume = voiceBaseVolume * GameOptions.ActiveSfxVolume;
                 voice.Play();
             }
             nextRadio = Time.time + 6;

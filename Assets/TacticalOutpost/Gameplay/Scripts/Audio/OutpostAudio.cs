@@ -86,6 +86,7 @@ namespace Outpost.Audio
         public void Play2D(AudioClip c, float vol)
         {
             if (c == null || ui == null) return;
+            ui.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             ui.PlayOneShot(c, vol);
         }
 
@@ -97,7 +98,9 @@ namespace Outpost.Audio
         {
             var audio = Instance;
             if (audio == null || Time.unscaledTime - audio.lastRadioTick < .055f || AudioListener.pause) return;
-            audio.lastRadioTick = Time.unscaledTime; audio.radio.PlayOneShot(audio.radioTick, .25f);
+            audio.lastRadioTick = Time.unscaledTime;
+            audio.radio.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
+            audio.radio.PlayOneShot(audio.radioTick, .25f);
         }
     }
 }

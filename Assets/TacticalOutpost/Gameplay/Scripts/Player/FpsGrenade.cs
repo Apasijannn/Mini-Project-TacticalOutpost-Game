@@ -692,7 +692,11 @@ namespace Outpost.Player
 
         void PlayFoley(AudioClip clip, float volume)
         {
-            if (clip != null && foleySrc != null) foleySrc.PlayOneShot(clip, volume);
+            if (clip != null && foleySrc != null)
+            {
+                foleySrc.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
+                foleySrc.PlayOneShot(clip, volume);
+            }
         }
 
         static float Smooth(float t)

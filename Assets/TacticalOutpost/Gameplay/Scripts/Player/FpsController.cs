@@ -232,7 +232,7 @@ namespace Outpost.Player
             if (want == null) { if (stepSrc.isPlaying) stepSrc.Stop(); return; }
             if (stepSrc.clip != want) { stepSrc.clip = want; stepSrc.Play(); }
             else if (!stepSrc.isPlaying) stepSrc.Play();
-            stepSrc.volume = IsCrouching ? crouchVolume : (IsSprinting ? runVolume : walkVolume);
+            stepSrc.volume = (IsCrouching ? crouchVolume : (IsSprinting ? runVolume : walkVolume)) * Outpost.UI.GameOptions.ActiveSfxVolume;
             if (Outpost.Final.FinalMode.Active && Time.time >= surfaceCheck)
             {
                 surfaceCheck = Time.time + .25f;

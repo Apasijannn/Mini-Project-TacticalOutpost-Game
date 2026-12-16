@@ -73,7 +73,7 @@ namespace Outpost.Enemy
                     if (ally != null && ally.IsTargetable) ally.TakeHit(damage, new Vector3(velocity.x, 0, velocity.z).normalized);
                 }
             }
-            AudioSource.PlayClipAtPoint(Crack(), point, damage > 0f ? .9f : .35f);
+            AudioSource.PlayClipAtPoint(Crack(), point, (damage > 0f ? .9f : .35f) * Outpost.UI.GameOptions.ActiveSfxVolume);
             Shatter(point, normal);
             Destroy(gameObject);
         }

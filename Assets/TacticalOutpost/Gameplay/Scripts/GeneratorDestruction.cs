@@ -165,7 +165,7 @@ namespace Outpost
             if (clip == null) return;
             var sound = new GameObject(clip.name, typeof(AudioSource)).GetComponent<AudioSource>();
             sound.transform.SetParent(transform, false); sound.transform.position = position;
-            sound.playOnAwake = false; sound.clip = clip; sound.volume = volume;
+            sound.playOnAwake = false; sound.clip = clip; sound.volume = volume * Outpost.UI.GameOptions.ActiveSfxVolume;
             sound.spatialBlend = .65f; sound.rolloffMode = AudioRolloffMode.Linear;
             sound.minDistance = 30; sound.maxDistance = 200; sound.dopplerLevel = 0; sound.spread = 120; sound.priority = 40;
             sound.Play(); Destroy(sound.gameObject, clip.length + .2f);

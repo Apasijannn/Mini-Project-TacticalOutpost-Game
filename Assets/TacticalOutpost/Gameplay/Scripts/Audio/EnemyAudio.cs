@@ -66,6 +66,7 @@ namespace Outpost.Audio
         void Say(AudioClip c, float vol, float pitch)
         {
             if (c == null || src == null) return;
+            src.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             src.pitch = pitch;
             src.PlayOneShot(c, vol);
         }

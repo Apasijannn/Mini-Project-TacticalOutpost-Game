@@ -595,7 +595,7 @@ namespace Outpost.PCG
             {
                 var src = new GameObject(clip.name, typeof(AudioSource)).GetComponent<AudioSource>();
                 src.transform.SetParent(d.transform, false); src.transform.position = position;
-                src.clip = clip; src.volume = volume; src.pitch = FxRange(0.85f, 1.1f); src.spatialBlend = 0.6f;
+                src.clip = clip; src.volume = volume * Outpost.UI.GameOptions.ActiveSfxVolume; src.pitch = FxRange(0.85f, 1.1f); src.spatialBlend = 0.6f;
                 src.rolloffMode = AudioRolloffMode.Linear; src.minDistance = 25f; src.maxDistance = 200f; src.dopplerLevel = 0f;
                 src.Play(); Destroy(src.gameObject, clip.length + 0.3f);
             }

@@ -240,12 +240,23 @@ namespace Outpost.Final
             beaconLenses = beacons != null ? beacons.GetComponentsInChildren<Renderer>() : new Renderer[0];
             dark = new MaterialPropertyBlock(); dark.SetColor(Emission, new Color(.06f, .02f, .004f));
             rainSound = gameObject.AddComponent<AudioSource>();
-            rainSound.clip = RainLoop(); rainSound.loop = true; rainSound.volume = .16f; rainSound.spatialBlend = 0; rainSound.priority = 200; rainSound.Play();
+            rainSound.playOnAwake = false;
+            rainSound.clip = RainLoop(); rainSound.loop = true; rainSound.spatialBlend = 0; rainSound.priority = 200;
+            Outpost.UI.GameOptions.MarkManagedAudio(rainSound);
+            Outpost.UI.GameOptions.OnAudioChanged += SyncRainAudio;
+            SyncRainAudio();
+            rainSound.Play();
             StartCoroutine(Storm());
+        }
+
+        void SyncRainAudio()
+        {
+            if (rainSound != null) rainSound.volume = .16f * Outpost.UI.GameOptions.ActiveSfxVolume;
         }
 
         void OnDestroy()
         {
+            Outpost.UI.GameOptions.OnAudioChanged -= SyncRainAudio;
             foreach (var g in glass) Destroy(g.Key);
             if (rainSound != null && rainSound.clip != null) Destroy(rainSound.clip);
             if (thunder != null) Destroy(thunder);
