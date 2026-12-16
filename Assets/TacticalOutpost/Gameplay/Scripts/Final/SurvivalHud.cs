@@ -567,7 +567,6 @@ namespace Outpost.Final
             Fill(dashboard);
             var board = Block(dashboard,"Analysis",0,0,1920,1080,Color.clear);
             board.gameObject.AddComponent<HudReveal>();
-            Label(board,"BLACKOUT    /    FINAL OPERATION",-450,429,806,46,21,Amber,true,Left);
             Label(board,"AI DIRECTOR",-450,342,814,132,92,Ivory,false,Left);
             debugTitle = Label(board,"",402,357,900,114,24,Ivory,true,Right);
             string[] titles = {"PLAYER PERFORMANCE","WAVE GENERATION","SQUAD DECISIONS"};

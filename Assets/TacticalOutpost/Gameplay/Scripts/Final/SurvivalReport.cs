@@ -81,7 +81,6 @@ namespace Outpost.Final
                 Label(ledger,text,x+width*.5f,y,width,size*1.48f,size,color,mono,TextAnchor.MiddleLeft);
             }
             string map = FinalMode.SelectedMap == FinalMode.Map.Industrial ? "INDUSTRIAL OUTPOST" : "DEAD DISTRICT";
-            Left("BLACKOUT    /    AFTER ACTION REPORT",-854,436,23,Amber,true);
             var verdict = Label(ledger,extracted ? "EXTRACTED" : lostGrid ? "GRID LOST" : "OPERATOR DOWN",
                 -384,322,950,172,125,Ivory,false,TextAnchor.MiddleLeft);
             verdict.rectTransform.localRotation = Quaternion.Euler(0,0,-1.8f);
