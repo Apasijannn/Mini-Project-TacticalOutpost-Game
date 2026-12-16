@@ -1,0 +1,6 @@
+Tactical Combat Gloves 3D Model by Exactly (@txyrm70)
+https://sketchfab.com/3d-models/tactical-combat-gloves-3d-model-fda69c63c472449f8ded80a9e6d91562
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted for Tactical Outpost. Fitted one glove to the Insurgent skeleton, mirrored it for the opposite hand, assigned skin weights and converted the base color texture to 2K for Unity URP.

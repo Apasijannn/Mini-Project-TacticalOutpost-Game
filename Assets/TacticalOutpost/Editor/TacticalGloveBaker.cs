@@ -1,159 +1,255 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
 namespace Outpost.EditorTools
 {
-    /// <summary>Paint the shared left/right UV islands in bind-pose wrist coordinates.</summary>
     public static class TacticalGloveBaker
     {
-        const string Folder = "Assets/TacticalOutpost/Gameplay/Materials/Gloves";
-        const int Size = 1024;
-        const float Tiling = 5f;
-        static readonly Vector2 Offset = new Vector2(-1.66f, -1.59f);
+        const string MaterialPath = "Assets/TacticalOutpost/Gameplay/Materials/Gloves/FieldGlove.mat";
+        internal const string TemplatePath = "Assets/TacticalOutpost/Editor/CombatGlove.asset";
+
+        // CombatGlove is skinned in left-wrist space. The two renderers use different
+        // bone orders, so resolve the template's palette for each renderer and side.
+        static readonly string[] Palette =
+        {
+            "Wrist", "Cuff", "ElbowPart1",
+            "PinkyFinger1", "PinkyFinger2", "PinkyFinger3",
+            "RingFinger1", "RingFinger2", "RingFinger3",
+            "MiddleFinger1", "MiddleFinger2", "MiddleFinger3",
+            "IndexFinger1", "IndexFinger2", "IndexFinger3",
+            "ThumbFinger1", "ThumbFinger2", "ThumbFinger3"
+        };
 
         public static Material Bake(SkinnedMeshRenderer skin, out bool[] covered)
         {
-            Directory.CreateDirectory(Folder);
-            AssetDatabase.Refresh();
-            var mesh = skin.sharedMesh;
-            var bones = skin.bones; var bind = mesh.bindposes; var weights = mesh.boneWeights;
-            var vertices = mesh.vertices; var uv = mesh.uv; var indices = mesh.triangles;
-            var points = new Vector3[vertices.Length];
-            var digits = new Vector2[vertices.Length];
-            covered = new bool[vertices.Length];
-            int left = Array.FindIndex(bones, b => b.name == "Wrist_L");
-            int right = Array.FindIndex(bones, b => b.name == "Wrist_R");
-            for (int i = 0; i < vertices.Length; i++)
+            var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
+            if (!material) throw new InvalidOperationException("Missing glove material at " + MaterialPath);
+            var bones = skin.bones;
+            var uv = skin.sharedMesh.uv;
+            var weights = skin.sharedMesh.boneWeights;
+            covered = new bool[weights.Length];
+            for (int i = 0; i < weights.Length; i++)
             {
-                string bone = bones[weights[i].boneIndex0].name;
-                if (!bone.StartsWith("Wrist") && !bone.Contains("Finger") && !bone.StartsWith("Elbow")) continue;
-                bool isLeft = bone.EndsWith("_L");
-                // x: along hand, y: towards thumb, z: back of hand. Millimetres.
-                Vector3 p = bind[isLeft ? left : right].MultiplyPoint3x4(vertices[i]);
-                p = Vector3.Scale(p, new Vector3(1,-1,-1)) * (isLeft ? 1000f : -1000f);
-                points[i] = p;
-                // The artist split the UVs exactly at the cuffs. Skin weights span several
-                // rings there; a weight or distance threshold makes a zigzag fabric edge.
-                covered[i] = uv[i].x < .6f;
-                if (!bone.Contains("Finger")) continue;
-                // Longitudinal coordinate 0..3 follows the actual three phalanges. The
-                // same crease pattern then fits the short pinky and the opposed thumb.
-                int joint = bone[bone.Length - 3] - '1';
-                int id = weights[i].boneIndex0;
-                Vector3 local = bind[id].MultiplyPoint3x4(vertices[i]);
-                float length = bones[id].GetChild(0).localPosition.x;
-                digits[i] = new Vector2(joint + local.x / length, local.z * (isLeft ? -1000f : 1000f));
+                string name = bones[weights[i].boneIndex0].name;
+                // The source UV islands split at the cuff. Keep the sleeve ring intact.
+                covered[i] = uv[i].x < .6f && (name.StartsWith("Wrist") ||
+                    name.Contains("Finger") || name.StartsWith("Elbow"));
             }
-
-            var cloth = new Color32[Size * Size];
-            var relief = new Color32[cloth.Length];
-            for (int i = 0; i < cloth.Length; i++)
-            {
-                cloth[i] = new Color32(52, 59, 55, 120);
-                relief[i] = new Color32(120,120,120,255);
-            }
-            for (int i = 0; i < indices.Length; i += 3)
-            {
-                int a = indices[i], b = indices[i+1], c = indices[i+2];
-                if (!covered[a] || !covered[b] || !covered[c]) continue;
-                Paint((Tiling*uv[a]+Offset)*Size, (Tiling*uv[b]+Offset)*Size, (Tiling*uv[c]+Offset)*Size,
-                    points[a], points[b], points[c], digits[a], digits[b], digits[c], cloth, relief);
-            }
-            var albedo = CharacterTexture.Save(Folder + "/FieldGlove.png", cloth, Size, srgb: true);
-            var normal = CharacterTexture.Save(Folder + "/FieldGloveHeight.png", relief, Size, height: .055f);
-            const string path = Folder + "/FieldGlove.mat";
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (!mat)
-            {
-                mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                AssetDatabase.CreateAsset(mat, path);
-            }
-            mat.SetTexture("_BaseMap", albedo);
-            mat.SetTextureScale("_BaseMap", Vector2.one * Tiling);
-            mat.SetTextureOffset("_BaseMap", Offset);
-            mat.SetTexture("_BumpMap", normal);
-            mat.SetFloat("_BumpScale", 0.43f);
-            mat.SetFloat("_Smoothness", 0.62f);
-            mat.SetFloat("_SmoothnessTextureChannel", 1f);
-            mat.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
-            mat.EnableKeyword("_NORMALMAP");
-            EditorUtility.SetDirty(mat);
-            return mat;
+            return material;
         }
 
-        static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
-
-        static void Paint(Vector2 a, Vector2 b, Vector2 c, Vector3 p, Vector3 q, Vector3 r,
-            Vector2 fingerA, Vector2 fingerB, Vector2 fingerC, Color32[] cloth, Color32[] relief)
+        internal static void Fit(SkinnedMeshRenderer renderer)
         {
-            var min = Vector2.Min(a, Vector2.Min(b,c)); var max = Vector2.Max(a, Vector2.Max(b,c));
-            float area = Cross(b-a,c-a);
-            if (Mathf.Abs(area) < 0.001f) return;
-            for (int y = Mathf.Max(0,(int)min.y); y <= Mathf.Min(Size-1,(int)max.y); ++y)
-            for (int x = Mathf.Max(0,(int)min.x); x <= Mathf.Min(Size-1,(int)max.x); ++x)
+            var glove = AssetDatabase.LoadAssetAtPath<Mesh>(TemplatePath);
+            if (!glove) throw new InvalidOperationException("Missing fitted glove at " + TemplatePath);
+            var mesh = renderer.sharedMesh;
+            var bones = renderer.bones;
+            var binds = mesh.bindposes;
+            var skin = mesh.GetTriangles(0);
+            // Reference surface: the bare Insurgent hand plus the forearm skin under the glove cuff (already spread over
+            // wrist, cuff and twist bones), so the long cuff bends like the forearm instead of riding rigidly on the palm.
+            var bareWeights = mesh.boneWeights;
+            var reference = new List<int>(mesh.GetTriangles(1));
+            for (int k = 0; k < skin.Length; k += 3)
             {
-                var d = new Vector2(x + .5f, y + .5f) - a;
-                float u = Cross(d,c-a) / area, v = Cross(b-a,d) / area;
-                if (u < 0 || v < 0 || u+v > 1) continue;
-                Vector3 point = p + (q-p)*u + (r-p)*v;
-                float along = point.x, side = point.y, back = point.z;
-                bool cuff = along < 27f;
-                float weave = Mathf.Sin((x+y)*1.6f) * Mathf.Sin((x-y)*.77f);
-                var color = cuff ? new Color32(35,40,39,105) : new Color32(62,70,61,89);
-                int height = 107;
-                // Reinforced palm and fingertip caps, four separate dorsal pads.
-                float knuckle = along + Mathf.Max(0, -side - 12f)*.41f;
-                float lane = Mathf.Repeat(side + 10f, 21f) - 10.5f;
-                float pad = Mathf.Max(Mathf.Abs(knuckle-85f)-13f, Mathf.Abs(lane)-8.5f);
-                if (!cuff && (back < -3f || knuckle > 146f))
-                {
-                    color = new Color32(36,40,40,122); height = 130;
-                }
-                else if (back > 3f && pad < 1f)
-                {
-                    color = new Color32(27,32,33,177);
-                    height = Mathf.RoundToInt(Mathf.Lerp(110,198,Mathf.Clamp01(-pad*.55f)));
-                }
-                // Double rows of lockstitch, and a small woven identification tab.
-                bool seam = Mathf.Abs(along - 3f)<.9f || Mathf.Abs(along-24f)<.85f ||
-                    (back>0 && (Mathf.Abs(knuckle - 63f)<1f || Mathf.Abs(knuckle-109f)<1f));
-                if (seam && Mathf.Repeat(side+back,5f)<3.3f)
-                {
-                    color = new Color32(126,119,95,105); height = 165;
-                }
-                if (back > 6 && Mathf.Abs(along - 14f) < 8f && Mathf.Abs(side+3f) < 18f)
-                {
-                    color = new Color32(18,22,24,137); height = 162;
-                    if (Mathf.Abs(along - 14f)<4.8f && Mathf.Abs(side+3f)<11f && Mathf.Repeat(side+along*.42f,7f)<3.8f)
-                        color = new Color32(201,139,56,119);
-                }
-                Vector2 finger = fingerA + (fingerB-fingerA)*u + (fingerC-fingerA)*v;
-                if (finger.x > .28f)
-                {
-                    float joint = Mathf.Abs(finger.x - Mathf.Round(finger.x));
-                    // The first thumb fold sits on the palm side of the knuckles.
-                    // A deep ring here makes the padded base look detached in close-up.
-                    float thumbBase = Mathf.InverseLerp(88f, 64f, along) * Mathf.InverseLerp(1.65f, 1.2f, finger.x);
-                    float flex = Mathf.Clamp01(1f - joint * (8f - 3f * thumbBase)) * (1f - .7f * thumbBase);
-                    float ridge = Mathf.Clamp01(1f - Mathf.Abs(joint - .12f) * 20f) * (1f - .8f * thumbBase);
-                    float cap = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.22f, 2.5f, finger.x));
-                    float suede = Mathf.Max(cap, Mathf.InverseLerp(2f, -2f, finger.y));
-                    Color32 panel = Color32.Lerp(new Color32(72,78,66,88), new Color32(45,45,42,118), suede);
-                    float piping = Mathf.Clamp01(1f - Mathf.Abs(finger.y - 1.2f) * .8f);
-                    float edge = Mathf.Clamp01(1f - Mathf.Abs(finger.x - 2.35f) * 24f);
-                    float wear = Mathf.Max(edge, piping) * (1f - cap);
-                    panel = Color32.Lerp(panel, new Color32(25,28,26,92), Mathf.Max(flex, wear) * .72f);
-                    float blend = Mathf.InverseLerp(.28f, .66f, finger.x);
-                    color = Color32.Lerp(color, panel, blend);
-                    height = Mathf.RoundToInt(Mathf.Lerp(height, 126f + 18f*ridge - 40f*flex - 24f*wear, blend));
-                }
-                int k = y*Size+x, shade = Mathf.RoundToInt(weave*9f);
-                cloth[k] = new Color32((byte)(color.r+shade), (byte)(color.g+shade), (byte)(color.b+shade), color.a);
-                byte h = (byte)(height+shade);
-                relief[k] = new Color32(h,h,h,255);
+                string bn = bones[bareWeights[skin[k]].boneIndex0].name;
+                if (bn.StartsWith("Wrist_") || bn.StartsWith("Cuff_") || bn.StartsWith("Elbow")) { reference.Add(skin[k]); reference.Add(skin[k + 1]); reference.Add(skin[k + 2]); }
             }
+            var bareHand = reference.ToArray();
+            var bareGroup = new string[bareHand.Length / 3];
+            for (int k = 0; k < bareHand.Length; k += 3)
+            {
+                string bn = bones[bareWeights[bareHand[k]].boneIndex0].name;
+                bareGroup[k / 3] = bn.Substring(bn.Length - 1) + Group(bn);
+            }
+            var hands = new List<int>();
+            var ids = new Dictionary<int, int>();
+            var positions = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var tangents = new List<Vector4>();
+            var texcoords = new List<Vector2>();
+            var weights = new List<BoneWeight>();
+            var vertices = mesh.vertices;
+            var ns = mesh.normals;
+            var ts = mesh.tangents;
+            var uv = mesh.uv;
+            var ws = mesh.boneWeights;
+            // Strip the original fingers completely, including unused vertices.
+            for (int i = 0; i < skin.Length; ++i)
+            {
+                int index = skin[i];
+                if (!ids.TryGetValue(index, out int id))
+                {
+                    ids[index] = id = positions.Count;
+                    positions.Add(vertices[index]);
+                    normals.Add(ns[index]);
+                    tangents.Add(ts[index]);
+                    texcoords.Add(uv[index]);
+                    weights.Add(ws[index]);
+                }
+                skin[i] = id;
+            }
+
+            var handVertices = vertices; var handWeights = ws;
+            vertices = glove.vertices;
+            ns = glove.normals;
+            ts = glove.tangents;
+            uv = glove.uv;
+            ws = glove.boneWeights;
+            var indices = glove.triangles;
+            Append("L", 1);
+            Append("R", -1);
+
+            mesh.Clear(false);
+            mesh.SetVertices(positions);
+            mesh.SetNormals(normals);
+            mesh.SetTangents(tangents);
+            mesh.SetUVs(0, texcoords);
+            mesh.bindposes = binds;
+            mesh.boneWeights = weights.ToArray();
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(skin, 0);
+            mesh.SetTriangles(hands, 1);
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+
+            void Append(string side, int sign)
+            {
+                var map = Array.ConvertAll(Palette, name =>
+                {
+                    string key = name + "_" + side;
+                    int id = Array.FindIndex(bones, bone => bone && bone.name == key);
+                    if (id < 0) throw new InvalidOperationException("Missing glove joint " + key);
+                    return id;
+                });
+                // All three local wrist axes are reversed on the mirrored arm.
+                var wrist = binds[map[0]].inverse;
+                int start = positions.Count;
+                for (int i = 0; i < vertices.Length; ++i)
+                {
+                    positions.Add(wrist.MultiplyPoint3x4(vertices[i] * sign));
+                    normals.Add(wrist.MultiplyVector(ns[i] * sign).normalized);
+                    Vector3 tangent = wrist.MultiplyVector((Vector3)ts[i] * sign).normalized;
+                    tangents.Add(new Vector4(tangent.x, tangent.y, tangent.z, ts[i].w * sign));
+                    texcoords.Add(uv[i]);
+                    weights.Add(Transfer(positions[positions.Count - 1], Group(Palette[ws[i].boneIndex0]), side));
+                }
+                SmoothWebs(start);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    hands.Add(start + indices[i]);
+                    hands.Add(start + indices[i + (sign > 0 ? 1 : 2)]);
+                    hands.Add(start + indices[i + (sign > 0 ? 2 : 1)]);
+                }
+            }
+
+            // Where two fingers meet, the glove has a web the bare hand does not: one finger straight and the next one
+            // curled tears that web apart. Blend weights across the web (and two rings around it) so it stretches evenly.
+            void SmoothWebs(int start)
+            {
+                int n = vertices.Length;
+                var weld = new int[n]; var seen = new Dictionary<Vector3, int>();
+                for (int i = 0; i < n; i++) { if (!seen.TryGetValue(vertices[i], out int w)) seen[vertices[i]] = w = i; weld[i] = w; }
+                var next = new List<int>[n];
+                for (int i = 0; i < n; i++) next[i] = new List<int>();
+                for (int i = 0; i < indices.Length; i += 3)
+                    for (int e = 0; e < 3; e++) { int x = weld[indices[i + e]], y = weld[indices[i + (e + 1) % 3]]; if (x != y) { next[x].Add(y); next[y].Add(x); } }
+                string Finger(int i) { var w = weights[start + i]; string g = Group(bones[w.boneIndex0].name); return g; }
+                var zone = new bool[n];
+                for (int i = 0; i < n; i++) if (weld[i] == i && Finger(i) != "Palm") foreach (int j in next[i]) if (Finger(j) != "Palm" && Finger(j) != Finger(i)) zone[i] = true;
+                for (int ring = 0; ring < 2; ring++) { var grow = (bool[])zone.Clone(); for (int i = 0; i < n; i++) if (zone[i]) foreach (int j in next[i]) grow[j] = true; zone = grow; }
+                var mix = new Dictionary<int, float>[n];
+                for (int i = 0; i < n; i++) if (weld[i] == i) { var w = weights[start + i]; var d = new Dictionary<int, float>(); void P(int b, float x) { if (x > 0) d[b] = (d.TryGetValue(b, out var o) ? o : 0) + x; } P(w.boneIndex0, w.weight0); P(w.boneIndex1, w.weight1); P(w.boneIndex2, w.weight2); P(w.boneIndex3, w.weight3); mix[i] = d; }
+                for (int it = 0; it < 8; it++)
+                {
+                    var nextMix = (Dictionary<int, float>[])mix.Clone();
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (!zone[i] || weld[i] != i || next[i].Count == 0) continue;
+                        var d = new Dictionary<int, float>();
+                        foreach (var kv in mix[i]) d[kv.Key] = kv.Value * .5f;
+                        float share = .5f / next[i].Count;
+                        foreach (int j in next[i]) foreach (var kv in mix[j]) d[kv.Key] = (d.TryGetValue(kv.Key, out var o) ? o : 0) + kv.Value * share;
+                        nextMix[i] = d;
+                    }
+                    mix = nextMix;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    if (!zone[weld[i]]) continue;
+                    var top = new List<KeyValuePair<int, float>>(mix[weld[i]]); top.Sort((x, y) => y.Value.CompareTo(x.Value));
+                    while (top.Count < 4) top.Add(new KeyValuePair<int, float>(top[0].Key, 0));
+                    float total = top[0].Value + top[1].Value + top[2].Value + top[3].Value;
+                    weights[start + i] = new BoneWeight
+                    {
+                        boneIndex0 = top[0].Key, weight0 = top[0].Value / total, boneIndex1 = top[1].Key, weight1 = top[1].Value / total,
+                        boneIndex2 = top[2].Key, weight2 = top[2].Value / total, boneIndex3 = top[3].Key, weight3 = top[3].Value / total
+                    };
+                }
+            }
+
+            // Weights of the closest point on the bare hand surface, searched only on the same finger (or the palm),
+            // so the glove bends exactly like the hand the poses were authored for, cuff and wrist twist included.
+            BoneWeight Transfer(Vector3 p, string group, string side)
+            {
+                float best = float.MaxValue; int ta = 0, tb = 0, tc = 0; Vector3 bary = Vector3.zero;
+                for (int k = 0; k < bareHand.Length; k += 3)
+                {
+                    int a = bareHand[k], b = bareHand[k + 1], c = bareHand[k + 2];
+                    string g = bareGroup[k / 3];
+                    if (g[0] != side[0]) continue;
+                    g = g.Substring(1);
+                    if (g != group && group != "Palm" && g != "Palm") continue;
+                    var q = Closest(p, handVertices[a], handVertices[b], handVertices[c], out var uvw);
+                    float d = (q - p).sqrMagnitude;
+                    if (group != "Palm" && g != group) d *= 4;                    // a finger may borrow palm weights only near its base
+                    if (d < best) { best = d; ta = a; tb = b; tc = c; bary = uvw; }
+                }
+                if (best == float.MaxValue) throw new InvalidOperationException("No bare hand surface for glove group " + group + "_" + side);
+                var sum = new Dictionary<int, float>();
+                void Add(BoneWeight w, float f)
+                {
+                    void One(int i, float x) { if (x <= 0) return; sum[i] = (sum.TryGetValue(i, out var o) ? o : 0) + x * f; }
+                    One(w.boneIndex0, w.weight0); One(w.boneIndex1, w.weight1); One(w.boneIndex2, w.weight2); One(w.boneIndex3, w.weight3);
+                }
+                Add(handWeights[ta], bary.x); Add(handWeights[tb], bary.y); Add(handWeights[tc], bary.z);
+                var top = new List<KeyValuePair<int, float>>(sum); top.Sort((x, y) => y.Value.CompareTo(x.Value));
+                while (top.Count < 4) top.Add(new KeyValuePair<int, float>(top[0].Key, 0));
+                float total = top[0].Value + top[1].Value + top[2].Value + top[3].Value;
+                return new BoneWeight
+                {
+                    boneIndex0 = top[0].Key, weight0 = top[0].Value / total, boneIndex1 = top[1].Key, weight1 = top[1].Value / total,
+                    boneIndex2 = top[2].Key, weight2 = top[2].Value / total, boneIndex3 = top[3].Key, weight3 = top[3].Value / total
+                };
+            }
+        }
+
+        static string Group(string bone)
+        {
+            int f = bone.IndexOf("Finger", StringComparison.Ordinal);
+            return f > 0 ? bone.Substring(0, f) : "Palm";
+        }
+
+        // Closest point on triangle abc (Ericson, Real-Time Collision Detection 5.1.5), with its barycentric weights.
+        static Vector3 Closest(Vector3 p, Vector3 a, Vector3 b, Vector3 c, out Vector3 uvw)
+        {
+            Vector3 ab = b - a, ac = c - a, ap = p - a;
+            float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap);
+            if (d1 <= 0 && d2 <= 0) { uvw = new Vector3(1, 0, 0); return a; }
+            Vector3 bp = p - b; float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp);
+            if (d3 >= 0 && d4 <= d3) { uvw = new Vector3(0, 1, 0); return b; }
+            float vc = d1 * d4 - d3 * d2;
+            if (vc <= 0 && d1 >= 0 && d3 <= 0) { float v = d1 / (d1 - d3); uvw = new Vector3(1 - v, v, 0); return a + v * ab; }
+            Vector3 cp = p - c; float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp);
+            if (d6 >= 0 && d5 <= d6) { uvw = new Vector3(0, 0, 1); return c; }
+            float vb = d5 * d2 - d1 * d6;
+            if (vb <= 0 && d2 >= 0 && d6 <= 0) { float w = d2 / (d2 - d6); uvw = new Vector3(1 - w, 0, w); return a + w * ac; }
+            float va = d3 * d6 - d5 * d4;
+            if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { float w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); uvw = new Vector3(0, 1 - w, w); return b + w * (c - b); }
+            float denom = 1 / (va + vb + vc); float vv = vb * denom, ww = vc * denom;
+            uvw = new Vector3(1 - vv - ww, vv, ww); return a + ab * vv + ac * ww;
         }
     }
 }

@@ -63,7 +63,6 @@ namespace Outpost.EditorTools
                 var world = Object.Instantiate(mesh);
                 WristSkinning.Bake(skin, world, positions, weights);
                 bones = skin.bones;
-                ThumbPadBaker.Refine(world, bones, covered, ref positions, ref weights);
                 world.boneWeights = weights;
                 world.subMeshCount = 2;
                 world.SetTriangles(bare, 0);
@@ -90,6 +89,8 @@ namespace Outpost.EditorTools
                     var sleeve = template.AddComponent<SkinnedMeshRenderer>();
                     var remap = Array.ConvertAll(bones, b => InsurgentRig.FindDeep(template.transform, b.name));
                     Subset(skin.sharedMesh, positions, weights, remap, sleeve, Arms, arms, covered);
+                    TacticalGloveBaker.Fit(skin);
+                    TacticalGloveBaker.Fit(sleeve);
                     sleeve.sharedMaterials = surfaces;
                     sleeve.rootBone = template.transform;
                     sleeve.localBounds = new Bounds(Vector3.forward * 0.25f, Vector3.one * 2f);
@@ -118,7 +119,7 @@ namespace Outpost.EditorTools
                 PrefabUtility.SaveAsPrefabAsset(player, path, out bool saved);
                 if (!saved) throw new InvalidOperationException("Failed to save player visuals");
                 AssetDatabase.SaveAssets();
-                Debug.Log($"[BAKE] Arms {arms.Count / 3}, gloves {covered.Count / 3}, legs {legs.Count / 3} triangles");
+                Debug.Log($"[BAKE] Arms {arms.Count / 3}, gloves {skin.sharedMesh.GetIndexCount(1) / 3}, legs {legs.Count / 3} triangles");
             }
             finally { PrefabUtility.UnloadPrefabContents(player); }
         }
