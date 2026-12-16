@@ -89,13 +89,14 @@ namespace Outpost.Player
         public int Reserve { get { EnsureInit(); return reserveAmmo; } }
         public bool NeedsAmmo { get { EnsureInit(); return reserveAmmo < maxReserve; } }
         public bool IsReloading { get; private set; }
-        float ReloadProgress => IsReloading && reloadTime > 0f ? Mathf.Clamp01(1f - (reloadEnd - Time.time) / reloadTime) : 0f;
+        public float ReloadProgress => IsReloading && reloadTime > 0f ? Mathf.Clamp01(1f - (reloadEnd - Time.time) / reloadTime) : 0f;
         public bool IsAiming { get; private set; }
         public float AdsWeight { get { return adsT; } }
         public event Action OnHit;          // peluru/tebasan kena target yang bisa dilukai
         public event Action OnFired;
         /// <summary>Suara tembakan (posisi, radius). Didengar musuh.</summary>
         public static event Action<Vector3, float> NoiseEmitted;
+        public static void EmitNoise(Vector3 position, float radius) => NoiseEmitted?.Invoke(position, radius);
         public float noiseRadius = 28f;
 
         float nextFire, reloadEnd, flashEnd, tracerEnd, equipStart;

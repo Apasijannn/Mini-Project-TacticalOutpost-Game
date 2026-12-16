@@ -173,20 +173,24 @@ namespace Outpost.Final
         }
 
         AudioSource pulse, voice, chime;
-        AudioClip note;
+        AudioClip buyOkClip, buyDenyClip;
         void SetupAudio()
         {
             pulse = gameObject.AddComponent<AudioSource>();
             voice = gameObject.AddComponent<AudioSource>();
             chime = gameObject.AddComponent<AudioSource>();
+            voice.spatialBlend = 0f;
+            voice.priority = 32;
+            chime.spatialBlend = 0f;
             pulse.loop = true;
             pulse.volume = 0;
-            pulse.clip = Tone(4f, false);
-            note = Tone(.105f, true);
+            pulse.clip = AmbientPulse(4f);
+            buyOkClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Lock");
+            buyDenyClip = Resources.Load<AudioClip>("Audio/UI_Confirm_Click");
             pulse.Play();
         }
 
-        static AudioClip Tone(float duration, bool cue)
+        static AudioClip AmbientPulse(float duration)
         {
             const int rate = 22050;
             float[] buffer = new float[(int)(duration * rate)];
@@ -194,12 +198,11 @@ namespace Outpost.Final
             {
                 float t = (float)i / rate, beat = t % .5f;
                 float a = 2 * Mathf.PI * t;
-                buffer[i] = cue ? Mathf.Sin(a * 880) * Mathf.Exp(-54 * t) :
-                    .45f * Mathf.Sin(55*a) * Mathf.Exp(-9*beat) + .18f * Mathf.Sin(82*a) * Mathf.Exp(-2*(t%2)) +
+                buffer[i] = .45f * Mathf.Sin(55*a) * Mathf.Exp(-9*beat) + .18f * Mathf.Sin(82*a) * Mathf.Exp(-2*(t%2)) +
                     .12f * Mathf.Sin(a * (t < 2 ? 220 : 196)) * Mathf.Exp(-16*(t%.25f));
             }
             var clip = AudioClip.Create("Outpost signal", buffer.Length, 1, rate, false);
-            clip.SetData(buffer,0);
+            clip.SetData(buffer, 0);
             return clip;
         }
 
@@ -210,24 +213,35 @@ namespace Outpost.Final
             pulse.pitch = Mathf.MoveTowards(pulse.pitch, .76f + mix * .4f, Time.deltaTime * .22f);
         }
 
-        void Cue(int count)
+        internal void PlayBuySound(bool success)
         {
-            chime.pitch = 1 + Mathf.Min(count - 1, 6) * .07f;
-            chime.PlayOneShot(note, .12f);
+            if (chime == null) return;
+            AudioClip clip = success ? buyOkClip : buyDenyClip;
+            if (clip != null)
+            {
+                chime.pitch = success ? 1f : 0.68f;
+                chime.PlayOneShot(clip, success ? 0.56f : 0.46f);
+            }
         }
 
         internal void Alert(string text) => Radio("OPS", text, null);
         void Radio(string source, string text, string key)
         {
-            if (key != null)
+            radioSource = string.IsNullOrEmpty(source) ? "OPS" : source.ToUpperInvariant();
+            var radioClip = TacticalRadioAudio.GetProcessed(key, radioSource);
+            if (voice != null && radioClip != null)
             {
-                voice.clip = Resources.Load<AudioClip>("SurvivalRadio/" + key);
-                voice.volume = .66f;
-                if (voice.clip != null) voice.Play();
+                voice.Stop();
+                voice.clip = radioClip;
+                voice.volume = key != null ? .78f : .46f;
+                voice.Play();
             }
             nextRadio = Time.time + 6;
-            subtitle.text = "<color=#47DBF4>" + source + "   /   </color>" + text;
-            subtitleUntil = Time.time + 3.4f;
+            radioMessage = text;
+            radioStart = Time.time;
+            radioDuration = key != null && radioClip != null ? Mathf.Max(3.6f, radioClip.length + 0.35f) : 3.8f;
+            subtitleUntil = Time.time + radioDuration;
+            radioVisAlpha = Mathf.Min(radioVisAlpha, 0.25f);
         }
     }
 }

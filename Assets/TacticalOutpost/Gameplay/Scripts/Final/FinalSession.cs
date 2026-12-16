@@ -100,8 +100,9 @@ namespace Outpost.Final
             float timeout = Time.time + 30f;
             while ((WaveDirector.Instance == null || PlayerHealth.Instance == null || GeneratorHealth.All.Count == 0 && !Endless) && Time.time < timeout) yield return null;
             wave = WaveDirector.Instance;
-            if (wave == null) { Debug.LogError("[FINAL] WaveDirector tidak ditemukan; mode Final tidak aktif.", this); yield break; }
+            if (wave == null) { Debug.LogError("[FINAL] WaveDirector tidak ditemukan; mode Final tidak aktif.", this); SceneLoadingOverlay.Finish(); yield break; }
             yield return null;                                               // biarkan NavMesh & WaveDirector.Start selesai
+            SceneLoadingOverlay.SetProgress(0.90f, "DEPLOYING SQUAD & DIRECTOR...");
 
             Profile = FinalProfile.Load();
             if (Endless)
@@ -162,6 +163,10 @@ namespace Outpost.Final
             ready = true;
             PlanNextWave();
             Log("DDA start difficulty " + Difficulty.ToString("0.00") + " (" + DdaModel.Label(Difficulty) + ")" + (FinalMode.CarriedDifficulty.HasValue ? " — carried from last attempt" : ""));
+            SceneLoadingOverlay.SetProgress(0.97f, "FINALIZING WORLD...");
+            yield return null;
+            yield return null;
+            SceneLoadingOverlay.Finish("DEPLOYMENT READY");
         }
 
         void OnDestroy()

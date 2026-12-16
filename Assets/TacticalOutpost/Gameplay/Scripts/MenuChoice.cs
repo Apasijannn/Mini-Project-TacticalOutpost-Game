@@ -13,14 +13,25 @@ namespace Outpost.UI
         public override void OnPointerEnter(PointerEventData data)
         {
             base.OnPointerEnter(data);
-            if (IsInteractable() && EventSystem.current != null && !EventSystem.current.alreadySelecting)
-                Select();
+            if (!IsInteractable()) return;
+            if (EventSystem.current != null && !EventSystem.current.alreadySelecting)
+            {
+                if (EventSystem.current.currentSelectedGameObject == gameObject)
+                    GameMenu.Instance?.PlayHover();
+                else
+                    Select();
+            }
+            else
+            {
+                GameMenu.Instance?.PlayHover();
+            }
         }
 
         public override void OnSelect(BaseEventData data)
         {
             base.OnSelect(data);
             ShowFocus?.Invoke(true);
+            GameMenu.Instance?.PlayHover();
         }
 
         public override void OnDeselect(BaseEventData data)
@@ -33,6 +44,25 @@ namespace Outpost.UI
         {
             base.OnDisable();
             ShowFocus?.Invoke(false);
+        }
+    }
+
+    /// <summary>Plays tactical electronic UI hover feedback on standard buttons and toggles.</summary>
+    public sealed class MenuHoverSound : MonoBehaviour, IPointerEnterHandler, ISelectHandler
+    {
+        public float volumeScale = 0.85f;
+        public float pitchScale = 1.06f;
+
+        public void OnPointerEnter(PointerEventData data)
+        {
+            if (TryGetComponent<Selectable>(out var sel) && !sel.IsInteractable()) return;
+            GameMenu.Instance?.PlayHover(volumeScale, pitchScale);
+        }
+
+        public void OnSelect(BaseEventData data)
+        {
+            if (TryGetComponent<Selectable>(out var sel) && !sel.IsInteractable()) return;
+            GameMenu.Instance?.PlayHover(volumeScale, pitchScale);
         }
     }
 }

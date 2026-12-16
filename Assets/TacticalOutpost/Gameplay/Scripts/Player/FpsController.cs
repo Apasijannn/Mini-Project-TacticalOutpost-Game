@@ -61,8 +61,11 @@ namespace Outpost.Player
         AudioSource stepSrc;
         Vector3 velocity;
         float pitch;
-        const float ShakeDuration = .55f;
-        float shakeStart, shakeStrength;
+        const float DefaultShakeDuration = .55f;
+        float shakeStart, shakeStrength, shakeDuration = DefaultShakeDuration;
+        float blastFovKick;
+        float throwImpulseTime = -10f, throwPitchDeg, throwRollDeg;
+        const float ThrowImpulseDuration = 0.28f;
         float bobTimer;
         float eyeHeight;
         float fovCurrent;
@@ -274,40 +277,83 @@ namespace Outpost.Player
 
             if (playerCamera != null)
             {
-                float f = baseFov * fovMultiplier * (Burst ? 1.12f : Sliding ? 1.08f : IsSprinting ? 1.06f : 1f);
-                fovCurrent = Mathf.Lerp(fovCurrent, f, 10f * Time.deltaTime);
+                blastFovKick = Mathf.MoveTowards(blastFovKick, 0f, 15f * Time.deltaTime);
+                float f = baseFov * fovMultiplier * (Burst ? 1.12f : Sliding ? 1.08f : IsSprinting ? 1.06f : 1f) + blastFovKick;
+                fovCurrent = Mathf.Lerp(fovCurrent, f, 12f * Time.deltaTime);
                 playerCamera.fieldOfView = fovCurrent;
             }
         }
 
-        internal void ShakeCamera(Vector3 source, float range)
+        internal void ShakeCamera(Vector3 source, float range) => ShakeCamera(source, range, 1f, DefaultShakeDuration);
+
+        internal void ShakeCamera(Vector3 source, float range, float intensityMultiplier, float duration = DefaultShakeDuration)
         {
+            if (playerCamera == null || range <= 0.01f) return;
             float near = 1f - Vector3.Distance(playerCamera.transform.position, source) / range;
             if (near <= 0f) return;
-            float strength = near * near * (headBob ? 1f : .3f);
+            float strength = near * near * Mathf.Max(0.1f, intensityMultiplier) * (headBob ? 1f : .35f);
+            // Air-pressure FOV shockwave kick for heavy blasts.
+            if (intensityMultiplier > 1.2f)
+                blastFovKick = Mathf.Max(blastFovKick, near * near * Mathf.Min(6.5f, intensityMultiplier * 2.4f) * (headBob ? 1f : 0.35f));
             // A distant blast must not restart or weaken an existing close impulse.
             if (strength <= ShakeAt(Time.time - shakeStart)) return;
             shakeStart = Time.time;
             shakeStrength = strength;
+            shakeDuration = Mathf.Max(0.2f, duration);
+        }
+
+        internal void AddThrowImpulse(float pitchDeg = 1.6f, float rollDeg = -2.1f)
+        {
+            float scale = headBob ? 1f : 0.35f;
+            throwImpulseTime = Time.time;
+            throwPitchDeg = pitchDeg * scale;
+            throwRollDeg = rollDeg * scale;
         }
 
         float ShakeAt(float age)
         {
-            float fade = Mathf.Max(0f, 1f - age / ShakeDuration);
+            float fade = Mathf.Max(0f, 1f - age / Mathf.Max(0.05f, shakeDuration));
             return shakeStrength * fade * fade;
         }
 
         void LateUpdate()
         {
-            if (shakeStrength == 0f) return;
-            float age = Time.time - shakeStart;
-            if (age >= ShakeDuration) { shakeStrength = 0f; return; }
+            if (cameraRoot == null) return;
 
-            // Update rebuilds the base pose each frame. Shake only the rendered view,
-            // after input and recoil, without accumulating a change in look direction.
-            var kick = new Vector3(-2.7f * Mathf.Cos(58f * age), 1.15f * Mathf.Sin(83f * age),
-                1.5f * Mathf.Sin(43f * age));
-            cameraRoot.localRotation *= Quaternion.Euler(kick * ShakeAt(age));
+            if (shakeStrength > 0f)
+            {
+                float age = Time.time - shakeStart;
+                if (age >= shakeDuration)
+                {
+                    shakeStrength = 0f;
+                }
+                else
+                {
+                    float amp = ShakeAt(age);
+                    // Multi-frequency rotational trauma + subtle vertical/lateral jolt for heavy blasts.
+                    var kick = new Vector3(
+                        -2.85f * Mathf.Cos(56f * age) + 0.9f * Mathf.Sin(113f * age),
+                        1.35f * Mathf.Sin(79f * age),
+                        1.85f * Mathf.Sin(41f * age) + 0.7f * Mathf.Cos(97f * age));
+                    cameraRoot.localRotation *= Quaternion.Euler(kick * amp);
+                    float posAmp = Mathf.Min(0.036f, amp * 0.016f);
+                    cameraRoot.localPosition += new Vector3(
+                        Mathf.Sin(67f * age) * posAmp,
+                        Mathf.Cos(83f * age) * posAmp * 0.85f,
+                        -Mathf.Abs(Mathf.Sin(45f * age)) * posAmp * 0.6f);
+                }
+            }
+
+            float throwAge = Time.time - throwImpulseTime;
+            if (throwAge >= 0f && throwAge < ThrowImpulseDuration)
+            {
+                float u = throwAge / ThrowImpulseDuration;
+                // Crisp heave snap peaking at 22% then smoothly settling back to zero.
+                float env = u < 0.22f
+                    ? Mathf.SmoothStep(0f, 1f, u / 0.22f)
+                    : Mathf.Pow(1f - (u - 0.22f) / 0.78f, 1.8f);
+                cameraRoot.localRotation *= Quaternion.Euler(throwPitchDeg * env, 0f, throwRollDeg * env);
+            }
         }
 
         public void SetRecoil(float vertical, float horizontal)
@@ -326,7 +372,7 @@ namespace Outpost.Player
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             velocity = Vector3.zero; pitch = 0f;
-            shakeStrength = 0f;
+            shakeStrength = 0f; blastFovKick = 0f; throwImpulseTime = -10f;
             cc.enabled = true;
         }
     }

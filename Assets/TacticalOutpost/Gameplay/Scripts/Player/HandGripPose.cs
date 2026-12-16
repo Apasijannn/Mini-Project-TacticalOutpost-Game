@@ -106,5 +106,49 @@ namespace Outpost.Player
             ring: new FingerPose(-3, 52, 60, 31),
             pinky: new FingerPose(-13, 48, 72, 39),
             thumb: new FingerPose(new Vector3(0,-21,5), new Vector3(3,-6,12), new Vector3(0,-8,10)));
+
+        // Right hand wrapped firmly around the MK2 pineapple body & safety spoon (ready / pin pull).
+        internal static readonly HandGripPose GrenadeRight = new HandGripPose(
+            new Vector3(0.032f, -0.010f, -0.058f), new Vector3(-0.14f, 0.14f, 0.980f), new Vector3(-0.982f, 0.08f, -0.15f),
+            new Vector3(0.68f, -0.48f, -0.22f), new Vector3(0.45f, -0.68f, 0.42f), new Vector3(0.88f, -0.08f, 0.48f), 0.16f,
+            index: new FingerPose(12, 46, 62, 32),
+            middle: new FingerPose(8, 52, 68, 34),
+            ring: new FingerPose(-4, 50, 70, 36),
+            pinky: new FingerPose(-14, 46, 68, 42),
+            thumb: new FingerPose(new Vector3(-6, -22, -28), new Vector3(4, -14, 44), new Vector3(2, -10, 26)),
+            thumbOpposition: 10f);
+
+        // High athletic overhand wind-up & throw pose: elbow flares outward while keeping shoulder clear of camera lens.
+        internal static readonly HandGripPose GrenadeRightOverhand = new HandGripPose(
+            new Vector3(0.032f, -0.010f, -0.058f), new Vector3(-0.14f, 0.14f, 0.980f), new Vector3(-0.982f, 0.08f, -0.15f),
+            new Vector3(0.74f, -0.38f, -0.24f), new Vector3(0.62f, -0.52f, 0.25f), new Vector3(0.86f, -0.08f, 0.28f), 0.06f,
+            index: new FingerPose(12, 46, 62, 32),
+            middle: new FingerPose(8, 52, 68, 34),
+            ring: new FingerPose(-4, 50, 70, 36),
+            pinky: new FingerPose(-14, 46, 68, 42),
+            thumb: new FingerPose(new Vector3(-6, -22, -28), new Vector3(4, -14, 44), new Vector3(2, -10, 26)),
+            thumbOpposition: 10f);
+
+        // Left hand pinching the pull-ring with index + thumb (offset puts grip point at fingertips, avoiding wrist clash).
+        internal static readonly HandGripPose GrenadeLeft = new HandGripPose(
+            new Vector3(-0.044f, -0.018f, -0.092f), new Vector3(0.32f, 0.12f, 0.94f), new Vector3(0.93f, 0.14f, -0.32f),
+            new Vector3(0.34f, -0.82f, -0.24f), new Vector3(0.18f, -0.90f, 0.65f), new Vector3(0.46f, -0.22f, 0.62f), 0.26f,
+            index: new FingerPose(8, 56, 72, 42),
+            middle: new FingerPose(2, 60, 74, 44),
+            ring: new FingerPose(-6, 62, 76, 48),
+            pinky: new FingerPose(-14, 60, 74, 50),
+            thumb: new FingerPose(new Vector3(-4, -22, 18), new Vector3(4, -10, 24), new Vector3(2, -8, 18)),
+            thumbOpposition: 16f);
+
+        // Left hand curled cleanly around the pulled pin as tactical aiming counterbalance (no splayed claw fingers).
+        internal static readonly HandGripPose GrenadeLeftAim = new HandGripPose(
+            new Vector3(-0.036f, -0.015f, -0.072f), new Vector3(0.24f, 0.10f, 0.96f), new Vector3(0.95f, 0.18f, -0.24f),
+            new Vector3(0.38f, -0.78f, -0.20f), new Vector3(0.22f, -0.86f, 0.62f), new Vector3(0.50f, -0.18f, 0.58f), 0.22f,
+            index: new FingerPose(6, 50, 62, 34),
+            middle: new FingerPose(0, 56, 68, 38),
+            ring: new FingerPose(-6, 58, 72, 42),
+            pinky: new FingerPose(-12, 56, 70, 44),
+            thumb: new FingerPose(new Vector3(-4, -18, 22), new Vector3(4, -12, 26), new Vector3(2, -8, 20)),
+            thumbOpposition: 14f);
     }
 }

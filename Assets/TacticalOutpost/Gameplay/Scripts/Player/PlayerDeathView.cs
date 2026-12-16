@@ -29,6 +29,7 @@ namespace Outpost.Player
             controller.InputEnabled = false; controller.enabled = false;
             foreach (var source in GetComponents<AudioSource>()) source.Stop();
             foreach (var weapon in GetComponentsInChildren<FpsWeapon>(true)) weapon.gameObject.SetActive(false);
+            foreach (var grenade in GetComponentsInChildren<FpsGrenade>(true)) grenade.ForceStow();
             var view = controller.playerCamera;
             startPosition = view.transform.position; startRotation = view.transform.rotation;
             endPosition = transform.position + Vector3.up * .35f;

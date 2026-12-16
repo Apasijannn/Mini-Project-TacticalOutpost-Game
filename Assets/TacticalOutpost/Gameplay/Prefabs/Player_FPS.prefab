@@ -506,6 +506,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3350118005310551771}
   - component: {fileID: 2338323560406384790}
+  - component: {fileID: 4684583504700979085}
   m_Layer: 0
   m_Name: Weapons
   m_TagString: Untagged
@@ -546,7 +547,31 @@ MonoBehaviour:
   weapons:
   - {fileID: 2793841358978819378}
   - {fileID: 2599918521650991908}
+  grenade: {fileID: 4684583504700979085}
   startIndex: 0
+--- !u!114 &4684583504700979085
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5378024050945401624}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35e74e043a50bf349ac0ba44a55f57ac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Outpost.Player.FpsGrenade
+  displayName: MK2 FRAG
+  icon: {fileID: 21300000, guid: b0ee5a9918ba4b743a525e3c10deac5e, type: 3}
+  startCount: 3
+  maxCount: 4
+  countPerAmmoPickup: 1
+  controller: {fileID: 4683211513694239210}
+  manager: {fileID: 2338323560406384790}
+  weaponsParent: {fileID: 3350118005310551771}
+  viewModelPrefab: {fileID: 7914369815406276566, guid: 936bda4efca4ae344840f8ba0ebf30b8, type: 3}
+  projectilePrefab: {fileID: 8012958243278408830, guid: 3c6d0a299b8f17342b6af7e47c48038e, type: 3}
+  blastSound: {fileID: 8300000, guid: 2645ebfef35016e4a8d3d2d7e8d4edca, type: 3}
 --- !u!1 &5699939984480979084
 GameObject:
   m_ObjectHideFlags: 0

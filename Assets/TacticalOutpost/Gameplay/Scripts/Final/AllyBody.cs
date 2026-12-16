@@ -159,11 +159,12 @@ namespace Outpost.Final
 
             float blend = dt > 0f ? 1f - Mathf.Exp(-9f * dt) : 1f;
             repairWeight = Mathf.MoveTowards(repairWeight, RepairPoint.HasValue && !down ? 1f : 0f, dt * 5f);
-            fallWeight = Mathf.MoveTowards(fallWeight, down ? 1f : 0f, dt * (down ? 2.6f : 4f));
+            fallWeight = Mathf.MoveTowards(fallWeight, down ? 1f : 0f, dt * (down ? 2.1f : 3.2f));
             if (RepairPoint.HasValue) lastRepairPoint = RepairPoint.Value;
             recoil = Mathf.MoveTowards(recoil, 0f, dt / 0.18f);
             float fall = Mathf.SmoothStep(0f, 1f, fallWeight);
-            body.localRotation = Quaternion.Euler(-80f * fall, 0f, 0f);
+            // Lay VIPER flat onto the asphalt (-90 deg pitch + subtle organic roll) instead of hovering at -80 deg.
+            body.localRotation = Quaternion.Euler(-90f * fall, 0f, 3.5f * fall);
 
             rig.ResetUpperBody();
             Vector3 facing = aim.localRotation * Vector3.forward;
@@ -173,23 +174,26 @@ namespace Outpost.Final
             var motionPose = motion.Sample(phase, motionPhase, amp, recoil, repairWeight, fall);
             // Share the turn with the torso so the far hand can stay on its anchor.
             rig.ViewTilt = aimPitch / 85f * aimWeight;
-            rig.ApplyTorsoStance(22f * (1f - fall) + aimYaw * 0.65f * aimWeight + motionPose.torsoEuler.y,
-                (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall) + motionPose.torsoEuler.x,
-                motionPose.torsoEuler.z);
+            rig.ApplyTorsoStance(22f * (1f - fall) + aimYaw * 0.65f * aimWeight + motionPose.torsoEuler.y * (1f - fall),
+                (aimPitch * 0.18f + 16f + 7f * repairWeight) * (1f - fall) + motionPose.torsoEuler.x * (1f - fall),
+                motionPose.torsoEuler.z * (1f - fall));
             Vector3 headDelta = rig.HeadLeanDeltaInBody();
             Vector3 targetPos = new Vector3(0f, -0.052f * idleWeight - headDelta.y * 0.5f - 0.13f * repairWeight, -headDelta.z);
-            Vector3 groundOffset = Vector3.up * (0.11f * fall);
-            body.localPosition = Vector3.Lerp(body.localPosition, targetPos * (1f - fall) + groundOffset + motionPose.shoulder, blend);
+            // Center torso near agent origin and seat back & heels flush on the asphalt.
+            Vector3 groundOffset = new Vector3(0f, 0.125f * fall, 0.78f * fall);
+            body.localPosition = Vector3.Lerp(body.localPosition, targetPos * (1f - fall) + groundOffset + motionPose.shoulder * (1f - fall), blend);
 
-            Vector3 held = aim.TransformPoint(riflePosition + new Vector3(0f, -0.12f * repairWeight, 0f) + motionPose.position);
+            Vector3 held = aim.TransformPoint(riflePosition + new Vector3(0f, -0.12f * repairWeight, 0f) + motionPose.position * (1f - fall));
             Quaternion heldRotation = aim.rotation * rifleRotation * Quaternion.Euler(18f * repairWeight, 0f, 0f)
-                * Quaternion.Euler(motionPose.euler);
+                * Quaternion.Euler(motionPose.euler * (1f - fall));
             if (fall > 0f)
             {
-                // Turn the visual rifle with the falling torso, without moving the AI's aim origin.
-                held = transform.TransformPoint(groundOffset + body.localRotation * transform.InverseTransformPoint(held));
-                heldRotation = transform.rotation * body.localRotation * Quaternion.Inverse(transform.rotation) * heldRotation
-                    * Quaternion.Euler(58f * fall, 0f, 0f);
+                // Drop the rifle flat onto the asphalt beside VIPER's right side instead of holding it upright in the air.
+                float dropT = Mathf.Clamp01(Mathf.Pow(Mathf.InverseLerp(0.08f, 0.82f, fall), 1.55f));
+                Vector3 droppedPos = transform.TransformPoint(new Vector3(0.52f, 0.055f, -0.18f));
+                Quaternion droppedRot = transform.rotation * Quaternion.Euler(0f, 22f, 88f);
+                held = Vector3.Lerp(held, droppedPos, dropT);
+                heldRotation = Quaternion.Slerp(heldRotation, droppedRot, dropT);
             }
             reloadMotion.Sample(ReloadProgress, (1f - repairWeight) * (1f - fall), ref held, ref heldRotation);
             rifle.SetPositionAndRotation(held, heldRotation);
@@ -202,7 +206,8 @@ namespace Outpost.Final
             }
             reloadMotion.PoseLeft(rig, gripLeft, aim.TransformPoint(new Vector3(0.05f, -0.2f, 0.55f)),
                 work, repairWeight * (1f - fall));
-            rig.PoseLegs(phase, amp, 0f, false, Velocity, dt > 0f, fall);
+            rig.PoseLegs(phase, amp, 0f, false, Velocity, dt > 0f, 0f);
+            if (fall > 0.001f) rig.PoseDowned(fall);
         }
 
         void Update()

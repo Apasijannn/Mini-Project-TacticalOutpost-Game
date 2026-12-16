@@ -111,8 +111,10 @@ namespace Outpost.Dungeon
                 var environment = SceneManager.GetSceneByPath(PcgEnvironment.ScenePath);
                 if (!environment.isLoaded)
                 {
+                    SceneLoadingOverlay.SetProgress(0.42f, "LOADING ENVIRONMENT...");
                     var loading = SceneManager.LoadSceneAsync(PcgEnvironment.ScenePath, LoadSceneMode.Additive);
-                    if (loading != null) yield return loading;
+                    if (loading != null)
+                        while (!loading.isDone) { SceneLoadingOverlay.SetProgress(0.42f + Mathf.Clamp01(loading.progress / 0.9f) * 0.28f, "LOADING ENVIRONMENT..."); yield return null; }
                     environment = SceneManager.GetSceneByPath(PcgEnvironment.ScenePath);
                 }
                 var env = PcgEnvironment.FindIn(environment);
@@ -142,6 +144,7 @@ namespace Outpost.Dungeon
             yield return null;
 
             // 3. Generate (grid) → validasi → build (scene).
+            SceneLoadingOverlay.SetProgress(0.76f, "GENERATING DUNGEON...");
             Seed = DungeonMode.NextSeed(Profile);
             Algorithm = DungeonMode.AlgorithmOverride ?? Profile.algorithm;
             Context = MakeContext(false);
@@ -166,6 +169,10 @@ namespace Outpost.Dungeon
             if (PlayerHealth.Instance != null) PlayerHealth.Instance.OnDied += OnPlayerDied;
             startTime = Time.time;
             Ready = true;
+            SceneLoadingOverlay.SetProgress(0.96f, "FINALIZING WORLD...");
+            yield return null;
+            yield return null;
+            SceneLoadingOverlay.Finish("DUNGEON READY");
             HudEvents.ShowToast("DUNGEON SEED " + Seed + "  //  " + (Objectives.relays.Count > 0 ? "ACTIVATE " + Objectives.relays.Count + " POWER RELAYS" : "REACH THE GENERATOR"), new Color(1f, .82f, .35f));
         }
 

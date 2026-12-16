@@ -99,7 +99,7 @@ namespace Outpost.Final
                 else cards.gameObject.SetActive(false);
             }
             if (!near || kb == null || !motor.InputEnabled) return;
-            int pick = kb.digit3Key.wasPressedThisFrame ? 0 : kb.digit4Key.wasPressedThisFrame ? 1 : kb.digit5Key.wasPressedThisFrame ? 2 : -1;
+            int pick = kb.digit4Key.wasPressedThisFrame ? 0 : kb.digit5Key.wasPressedThisFrame ? 1 : kb.digit6Key.wasPressedThisFrame ? 2 : -1;
             if (pick >= 0) Buy(pick);
         }
 
@@ -108,7 +108,7 @@ namespace Outpost.Final
             var u = stock[slot];
             int price = Price(u);
             if (!Available(u)) { Restock(); return; }
-            if (points < price) { Alert("Not enough points   /   " + price.ToString("N0") + " needed"); shopFlash = Time.time; return; }
+            if (points < price) { PlayBuySound(false); Alert("Not enough points   /   " + price.ToString("N0") + " needed"); shopFlash = Time.time; return; }
             points -= price; spent += price; bought++;
             levels[(int)u]++;
             switch (u)
@@ -124,7 +124,7 @@ namespace Outpost.Final
                 case Upgrade.Brotherhood: ranks[(int)Perk.Brotherhood]++; player.Heal(20); break;
             }
             Alert(UpgradeNames[(int)u] + (UpgradeMax[(int)u] < 99 ? "  " + Roman(levels[(int)u]) : "") + "   /   -" + price.ToString("N0"));
-            Cue(3);
+            PlayBuySound(true);
             Restock();
         }
 
@@ -133,6 +133,8 @@ namespace Outpost.Final
         void ShowArmory()
         {
             offerTitle.text = "ARMORY";
+            remaining.text = $"POINTS   <color=#FFFFFF>{points:N0}</color>";
+            if (cardsHint != null) cardsHint.text = "press [4] / [5] / [6] to buy";
             for (int i = 0; i < 3; i++)
             {
                 var u = stock[i];
