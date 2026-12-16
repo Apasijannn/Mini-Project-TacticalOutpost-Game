@@ -247,6 +247,7 @@ namespace Outpost.Player
         void Sfx(AudioClip c, float vol, float pitchJitter)
         {
             if (c == null || sfx == null) return;
+            sfx.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             sfx.pitch = 1f + UnityEngine.Random.Range(-pitchJitter, pitchJitter);
             sfx.PlayOneShot(c, vol);
         }

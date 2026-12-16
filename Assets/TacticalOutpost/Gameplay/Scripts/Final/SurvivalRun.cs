@@ -53,6 +53,7 @@ namespace Outpost.Final
         void OnDestroy()
         {
             EnemyHealth.AnyDied -= OnKill;
+            Outpost.UI.GameOptions.OnAudioChanged -= SyncSurvivalAudio;
             if (grade != null) Destroy(grade);
             if (rainMaterial != null) Destroy(rainMaterial);
             if (ringMaterial != null) Destroy(ringMaterial);

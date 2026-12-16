@@ -270,6 +270,9 @@ namespace Outpost.UI
 
         void OpenOperations()
         {
+            if (GuardUnsavedSettings()) return;
+            CloseUnsavedPrompt();
+            CloseDropdown();
             if (TryGetComponent<Outpost.PCG.PcgModeSelect>(out var modes)) modes.Open();
             else StartGame();
         }

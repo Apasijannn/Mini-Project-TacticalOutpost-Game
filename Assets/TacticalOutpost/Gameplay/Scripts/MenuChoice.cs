@@ -47,16 +47,34 @@ namespace Outpost.UI
         }
     }
 
-    /// <summary>Plays tactical electronic UI hover feedback on standard buttons and toggles.</summary>
-    public sealed class MenuHoverSound : MonoBehaviour, IPointerEnterHandler, ISelectHandler
+    /// <summary>Plays tactical electronic UI hover feedback and prevents UGUI sticky Selected state from blocking hover.</summary>
+    public sealed class MenuHoverSound : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler, ISelectHandler
     {
         public float volumeScale = 0.85f;
         public float pitchScale = 1.06f;
 
+        void ClearStickyButtonSelection()
+        {
+            if (EventSystem.current == null || EventSystem.current.currentSelectedGameObject != gameObject) return;
+            if (TryGetComponent<Button>(out _) && !TryGetComponent<MenuChoice>(out _))
+                EventSystem.current.SetSelectedGameObject(null);
+        }
+
         public void OnPointerEnter(PointerEventData data)
         {
             if (TryGetComponent<Selectable>(out var sel) && !sel.IsInteractable()) return;
+            ClearStickyButtonSelection();
             GameMenu.Instance?.PlayHover(volumeScale, pitchScale);
+        }
+
+        public void OnPointerExit(PointerEventData data)
+        {
+            ClearStickyButtonSelection();
+        }
+
+        public void OnPointerClick(PointerEventData data)
+        {
+            ClearStickyButtonSelection();
         }
 
         public void OnSelect(BaseEventData data)

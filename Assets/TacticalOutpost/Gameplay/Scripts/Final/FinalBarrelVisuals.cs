@@ -112,6 +112,7 @@ namespace Outpost.Final
             sound.minDistance = 2f;
             sound.maxDistance = 42f;
             sound.dopplerLevel = 0f;
+            sound.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             sound.PlayOneShot(assets.Hiss, 0.55f);
         }
 
@@ -129,6 +130,7 @@ namespace Outpost.Final
             sound.Stop();
             sound.transform.position = center;
             sound.clip = assets.Blast;
+            sound.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             sound.priority = 40;
             sound.minDistance = .5f;
             sound.maxDistance = 64f;

@@ -997,6 +997,7 @@ namespace Outpost.Env
         void PlayClip(AudioClip clip, float volume)
         {
             if (audioSrc == null || clip == null || AudioListener.pause) return;
+            audioSrc.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             audioSrc.PlayOneShot(clip, volume);
         }
 

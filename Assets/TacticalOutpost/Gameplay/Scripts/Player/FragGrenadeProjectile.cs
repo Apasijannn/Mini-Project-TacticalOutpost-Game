@@ -230,6 +230,7 @@ namespace Outpost.Player
                     : (effectiveImpact < 1.35f && !metalSurface
                         ? GrenadeAudio.BounceMicro
                         : (metalSurface ? GrenadeAudio.BounceMetal : GrenadeAudio.BounceHard));
+                audioSrc.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
                 audioSrc.PlayOneShot(bounceClip, vol);
             }
         }
@@ -249,6 +250,7 @@ namespace Outpost.Player
             lastBounceAudio = Time.time;
             float vol = Mathf.Clamp(linSpeed * 0.018f, 0.028f, 0.11f);
             audioSrc.pitch = Mathf.Lerp(1.16f, 1.28f, UnityEngine.Random.value);
+            audioSrc.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
             audioSrc.PlayOneShot(GrenadeAudio.BounceMicro, vol);
         }
 
@@ -315,7 +317,7 @@ namespace Outpost.Player
                 audioSrc.Stop();
                 audioSrc.transform.position = center;
                 audioSrc.clip = clip;
-                audioSrc.volume = 1f;
+                audioSrc.volume = Outpost.UI.GameOptions.ActiveSfxVolume;
                 audioSrc.pitch = UnityEngine.Random.Range(0.86f, 0.94f);
                 audioSrc.spatialBlend = 0.65f;
                 audioSrc.spread = 60f;
@@ -343,7 +345,7 @@ namespace Outpost.Player
                         csrc.playOnAwake = false;
                         csrc.spatialBlend = 0f;
                         csrc.bypassListenerEffects = true;
-                        csrc.volume = Mathf.Lerp(0.10f, 0.34f, prox * prox);
+                        csrc.volume = Mathf.Lerp(0.10f, 0.34f, prox * prox) * Outpost.UI.GameOptions.ActiveSfxVolume;
                         csrc.clip = concClip;
                         csrc.Play();
                         Destroy(concGo, concClip.length + 0.2f);

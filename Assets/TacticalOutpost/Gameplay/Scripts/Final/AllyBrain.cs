@@ -455,14 +455,14 @@ namespace Outpost.Final
                 }
             }
             visual.Flash(end);
-            if (shootClip != null) sfx.PlayOneShot(shootClip, 0.55f);
+            if (shootClip != null) { sfx.volume = Outpost.UI.GameOptions.ActiveSfxVolume; sfx.PlayOneShot(shootClip, 0.55f); }
             if (Time.time >= nextNoise) { nextNoise = Time.time + 0.5f; EnemyBrain.AllyNoise(this, transform.position, profile.allyNoiseRadius); }
         }
 
         void StartReload()
         {
             reloadEnd = Time.time + profile.allyReloadTime; Ammo = profile.allyMagazine;
-            if (reloadClip != null) sfx.PlayOneShot(reloadClip, 0.6f);
+            if (reloadClip != null) { sfx.volume = Outpost.UI.GameOptions.ActiveSfxVolume; sfx.PlayOneShot(reloadClip, 0.6f); }
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
