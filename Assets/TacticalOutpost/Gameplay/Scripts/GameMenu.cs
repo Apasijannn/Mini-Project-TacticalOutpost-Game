@@ -73,8 +73,8 @@ namespace Outpost.UI
             music.clip = Resources.Load<AudioClip>("Audio/MenuMusic");
             if (music.clip == null) yield break;
             music.loop = true; music.ignoreListenerPause = true; music.volume = 0; music.Play();
-            for (float t = 0; t < 2f; t += Time.unscaledDeltaTime) { music.volume = .6f * t / 2f; yield return null; }
-            music.volume = .6f;
+            for (float t = 0; t < 2f; t += Time.unscaledDeltaTime) { music.volume = t / 2f; yield return null; }
+            music.volume = 1f;
         }
         void Update()
         {
