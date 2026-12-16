@@ -836,9 +836,9 @@ namespace Outpost.UI
             var panel = PagePanel("Field manual", "INTELLIGENCE", "FIELD MANUAL", "Review the mission, inspect hostiles and browse your equipment."); manual = panel.gameObject;
             setManualTabVisual = new[]
             {
-                MakeManualTab(panel, "BRIEFING", 40, 195, 350, 46, OpenBriefing),
-                MakeManualTab(panel, "HOSTILES", 420, 195, 350, 46, () => OpenDossier(false)),
-                MakeManualTab(panel, "ARSENAL", 800, 195, 384, 46, () => OpenDossier(true))
+                MakeManualTab(panel, "BRIEFING", 40, 190, 350, 58, OpenBriefing),
+                MakeManualTab(panel, "HOSTILES", 420, 190, 350, 58, () => OpenDossier(false)),
+                MakeManualTab(panel, "ARSENAL", 800, 190, 384, 58, () => OpenDossier(true))
             };
             briefing = At("Briefing", panel, 0, 48, 1224, 728).gameObject;
             string[] titles = { "HOLD THE LINE", "ARMORY POINTS", "READ THE STREETS" };
@@ -881,23 +881,32 @@ namespace Outpost.UI
             plate.raycastTarget = true;
             var btn = plate.gameObject.AddComponent<UnityEngine.UI.Button>();
             btn.targetGraphic = plate;
-            var edge = Box("Edge", plate.transform, 0, 0, 2, height, Signal);
-            var label = Label("Label", plate.transform, title, 24, 0, width - 42, height, 22, Ivory, headingFont, TextAlignmentOptions.MidlineLeft);
+            var edge = Box("Edge", plate.transform, 0, 0, 4, height, Signal);
+            // Same look as the settings nav tabs: orange glow, thick edge and arrow on the active tab.
+            var glow = HudStyle.Glow(plate.transform, .42f);
+            glow.rectTransform.anchorMin = Vector2.zero;
+            glow.rectTransform.anchorMax = Vector2.one;
+            glow.rectTransform.offsetMin = new Vector2(-10, -8);
+            glow.rectTransform.offsetMax = new Vector2(12, 8);
+            var label = Label("Label", plate.transform, title, 22, 0, width - 60, height, 25, Paper, headingFont, TextAlignmentOptions.MidlineLeft);
+            var arrow = Label("Arrow", plate.transform, ">", width - 34, 0, 24, height, 21, Signal, monoFont, TextAlignmentOptions.Midline);
             btn.onClick.AddListener(() => { PlayClick(false); onClick(); });
             btn.gameObject.AddComponent<MenuHoverSound>();
             return active =>
             {
                 var c = btn.colors;
-                c.normalColor = active ? new Color(.22f, .12f, .055f, .96f) : new Color(.105f, .13f, .16f, .92f);
-                c.highlightedColor = active ? new Color(.30f, .16f, .07f, 1f) : new Color(.35f, .17f, .075f, 1f);
+                c.normalColor = active ? new Color(.22f, .12f, .055f, .96f) : new Color(.066f, .083f, .11f, .80f);
+                c.highlightedColor = active ? new Color(.29f, .15f, .07f, .98f) : new Color(.20f, .11f, .06f, .92f);
                 c.selectedColor = c.normalColor;
-                c.pressedColor = new Color(.46f, .19f, .055f, 1f);
+                c.pressedColor = new Color(.36f, .18f, .07f, 1f);
                 c.fadeDuration = .10f;
                 btn.colors = c;
                 plate.canvasRenderer.SetColor(c.normalColor);
                 edge.rectTransform.sizeDelta = new Vector2(active ? 5 : 2, height);
-                edge.color = active ? Signal : new Color(1f, .49f, .12f, .55f);
-                label.color = active ? Paper : Ivory;
+                edge.color = active ? Signal : new Color(.45f, .52f, .60f, .42f);
+                glow.gameObject.SetActive(active);
+                label.color = active ? Paper : Muted;
+                arrow.gameObject.SetActive(active);
             };
         }
         void SetManualTabVisual(int activeIndex)
