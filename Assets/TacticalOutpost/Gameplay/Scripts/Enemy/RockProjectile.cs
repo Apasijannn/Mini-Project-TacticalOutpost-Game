@@ -10,7 +10,9 @@ namespace Outpost.Enemy
     /// </summary>
     public sealed class RockProjectile : MonoBehaviour
     {
-        const float Radius = 0.14f, Life = 6f;
+        const float Life = 6f;
+        float radius;
+        Vector3 heldScale;
         static int mask = -1;
         static AudioClip crack;
 
@@ -29,11 +31,21 @@ namespace Outpost.Enemy
             go.transform.localScale *= scale / Mathf.Max(.01f, size);                 // 'scale' = rock diameter in metres
             go.transform.SetParent(hand, true);
             foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            return go.AddComponent<RockProjectile>();
+            var rock = go.AddComponent<RockProjectile>();
+            rock.radius = scale * .5f;
+            rock.heldScale = go.transform.localScale;
+            return rock;
+        }
+
+        internal void Follow(Vector3 point, float weight)
+        {
+            transform.position = point;
+            transform.localScale = heldScale * Mathf.Max(.001f, weight);
         }
 
         public void Launch(Vector3 v, float hitDamage)
         {
+            transform.localScale = heldScale;
             transform.SetParent(null, true);
             velocity = v; damage = hitDamage; flying = true;
             spin = Random.onUnitSphere * Random.Range(360f, 720f);
@@ -50,7 +62,7 @@ namespace Outpost.Enemy
             age += dt;
             velocity += Physics.gravity * dt;
             Vector3 step = velocity * dt;
-            if (Physics.SphereCast(transform.position, Radius, step.normalized, out var hit, step.magnitude, mask, QueryTriggerInteraction.Ignore))
+            if (Physics.SphereCast(transform.position, radius, step.normalized, out var hit, step.magnitude, mask, QueryTriggerInteraction.Ignore))
             {
                 Impact(hit.point, hit.normal, hit.collider);
                 return;

@@ -33,7 +33,7 @@ namespace Outpost.Player
         public float standEyeHeight = 1.62f;
         public float crouchEyeHeight = 1.05f;
         public float standHeight = 1.8f;
-        public float crouchHeight = 1.2f;
+        public float crouchHeight = 1.35f;
         public bool headBob = true;
 
         public bool IsSprinting { get; private set; }
@@ -250,8 +250,10 @@ namespace Outpost.Player
         bool CanStand()
         {
             Vector3 p = transform.position;
-            float r = cc.radius * 0.95f;
-            return !Physics.CheckCapsule(p + Vector3.up * (crouchHeight - r + 0.05f), p + Vector3.up * (standHeight - r), r, ~(1 << gameObject.layer), QueryTriggerInteraction.Ignore);
+            // Sweep the crown from its current position, including interrupted crouch transitions.
+            float r = cc.radius;
+            return !Physics.CheckCapsule(p + Vector3.up * (cc.height - r), p + Vector3.up * (standHeight - r),
+                r, ~(1 << gameObject.layer), QueryTriggerInteraction.Ignore);
         }
 
         void UpdateCamera()

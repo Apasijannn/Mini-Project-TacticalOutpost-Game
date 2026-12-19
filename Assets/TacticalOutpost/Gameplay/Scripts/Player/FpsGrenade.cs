@@ -54,6 +54,17 @@ namespace Outpost.Player
         public int MaxCount => maxCount;
         public bool NeedsAmmo => Count < maxCount;
         public State CurrentState => state;
+        internal float AfterFrame => state switch
+        {
+            State.Equipping => Mathf.Lerp(565, 575, stateTimer / EquipDuration),
+            State.Ready => Mathf.Lerp(575, 589, stateTimer * 30 / 14),
+            State.PullingPin => Mathf.Lerp(589, 601, stateTimer / PullPinDuration),
+            State.Aiming => Mathf.Lerp(601, 618, aimBlend),
+            State.Canceling => Mathf.Lerp(589, 601, pinPull),
+            State.Throwing => Mathf.Lerp(618, 623, stateTimer / WhipDuration),
+            State.FollowThrough => Mathf.Lerp(623, 641, stateTimer / FollowThroughDuration),
+            _ => 0
+        };
         public bool IsActive => state != State.Stowed;
         public bool IsAiming => state == State.PullingPin || state == State.Aiming;
         public bool IsBusyThrowing => state == State.Throwing || state == State.FollowThrough;

@@ -23,6 +23,7 @@ namespace Outpost.Player
             public Quaternion inverseHandBasis;
             public HandGripPose heldPose;
             public Vector3 restBendNormalInSh;
+            public Vector3 sampledPole, sampledWrist;
             public Vector3 restPalmInElbow;
             public FingerChain index, middle, ring, pinky, thumb;
         }
@@ -84,6 +85,23 @@ namespace Outpost.Player
         }
 
         readonly ArmChain armL = new ArmChain(), armR = new ArmChain();
+        // Re-target the sampled elbows to the live weapon. Preserve the authored
+        // bend plane while the grip is close and use the camera pole at steep pitches.
+        internal void PrepareGripCorrection()
+        {
+            PrepareGrip(armL);
+            PrepareGrip(armR);
+        }
+
+        static void PrepareGrip(ArmChain arm)
+        {
+            var pole = Vector3.ProjectOnPlane(arm.el.position - arm.sh.position, arm.wr.position - arm.sh.position);
+            var wrist = arm.wr.position;
+            ResetArm(arm);
+            arm.sampledPole = pole.normalized;
+            arm.sampledWrist = wrist;
+            arm.heldPose = null;
+        }
         readonly LegChain legL = new LegChain(), legR = new LegChain();
         Transform rootPelvis, spine1, spine2, chest, neck, head;
         Quaternion rootPelvisRest, spine1Rest, spine2Rest, chestRest, neckRest, headRest;
@@ -284,6 +302,7 @@ namespace Outpost.Player
         static void ResetArm(ArmChain a)
         {
             if (a.sh == null) return;
+            a.sampledPole = Vector3.zero;
             if (a.scapula != null) a.scapula.localRotation = a.scapulaRest;
             a.sh.localRotation = a.shRest;
             if (a.shPart1 != null) a.shPart1.localRotation = Quaternion.identity;
@@ -420,6 +439,13 @@ namespace Outpost.Player
             float assist = .58f * (1f - Mathf.Abs(ViewTilt)) * (1f - actionWeight);
             perp = (perp - swivel * assist).normalized;
 
+            if (a.sampledPole.sqrMagnitude > .5f)
+            {
+                float gap = Vector3.Distance(a.sampledWrist, wristTarget);
+                var baked = Vector3.ProjectOnPlane(a.sampledPole, dir);
+                if (baked.sqrMagnitude > .04f && Vector3.Dot(baked, perp) > -.5f)
+                    perp = Vector3.Slerp(perp, baked.normalized, 1 - Mathf.InverseLerp(.02f, .45f, gap));
+            }
             Vector3 E = S + dir * x + perp * h;
             Vector3 T = S + dir * dist;
             Vector3 targetUpper = (E - S).normalized;
@@ -821,6 +847,82 @@ namespace Outpost.Player
 
         readonly InsurgentRig rig = new InsurgentRig();
         readonly InsurgentRig viewRig = new InsurgentRig();
+        AfterOperator after;
+        AfterRig portrait;
+        FpsWeapon portraitPistol;
+        Vector3 savedGunPosition;
+        Quaternion savedGunRotation;
+        Transform[] sourceBones, viewBones;
+
+        // The camera weapon uses a different origin. In front view render the
+        // entire authored pose (including the gun) without a second IK pass.
+        internal void BeginPortrait()
+        {
+            var weapon = manager ? manager.Current : null;
+            if (!weapon || (manager.GrenadeActive && !manager.grenade.GripRight)) return;
+            if (manager.GrenadeActive)
+                portrait = AfterRig.Bind("Player", transform, body, null, manager.grenade.GripRight.parent);
+            else if (weapon.kind == WeaponKind.Rifle)
+                portrait = AfterRig.Bind("Player", transform, body, weapon.transform);
+            else
+            {
+                portrait = AfterRig.Bind("Player", transform, body);
+                portraitPistol = weapon;
+                weapon.transform.GetLocalPositionAndRotation(out savedGunPosition, out savedGunRotation);
+            }
+            if (portrait != null) PosePortrait();
+        }
+
+        void PosePortrait()
+        {
+            portrait.Sample(manager.GrenadeActive ? 586 : 1);
+            if (!portraitPistol) return;
+            var w = portraitPistol;
+            w.transform.SetPositionAndRotation(transform.TransformPoint(w.hipPosition + Vector3.up * (eyeHeight - .17f)),
+                transform.rotation * Quaternion.Euler(w.hipEuler));
+            rig.ViewTilt = 0;
+            rig.PrepareGripCorrection();
+            PoseHands(rig, w, HandGripPose.PistolRight, w.gripRight, w.gripLeft);
+        }
+
+        internal void EndPortrait()
+        {
+            if (portraitPistol)
+                portraitPistol.transform.SetLocalPositionAndRotation(savedGunPosition, savedGunRotation);
+            portraitPistol = null;
+            portrait?.Restore();
+            portrait = null;
+        }
+
+        void InitTorso()
+        {
+            if (!viewLegs || !Application.isPlaying) return;
+            sourceBones = viewLegs.bones;
+            viewBones = new Transform[sourceBones.Length];
+            for (int i = 0; i < viewBones.Length; i++)
+            {
+                var proxy = new GameObject(sourceBones[i].name + " FPS").transform;
+                proxy.SetParent(viewLegs.transform, false);
+                viewBones[i] = proxy;
+            }
+            viewLegs.bones = viewBones;
+        }
+
+        // Fit the camera-only shirt behind the eye. Keep the feet on their
+        // world anchors even while the eye lowers for a crouch or landing.
+        void FitTorso()
+        {
+            if (viewBones == null || !viewLegs.enabled) return;
+            float eye = transform.InverseTransformPoint(cameraTransform.position).y;
+            for (int i = 0; i < viewBones.Length; i++)
+            {
+                Transform src = sourceBones[i];
+                var p = transform.InverseTransformPoint(src.position);
+                float u = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(eye * .25f, eye * .88f, p.y));
+                p.z = Mathf.Lerp(p.z, Mathf.Min(p.z, -.37f), u);
+                viewBones[i].SetPositionAndRotation(transform.TransformPoint(p), src.rotation);
+            }
+        }
         float phase, ampS, airS;
         // dipakai builder untuk pratinjau di Edit Mode (-1 = otomatis dari controller/weapon)
         [System.NonSerialized] public float previewAmp = -1f, previewPhase = -1f, previewAir = -1f, previewAds = -1f;
@@ -830,17 +932,20 @@ namespace Outpost.Player
             if (rig.Ready || body == null) return;
             rig.Init(transform, body, 1.0f);
             viewRig.Init(cameraTransform, viewArms);
+            InitTorso();
+            var take = AfterRig.Bind("Player", transform, body);
+            if (take != null) after = new AfterOperator(take, transform, false);
         }
 
         void Awake()
         {
             Init();
-            rig.EnableLocomotion();
+            if (after == null) rig.EnableLocomotion();
         }
 
         void Update()
         {
-            if (controller == null) return;
+            if (controller == null || after != null) return;
             rig.DriveLocomotion(controller.ActualHorizontalVelocity,
                 controller.enabled && controller.IsGrounded && !controller.IsCrouching, Time.deltaTime);
         }
@@ -850,10 +955,12 @@ namespace Outpost.Player
         {
             Init();
             if (!rig.Ready) return;
+            if (portrait != null) { PosePortrait(); return; }
 
             FpsWeapon w = manager != null ? manager.Current : null;
             FpsGrenade g = manager != null ? manager.grenade : null;
             bool hasGrenade = g != null && g.IsActive;
+            bool useAfter = after != null && previewAmp < 0;
             bool isPistol = hasGrenade || (w != null && w.kind == WeaponKind.Pistol);
             float adsT = hasGrenade ? 0f : (previewAds >= 0f ? Mathf.Clamp01(previewAds) : (w != null ? w.AdsWeight : 0f));
 
@@ -917,7 +1024,7 @@ namespace Outpost.Player
 
             if (hasGrenade)
             {
-                PoseGrenadeHands(rig, g);
+                if (!useAfter) PoseGrenadeHands(rig, g);
                 if (viewRig.Ready)
                 {
                     if (!viewArms.gameObject.activeSelf) viewArms.gameObject.SetActive(true);
@@ -930,7 +1037,7 @@ namespace Outpost.Player
             else
             {
                 HandGripPose poseR = isPistol ? HandGripPose.PistolRight : HandGripPose.RifleRight;
-                PoseHands(rig, w, poseR, gR, gL);
+                if (!useAfter) PoseHands(rig, w, poseR, gR, gL);
                 if (viewRig.Ready)
                 {
                     bool visible = w != null && w.gameObject.activeInHierarchy;
@@ -948,7 +1055,21 @@ namespace Outpost.Player
                 }
             }
 
-            rig.PoseLegs(phase, amp, airS, sprint, velocity, dt > 0f && previewAmp < 0f);
+            if (useAfter)
+            {
+                after.Tick(dt, velocity, adsT, w ? w.SecondsSinceShot : 999, w ? w.ReloadProgress : 0,
+                    controller && controller.IsCrouching, sprint, grounded, hasGrenade ? g.AfterFrame : 0);
+                // Camera weapons can diverge from the reference AK pose (pitch, recoil, switching).
+                // Keep the separate view arms on the actual weapon, and re-grip the world model.
+                if (hasGrenade || w)
+                {
+                    rig.PrepareGripCorrection();
+                    if (hasGrenade) PoseGrenadeHands(rig, g);
+                    else PoseHands(rig, w, isPistol ? HandGripPose.PistolRight : HandGripPose.RifleRight, gR, gL);
+                }
+            }
+            else rig.PoseLegs(phase, amp, airS, sprint, velocity, dt > 0f && previewAmp < 0f);
+            FitTorso();
         }
 
         void PoseHands(InsurgentRig skeleton, FpsWeapon weapon, HandGripPose right, Transform gripR, Transform gripL)
@@ -974,6 +1095,7 @@ namespace Outpost.Player
         /// <summary>Kembalikan seluruh tulang ke rest pose sebelum di-clone oleh AllyBody saat runtime.</summary>
         public void ResetToRestPose()
         {
+            after?.Restore();
             if (rig.Ready) rig.ResetAllToRest();
         }
 

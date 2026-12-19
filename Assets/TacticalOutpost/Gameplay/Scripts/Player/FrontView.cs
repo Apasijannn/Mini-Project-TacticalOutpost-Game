@@ -9,6 +9,7 @@ namespace Outpost.Player
     public static class FrontView
     {
         static Camera view, player;
+        static FpsBody portrait;
         static Transform eye;
         static Vector3 eyePosition;
         static Quaternion eyeRotation;
@@ -63,6 +64,8 @@ namespace Outpost.Player
                         if (r.enabled) { r.enabled = false; hidden.Add(r); }
             }
             view = new GameObject("Front view").AddComponent<Camera>();
+            portrait = body;
+            if (portrait) portrait.BeginPortrait();
             view.CopyFrom(player);
             view.fieldOfView = 30;
             view.nearClipPlane = .05f;
@@ -81,6 +84,8 @@ namespace Outpost.Player
 
         public static void Hide()
         {
+            if (portrait) portrait.EndPortrait();
+            portrait = null;
             if (view == null) return;
             Object.Destroy(view.gameObject);
             view = null;

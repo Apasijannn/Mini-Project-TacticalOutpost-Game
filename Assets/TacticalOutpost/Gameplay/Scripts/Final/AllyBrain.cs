@@ -84,6 +84,7 @@ namespace Outpost.Final
             if (!IsTargetable) return;
             Health = Mathf.Max(0f, Health - damage); lastHurt = Time.time;
             if (Health <= 0f) GoDown();
+            else visual.ReactToHit();
         }
 
         void GoDown()
@@ -110,11 +111,14 @@ namespace Outpost.Final
             NavMeshHit hit;
             if ((!inPlace || !agent.isOnNavMesh) && NavMesh.SamplePosition(p, out hit, 6f, new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = NavMesh.AllAreas })) agent.Warp(hit.position);
             Health = MaxHealth; Ammo = profile.allyMagazine; visual.down = false;
-            Action = AllyAction.Defend; agent.isStopped = false; nextThink = 0f;
+            Action = AllyAction.Defend; agent.isStopped = true; nextThink = 0f;
+            waitingForStand = true;
             session.Log(Callsign + " is back in the fight.");
         }
 
         // ---------------------------------------------------------------- loop
+
+        bool waitingForStand;
 
         void Update()
         {
@@ -122,6 +126,12 @@ namespace Outpost.Final
             visual.RepairPoint = null;
             visual.ReloadProgress = 0f;
             if (Action == AllyAction.Down) { if (Time.time >= downUntil && session.Running) Revive(); return; }
+            if (waitingForStand)
+            {
+                if (visual.Rising) return;
+                waitingForStand = false;
+                if (agent.isOnNavMesh) agent.isStopped = false;
+            }
             if (!session.Running) { if (agent.isOnNavMesh) agent.isStopped = true; visual.RelaxAim(); return; }
 
             if (Time.time - lastHurt > 4f) Health = Mathf.Min(MaxHealth, Health + profile.allyRegenPerSecond * Time.deltaTime);

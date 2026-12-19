@@ -28,7 +28,11 @@ namespace Outpost.Final
         Vector3 riflePosition, lastRepairPoint;
         Quaternion rifleRotation;
         float phase, motionPhase, amp, flashEnd, tracerEnd, repairWeight, fallWeight, recoil;
-        bool ready;
+        bool ready, targeting;
+        float sinceShot = 999;
+        AfterOperator after;
+        internal bool Rising => after != null && after.Rising;
+        internal void ReactToHit() => after?.Hit();
 
         /// <summary>Bangun visual dari player. Mengembalikan false bila model player tidak ditemukan.</summary>
         public bool Build(PlayerHealth player, Color armband)
@@ -100,8 +104,13 @@ namespace Outpost.Final
             ready = rig.Init(transform, body, 1.0f);
             if (ready)
             {
-                motion = new ViperMotion(transform);
-                rig.EnableLocomotion();
+                var take = AfterRig.Bind("Viper", transform, body, gun);
+                if (take != null) after = new AfterOperator(take, transform, true);
+                else
+                {
+                    motion = new ViperMotion(transform);
+                    rig.EnableLocomotion();
+                }
                 PoseNow(0f);
             }
             return ready;
@@ -128,6 +137,7 @@ namespace Outpost.Final
         public void AimAt(Vector3 point)
         {
             if (aim == null) return;
+            targeting = true;
             Vector3 d = point - aim.position;
             Vector3 local = transform.InverseTransformDirection(d);
             float pitch = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -35f, 35f);
@@ -135,11 +145,12 @@ namespace Outpost.Final
             aim.localRotation = Quaternion.Slerp(aim.localRotation, Quaternion.Euler(pitch, yaw, 0f), 0.35f);
         }
 
-        public void RelaxAim() { if (aim != null) aim.localRotation = Quaternion.Slerp(aim.localRotation, Quaternion.Euler(12f, 0f, 0f), 0.1f); }
+        public void RelaxAim() { targeting = false; if (aim != null) aim.localRotation = Quaternion.Slerp(aim.localRotation, Quaternion.Euler(12f, 0f, 0f), 0.1f); }
 
         public void Flash(Vector3 end)
         {
             recoil = 1f;
+            sinceShot = 0;
             if (muzzleFlash != null) muzzleFlash.Play(true);
             if (muzzleLight != null) { muzzleLight.enabled = true; flashEnd = Time.time + 0.05f; }
             if (tracer != null && muzzle != null) { tracer.enabled = true; tracer.SetPosition(0, muzzle.position); tracer.SetPosition(1, end); tracerEnd = Time.time + 0.05f; }
@@ -149,6 +160,15 @@ namespace Outpost.Final
         public void PoseNow(float dt)
         {
             if (!ready) return;
+            if (after != null)
+            {
+                bool showRifle = down || !RepairPoint.HasValue;
+                if (rifle.gameObject.activeSelf != showRifle) rifle.gameObject.SetActive(showRifle);
+                after.Tick(dt, Velocity, targeting ? 1 : 0, sinceShot, ReloadProgress, down: down,
+                    work: RepairPoint.HasValue, aim: targeting ? aim.localRotation : null);
+                sinceShot += dt;
+                return;
+            }
             float speed = Velocity.magnitude;
             amp = dt > 0f ? Mathf.MoveTowards(amp, Mathf.Clamp01(speed / 4.2f), dt * 7f) : 0f;
             phase += speed * dt * 1.55f;
@@ -212,7 +232,7 @@ namespace Outpost.Final
 
         void Update()
         {
-            rig.DriveLocomotion(Velocity, !down && !RepairPoint.HasValue, Time.deltaTime);
+            if (after == null) rig.DriveLocomotion(Velocity, !down && !RepairPoint.HasValue, Time.deltaTime);
         }
 
         void LateUpdate()

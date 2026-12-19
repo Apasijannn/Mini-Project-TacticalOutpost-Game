@@ -108,6 +108,7 @@ namespace Outpost.Player
         Vector2 recoilTarget;
         int burstShot;
         float lastShot = -999f;
+        internal float SecondsSinceShot => Time.time - lastShot;
         public float RecoilFraction { get { return Mathf.Clamp01(recoilP / Mathf.Max(0.1f, maxRecoilPitch)); } }
         Transform t;
         FpsMotion motion;

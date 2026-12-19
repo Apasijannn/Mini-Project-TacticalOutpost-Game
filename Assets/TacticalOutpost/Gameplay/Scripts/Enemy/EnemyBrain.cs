@@ -36,6 +36,8 @@ namespace Outpost.Enemy
         static float nextAllocation = -1f;
         static int blockMask = -1;
 
+        AfterEnemy after;
+        bool legacyMelee;
         NavMeshAgent agent;
         NavMeshQueryFilter NavigationFilter { get { return new NavMeshQueryFilter { agentTypeID = agent.agentTypeID, areaMask = agent.areaMask }; } }
         NavMeshPath navigationPath;
@@ -122,6 +124,8 @@ namespace Outpost.Enemy
                 if (hand == null) hand = transform;
                 nextThrow = Time.time + Random.Range(1.5f, 3f);
             }
+            after = AfterEnemy.Create(this, health);
+            if (after != null && !after.Valid) after = null;
             ApplyTint();
         }
 
@@ -200,12 +204,31 @@ namespace Outpost.Enemy
             }
         }
 
+        void UseAnimator()
+        {
+            after?.Reset();
+            if (animator && !animator.enabled) animator.enabled = true;
+        }
+
+        void LateUpdate()
+        {
+            if (state == State.Dead)
+            {
+                contact?.Fit(Time.time - contactStart);
+                return;
+            }
+            if (after == null || state == State.Spawning || !agent.enabled) return;
+            if (legacyMelee && (state == State.AttackGenerator || state == State.AttackPlayer)) return;
+            if (animator && animator.enabled) animator.enabled = false;
+            after.Tick(agent.velocity.magnitude, heldRock, Time.deltaTime);
+        }
+
         void WatchFallenPlayer(Transform corpse)
         {
             pendingHit = false;
             float distance = Flat(corpse.position - transform.position).magnitude;
             SetTargetPlayer();
-            if (distance > 8f) { agent.isStopped = true; if (animator != null) animator.SetFloat(pSpeed, 0); return; }
+            if (distance > 8f) { agent.isStopped = true; if (animator && animator.enabled) animator.SetFloat(pSpeed, 0); return; }
             if (distance > config.attackRange)
             {
                 state = State.Chase; agent.isStopped = false; MoveTo(corpse.position, false); UpdateAnimatorSpeed(); return;
@@ -213,8 +236,18 @@ namespace Outpost.Enemy
             state = State.AttackPlayer; agent.isStopped = true;
             var direction = Flat(corpse.position - transform.position);
             if (direction.sqrMagnitude > .01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction), 180 * Time.deltaTime);
-            if (animator != null)
+            if (after != null && !after.Throws)
             {
+                if (Time.time >= nextAttackTime)
+                {
+                    after.Attack(1);
+                    nextAttackTime = Time.time + config.attackCooldown;
+                }
+            }
+            else if (animator != null)
+            {
+                if (!animator.enabled) UseAnimator();
+                legacyMelee = true;
                 animator.SetFloat(pSpeed, 0);
                 if (Time.time >= nextAttackTime) { animator.SetTrigger(pAttack); nextAttackTime = Time.time + config.attackCooldown; }
             }
@@ -222,7 +255,7 @@ namespace Outpost.Enemy
 
         void UpdateAnimatorSpeed()
         {
-            if (animator == null) return;
+            if (animator == null || !animator.enabled) return;
             float v = agent.enabled ? agent.velocity.magnitude : 0f;
             float walk = Mathf.Max(0.1f, config.walkSpeed), run = Mathf.Max(walk + 0.1f, config.runSpeed);
             // petakan kecepatan nyata ke ambang blend tree: 0 / 1.2 (jalan) / 3.4 (lari)
@@ -479,8 +512,22 @@ namespace Outpost.Enemy
         {
             if (!agent.enabled || !agent.isOnNavMesh) return;
             if (agent.isStopped && config.keepDistance > 0f) agent.isStopped = false;     // leaving a ranged hold
-            agent.speed = (run ? config.runSpeed : config.walkSpeed) * speedMul;
-            if ((dest - lastDest).sqrMagnitude > 0.25f)
+            float speed = (run ? config.runSpeed : config.walkSpeed) * speedMul;
+            float range = config.attackRange;
+            bool closing = after != null && targetType != TargetType.Generator &&
+                Flat(dest - transform.position).sqrMagnitude < (range + 2.5f) * (range + 2.5f);
+            // Leave room for the baked forward lunge. Do not change the
+            // generator approach or allow a stale destination outside melee reach.
+            float stop = range * (closing ? (config.kind == EnemyKind.Boss ? .90f : .78f) : .60f);
+            agent.stoppingDistance = Mathf.Max(.2f, stop);
+            if (closing)
+            {
+                float remaining = Mathf.Max(0, Flat(dest - transform.position).magnitude - stop);
+                float approach = Mathf.Sqrt(2f * agent.acceleration * remaining);
+                speed = Mathf.Min(speed, Mathf.Max(.55f, approach));
+            }
+            agent.speed = speed;
+            if ((dest - lastDest).sqrMagnitude > (closing ? .01f : .25f))
             {
                 lastDest = dest;
                 NavMeshHit hit;
@@ -536,7 +583,19 @@ namespace Outpost.Enemy
             hitTime = Time.time + config.attackHitDelay / Mathf.Max(0.1f, config.animSpeed);
             pendingHit = true;
             stateTimer = Mathf.Min(config.attackCooldown * cooldownMul, 1.0f / Mathf.Max(0.1f, config.animSpeed)) ;
-            if (animator != null) animator.SetTrigger(pAttack);
+            // Female and Ghoul have a baked throw only. Keep their melee clips at close range.
+            legacyMelee = after != null && after.Throws;
+            if (after != null && !legacyMelee)
+            {
+                float delay = after.Attack(enraged ? 1.15f : 1f);
+                hitTime = Time.time + delay;
+                stateTimer = Mathf.Max(stateTimer, delay + .15f);
+            }
+            else if (animator != null)
+            {
+                UseAnimator();
+                animator.SetTrigger(pAttack);
+            }
         }
 
         void TickAttack()
@@ -577,15 +636,16 @@ namespace Outpost.Enemy
             throwAt = target; throwing = true;
             state = State.AttackPlayer;
             agent.isStopped = true; agent.velocity = Vector3.zero;
-            float pace = Mathf.Max(.1f, config.animSpeed);
-            hitTime = Time.time + config.throwRelease / pace;
-            stateTimer = config.throwRelease / pace + .5f;
+            legacyMelee = false;
+            float delay = after != null && after.Throws ? after.Attack(1) : config.throwRelease / Mathf.Max(.1f, config.animSpeed);
+            hitTime = Time.time + delay;
+            stateTimer = delay + .5f;
             pendingHit = true;
             nextAttackTime = Mathf.Max(nextAttackTime, Time.time + stateTimer);
-            if (animator != null) animator.SetTrigger(hasThrowTrigger ? pThrow : pAttack);
+            if (animator != null && after == null) animator.SetTrigger(hasThrowTrigger ? pThrow : pAttack);
             var rocks = config.throwVariety;
             var shape = rocks != null && rocks.Length > 0 && Random.value > 1f / (rocks.Length + 1) ? rocks[Random.Range(0, rocks.Length)] : config.throwProjectile;
-            heldRock = RockProjectile.Hold(shape != null ? shape : config.throwProjectile, hand, config.throwRockScale * Random.Range(.85f, 1.15f));
+            heldRock = RockProjectile.Hold(shape != null ? shape : config.throwProjectile, hand, config.throwRockScale * (after != null ? 1f : Random.Range(.85f, 1.15f)));
             return true;
         }
 
@@ -609,6 +669,7 @@ namespace Outpost.Enemy
             if (heldRock == null) return;
             var rock = heldRock; heldRock = null;
             if (throwAt == null || !throwAt.gameObject.activeInHierarchy) { rock.Drop(); return; }
+            if (after != null && after.Throws) rock.Follow(after.Release, 1);
             Vector3 from = rock.transform.position;
             Vector3 aim = throwAt.position + Vector3.up * (throwAt == playerTr ? 1.15f : 1.1f);
             Vector2 miss = Random.insideUnitCircle * config.throwSpread * Flat(aim - from).magnitude / 10f;
@@ -626,6 +687,15 @@ namespace Outpost.Enemy
             heldRock = null; throwing = false;
         }
 
+        bool WithinReach(Transform target, float distance)
+        {
+            if (after == null) return distance <= config.attackRange * 1.4f;
+            // A small tolerance for a moving victim, but never strike through cover.
+            if (distance > config.attackRange + .1f) return false;
+            Vector3 shoulder = transform.position + Vector3.up * config.visualScale;
+            return !Physics.Linecast(shoulder, target.position + Vector3.up, blockMask, QueryTriggerInteraction.Ignore);
+        }
+
         void ApplyHit()
         {
             if (throwing) { ReleaseRock(); return; }
@@ -633,14 +703,14 @@ namespace Outpost.Enemy
             {
                 if (allyTarget == null || !allyTarget.IsTargetable) return;
                 Vector3 to = Flat(allyTarget.TargetTransform.position - transform.position);
-                if (to.magnitude <= config.attackRange * 1.4f) allyTarget.TakeHit(config.attackDamage, to.normalized);
+                if (WithinReach(allyTarget.TargetTransform, to.magnitude)) allyTarget.TakeHit(config.attackDamage, to.normalized);
                 return;
             }
             if (state == State.AttackPlayer)
             {
                 if (playerHp == null || playerHp.IsDead || playerTr == null) return;
                 float d = Flat(playerTr.position - transform.position).magnitude;
-                if (d <= config.attackRange * 1.4f)
+                if (WithinReach(playerTr, d))
                 {
                     Vector3 dir = Flat(playerTr.position - transform.position).normalized;
                     playerHp.TakeDamage(config.attackDamage, playerTr.position + Vector3.up, dir);
@@ -658,6 +728,7 @@ namespace Outpost.Enemy
 
         void EnterSpawning(float duration)
         {
+            UseAnimator();
             state = State.Spawning; stateTimer = duration;
             agent.isStopped = true; agent.velocity = Vector3.zero;
             if (animator != null) animator.SetTrigger(pScream);
@@ -700,6 +771,7 @@ namespace Outpost.Enemy
             if (config.canStagger && state != State.Spawning && amount >= config.staggerThreshold * health.MaxHealth)
             {
                 pendingHit = false;
+                after?.Reset();
                 state = State.Stagger; stateTimer = config.staggerDuration;
                 agent.isStopped = true; agent.velocity = Vector3.zero;
             }
@@ -708,6 +780,7 @@ namespace Outpost.Enemy
         void OnDied(EnemyHealth h)
         {
             active.Remove(this); nextAllocation = -1f;
+            UseAnimator();
             state = State.Dead;
             pendingHit = false;
             DropRock();
@@ -716,13 +789,14 @@ namespace Outpost.Enemy
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
             if (animator != null)
             {
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 bool shotFromFront = Vector3.Dot(h.LastHitDirection, transform.forward) < 0f;   // peluru datang dari depan -> jatuh ke belakang
                 animator.SetInteger(pDeathType, shotFromFront ? 0 : 1);
                 animator.SetTrigger(pDie);
                 animator.speed = 1f;
             }
             var corpse = h.BlastDeathVelocity != Vector3.zero ? LaunchCorpse(h.BlastDeathVelocity) : null;
-            StartCoroutine(SinkAndDestroy(corpse));
+            StartCoroutine(FinishDeath(corpse));
         }
 
         Rigidbody LaunchCorpse(Vector3 velocity)
@@ -742,37 +816,30 @@ namespace Outpost.Enemy
             return body;
         }
 
-        IEnumerator SinkAndDestroy(Rigidbody corpse)
+        CorpseContact contact;
+        float contactStart;
+
+        IEnumerator FinishDeath(Rigidbody corpse)
         {
             float died = Time.time;
-            yield return new WaitForSeconds(1.4f);                                   // the fall clip has the body on its back by now
-            while (corpse != null && corpse.linearVelocity.sqrMagnitude > .04f && Time.time - died < 3f) yield return null;
-            if (corpse != null)
+            if (corpse)
             {
+                // Let the swept rigidbody handle flight before fitting the final pose.
+                yield return new WaitForSeconds(.25f);
+                while (corpse.linearVelocity.sqrMagnitude > .04f && Time.time - died < 4f) yield return null;
                 corpse.detectCollisions = false;
                 corpse.isKinematic = true;
             }
-            yield return Settle();
-            yield return new WaitForSeconds(Mathf.Max(0f, config.corpseTime - 1.5f - (Time.time - died)));
-            float t = 0f; Vector3 p = transform.position;
-            while (t < 1.5f) { t += Time.deltaTime; transform.position = p + Vector3.down * (t / 1.5f * 0.8f); yield return null; }
+            contactStart = died;
+            contact = new CorpseContact(transform, config.visualScale * transform.lossyScale.y);
+            yield return new WaitForSeconds(Mathf.Max(.4f, 2.8f - (Time.time - died)));
+            contact.Fit(Time.time - died, true);
+            contact.Dispose();
+            contact = null;
+            yield return new WaitForSeconds(Mathf.Max(0f, config.corpseTime - (Time.time - died)));
             Destroy(gameObject);
         }
 
-        // The agent leaves the body at navmesh height and the lying pose ignores kerbs and the model's girth,
-        // so corpses hung in the air: lower the body until its lowest joint rests on the ground below it.
-        IEnumerator Settle()
-        {
-            float gap = float.MaxValue;
-            foreach (var skin in GetComponentsInChildren<SkinnedMeshRenderer>())
-                foreach (var bone in skin.bones)
-                    if (bone != null && Physics.Raycast(bone.position + Vector3.up * .5f, Vector3.down, out var hit, 4f, 1 | 1 << 13, QueryTriggerInteraction.Ignore))
-                        gap = Mathf.Min(gap, bone.position.y - hit.point.y);
-            gap -= .1f * transform.lossyScale.y;                                     // joints sit inside the flesh
-            if (gap < .04f || gap > 2.5f) yield break;
-            Vector3 from = transform.position;
-            for (float t = 0f; t < .3f; t += Time.deltaTime) { transform.position = from + Vector3.down * gap * (t / .3f); yield return null; }
-            transform.position = from + Vector3.down * gap;
-        }
+        void OnDestroy() => contact?.Dispose();
     }
 }

@@ -27,6 +27,8 @@ namespace Outpost.Player
             foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (!canvas.transform.IsChildOf(transform)) canvas.gameObject.SetActive(false);
             foreach (var debug in FindObjectsByType<Outpost.Enemy.EnemyDebugSpawner>(FindObjectsSortMode.None)) debug.enabled = false;
             controller.InputEnabled = false; controller.enabled = false;
+            var fps = GetComponent<FpsBody>();
+            if (fps && fps.viewLegs) fps.viewLegs.enabled = false;
             foreach (var source in GetComponents<AudioSource>()) source.Stop();
             foreach (var weapon in GetComponentsInChildren<FpsWeapon>(true)) weapon.gameObject.SetActive(false);
             foreach (var grenade in GetComponentsInChildren<FpsGrenade>(true)) grenade.ForceStow();

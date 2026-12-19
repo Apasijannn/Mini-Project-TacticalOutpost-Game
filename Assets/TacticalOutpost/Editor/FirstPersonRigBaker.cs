@@ -46,7 +46,7 @@ namespace Outpost.EditorTools
                 {
                     string n = bones[i].name;
                     arm[i] = n.StartsWith("Wrist") || n.Contains("Finger") || n.StartsWith("Elbow") || n.StartsWith("Shoulder");
-                    leg[i] = n.StartsWith("Hip") || n.StartsWith("Knee") || n.StartsWith("Ankle") || n.StartsWith("Toes") || n == "Root_M";
+                    leg[i] = VisibleTorso(n);
                 }
                 for (int i = 0; i < triangles.Length; i += 3)
                 {
@@ -120,6 +120,40 @@ namespace Outpost.EditorTools
                 if (!saved) throw new InvalidOperationException("Failed to save player visuals");
                 AssetDatabase.SaveAssets();
                 Debug.Log($"[BAKE] Arms {arms.Count / 3}, gloves {skin.sharedMesh.GetIndexCount(1) / 3}, legs {legs.Count / 3} triangles");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(player); }
+        }
+
+        // Keep the shirt and trousers connected. Only the head and arms use other render paths.
+        static bool VisibleTorso(string n) => n.StartsWith("Hip") || n.StartsWith("Knee") ||
+            n.StartsWith("Ankle") || n.StartsWith("Toes") || n == "Root_M" ||
+            n.StartsWith("Spine") || n == "Chest_M";
+
+        [MenuItem("Tactical Outpost/Character/Bake First Person Torso")]
+        public static void BakeTorso()
+        {
+            const string path = CharacterTurntableCapture.FallbackPlayerPrefab;
+            var player = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var fps = player.GetComponentInChildren<FpsBody>(true);
+                var skin = Array.Find(fps.body.GetComponentsInChildren<SkinnedMeshRenderer>(true), r => r.name == "Body");
+                var mesh = skin.sharedMesh;
+                var weights = mesh.boneWeights;
+                var bones = skin.bones;
+                var visible = Array.ConvertAll(bones, b => VisibleTorso(b.name));
+                var triangles = mesh.triangles;
+                var torso = new List<int>();
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    int a = triangles[i], b = triangles[i+1], c = triangles[i+2];
+                    if (visible[weights[a].boneIndex0] && visible[weights[b].boneIndex0] && visible[weights[c].boneIndex0])
+                        Add(torso, a, b, c);
+                }
+                Subset(mesh, mesh.vertices, weights, bones, fps.viewLegs, Feet, torso);
+                PrefabUtility.SaveAsPrefabAsset(player, path, out bool saved);
+                if (!saved) throw new InvalidOperationException("Could not save torso");
+                AssetDatabase.SaveAssets();
             }
             finally { PrefabUtility.UnloadPrefabContents(player); }
         }
